@@ -1,10 +1,13 @@
-# Provisional vertical slices
+# Implementation plan
 
-Reconcile scope and acceptance criteria with Specification v1.0 before implementing.
+The [specification](specification.md) defines phase acceptance. The approved synthetic first slice exercises part of phase 3 in Cloud while physical gates stay open.
 
-1. **Generate and log one safe offline workout.** From synthetic restrictions, known equipment and available time, produce a repeatable proposal and launch the standard workout flow. A prohibited candidate and a progression prescription that exceeds a cap are rejected. All candidates blocked produces an explicit explanation. Airplane-mode completion survives a restart without duplicate workout IDs.
-2. **Adapt the remaining session.** Offer a permitted swap for a synthetic restriction and changed time budget. Preserve completed sets, validate the replacement prescription, and offer an explicit stop when no safe option fits.
-3. **Use goal coverage and recovery.** Given competing synthetic goals and recent workout history, vary the next proposal and explain the tradeoff. A change in goal priority never overrides clinical restrictions.
-4. **Incorporate Health Connect activity.** An external synthetic sport session changes the next proposal as expected. A second import leaves history unchanged. Permission denial leaves the offline planner usable.
-5. **Review with Personal HQ.** Export an approved summary that supports a coaching review with the fields agreed in v1.0. Validate privacy, transport and scope before adding any connected writes.
-6. **Trial private laptop hosting and restore.** Reconnect after offline logging, verify no lost or duplicated workouts, and exercise restore on disposable data. Add a concurrent restriction-update case before enabling cross-device policy edits.
+| Order | Slice | Acceptance |
+|---|---|---|
+| 1 | Synthetic local workout | Rolling completed coverage changes the selected exercise. Missing approval, infeasible time, unsafe progression and excess warmup rows block launch. One-off launch uses the normal workout route and records actuals. Restart from the native persistence boundary restores one copy with the same completion flags. |
+| 2 | Device baseline, then persisted check-in | Pair an Android phone with the private laptop deployment. Stock workouts survive airplane mode, app restart, laptop return and backup restore. Persist synthetic multi-goal mappings and versioned approvals, plus pain/swelling/unknown. Check stale and simultaneous changes and conflict review. |
+| 3 | Protected Home launch and remaining work | Test 15/30/45/60 minute sessions. Respect prescribed timing, minimum dose, exercise dependencies, workload caps and approved symptom rules. Shortening or adapting a session validates all new prescription rows and preserves completed rows. Show infeasible rehab and shortfalls. Verify native history, dark mode and touch accessibility. |
+| 4 | Qualify and import activity | Verify relevant Health Connect readback and import retries on Android. Capture missing activities with provenance and corrections. Demonstrate that cycling affects recovery without automatically counting toward a strength goal, and that multi-goal credit consumes the workload once. |
+| 5 | Personal HQ and calendar | Verify a private authenticated round trip or the private Drive fallback. Protect approved writes with idempotency, stale revision handling and audit attribution. Test normal chat, Voice availability, dictation, calendar constraints and material-only weekly review. |
+| 6 | Reliability and usability | Check sleep, reconnect, time zones, migration, rollback and restore including extension records. Measure added daily overhead against one minute. Confirm least privilege, licensing and no required paid services. |
+| 7 | Real program | Agree real priorities, goals, exercises and limits conversationally. Confirm clinician restrictions and approvals before activating the program. |

@@ -1,9 +1,11 @@
-# Kickoff handoff
+# Development handoff
 
-Start with the [source audit](upstream-audit.md), [reuse analysis](reuse-and-gaps.md), [architecture](architecture.md), [slice plan](implementation-plan.md), and [setup](tooling.md).
+The [original v1.0](specification.md) is stored unchanged. See [traceability](reuse-and-gaps.md), [source audit](upstream-audit.md), [architecture](architecture.md), [implementation plan](implementation-plan.md), and [setup](tooling.md). No material product conflict was identified. The Cloud slice exercises the local planner and native recording earlier than the physical deployment gate, as requested.
 
-The authoritative Personal HQ Fitness Coach Specification v1.0 was absent from the kickoff and workspace. Add the supplied original at `docs/fitness-coach/specification.md` and map its requirements before turning the provisional plan into implementation work.
+The first slice covers synthetic completed-session goals and straight rep rows. It checks the native progression and warmup output before the one-off launch. Automated restart uses the real store and native file adapter with a simulated Capacitor filesystem. This is a callable integration seam for testing and later Home wiring. Real policy persistence, symptom capture, substitutions and mid-session replanning remain outside the slice.
 
-The preceding Cloud onboarding validated the same audited commit on Node 26. The web build, type check, native localization check, and proxied API smoke checks passed. API passed 1,177 tests and MCP passed 218. Frontend passed 11,904 with two reproducible StreakCalendar failures when its fixture crosses a month boundary. Android and laptop deployment still need device and host checks. This branch contains documentation and development guidance only.
+Onboarding at upstream commit `1160bc003c7f568482331a089dcba18e6a472036` passed web build, type check, native localization check, proxied API smoke checks, 1,177 API tests and 218 MCP tests. The frontend baseline had 11,904 passes and two reproducible StreakCalendar failures when its fixture crosses a month boundary. Calendar code stays outside this change.
 
-First proposed slice is one safe offline workout using synthetic restrictions and the existing session execution flow. Verify the final prescription after progression and warmups, then log and restart in airplane mode.
+Next verify stock offline recording, restart, reconnect, Health Connect behavior and restore on the physical Android device and private laptop. Then add persisted synthetic goal and symptom inputs with conflict handling before exposing a Home launch. On-device acceptance also includes the real workout interaction, timing, accessibility and dark mode.
+
+For this slice, the Node 26 frontend type check and production build passed. The focused Vitest run passed 336 tests across the planner, stock session builder, session construction, warmups, progression, mobile durability and workout UI suites. The mobile durability case checks route navigation, a blocked launch, explicit completion of one set, and exactly one restored workout after clearing WebView storage and reloading from the simulated native file. The full repository suites were last run at onboarding.
