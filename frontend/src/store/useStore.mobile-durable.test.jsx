@@ -29,7 +29,6 @@ vi.mock('@capacitor/local-notifications', () => ({
 }))
 vi.mock('@capacitor/app', () => ({ App: { addListener: () => ({ remove() {} }) } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'ios', isNativePlatform: () => true }, registerPlugin: () => ({ setEnabled: async () => {} }) }))
-vi.mock('./useUI.js', () => ({ useUI: { getState: () => ({ toast: () => {} }) } }))
 
 const readFile = name => { const v = h.files.get('DATA/' + name); return v == null ? null : JSON.parse(v) }
 const tick = () => new Promise(r => setTimeout(r, 20))
@@ -201,4 +200,48 @@ describe('a phone with no server', { timeout: 30000 }, () => {
     expect(readFile('opengym-state.json').restSec).toBe(120)
     expect(readFile('opengym-state.json')._ts).toBe(2000)
   })
+})
+
+it('launches and records a coached one-off workout, then restores it with no network', { timeout: 30000 }, async () => {
+  await localPhone()
+  const store = await freshStore()
+  await store.getState().boot()
+  const { startCoachedSession, finishWorkoutNow } = await import('../sheets.jsx')
+  const { setNav } = await import('../lib/nav.js')
+  const navigate = vi.fn()
+  setNav(navigate)
+  store.getState().update(s => { s.active = null; s.weighIn = false })
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'))
+  try {
+    const request = {
+      minutes: 15,
+      goals: [{ exerciseIds: ['0025'], muscles: ['chest'], windowDays: 7, target: 1, priority: 1 }],
+      prescription: { validUntil: Date.now() + 60000, exercises: { '0025': { maxKg: 200, maxReps: 20, maxRows: 8 } } },
+    }
+    const onBlocked = vi.fn()
+    startCoachedSession({ ...request, minutes: 1 }, { onBlocked })
+    expect(onBlocked).toHaveBeenCalledWith('no-safe-session')
+    expect(store.getState().S.active).toBeNull()
+    startCoachedSession(request)
+    const active = store.getState().S.active
+    expect(active.entries.map(e => e.id)).toEqual(['0025'])
+    expect(active.routineIds).toEqual([])
+    expect(navigate).toHaveBeenCalledWith('/workout')
+    expect(active.entries[0].sets.every(set => !set.done)).toBe(true)
+    store.getState().update(s => { s.active.entries[0].sets[0].done = true })
+    finishWorkoutNow()
+    await store.getState().saveNow()
+    localStorage.clear()
+    const restarted = await freshStore()
+    await restarted.getState().boot()
+    const { S } = restarted.getState()
+    expect(S.active).toBeNull()
+    expect(S.workouts.filter(w => w.id === active.id)).toHaveLength(1)
+    expect(S.workouts.find(w => w.id === active.id).entries[0].sets.map(set => !!set.done)).toEqual([true, false, false])
+    expect(S.routines).toEqual([])
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    fetch.mockRestore()
+    setNav(() => {})
+  }
 })

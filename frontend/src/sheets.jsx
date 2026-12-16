@@ -123,6 +123,7 @@ import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet
 import { useAutoMore } from './lib/use-auto-more.js'
 import { isFav, toggleFav, sortFavouritesFirst, sortYoursFirst } from './lib/favourites.js'
 import { buildSessionEntries, buildPlannedEntry, buildSessionEntry, plannedConfigOf, startsFromLast } from './lib/session-start.js'
+import { planWorkout } from './lib/fitness-coach/plan.js'
 import { finishCompare, finishCardio } from './lib/finish-compare.js'
 import { workoutFit, fitFileName } from './lib/fit-export.js'
 import { joinSessionNoProg } from './lib/session-noprog.js'
@@ -4450,22 +4451,36 @@ export function repeatWorkout(w, close) {
 // dated today: each exercise built the way one added to a running session is (buildSessionEntry),
 // so it opens at last time's numbers, or the pick's own sets and reps for an exercise new to you.
 export function startBuiltSession(cfgs, name, close) {
+  startOneOffSession(name, close, state => cfgs.map(c => ({ id: c.id, ...buildSessionEntry(state, c.id, c, null) })))
+}
+
+export function startCoachedSession(request, { close, onBlocked } = {}) {
+  startOneOffSession(null, close, (state, now, day) => {
+    const proposal = planWorkout(state, { ...request, now, day })
+    if (!proposal.entries.length) onBlocked?.(proposal.reason)
+    return proposal.entries
+  }, { coached: true })
+}
+
+function startOneOffSession(name, close, prepare, { coached = false } = {}) {
   const st = S()
   if (st.active) { toast(t('Finish the current workout first.')); return }
   const go = bw => {
     if (S().active) { toast(t('Finish the current workout first.')); return }
-    const now = S()
-    const entries = cfgs.map(c => ({ id: c.id, ...buildSessionEntry(now, c.id, c, null) }))
+    const now = Date.now()
+    const day = todayISO()
+    const entries = prepare(S(), now, day)
+    if (coached && !entries.length) return
     update(s => {
       s.active = {
-        id: uid(), d: todayISO(), start: Date.now(), tz: deviceZone(), routineIds: [],
+        id: uid(), d: day, start: now, tz: deviceZone(), routineIds: [],
         name: name || t('Freestyle'), bw: bw || null, cur: 0, entries,
         workoutView: s.workoutView || 'cards',
       }
     })
     useUI.getState().stopRest()
     if (close) closeThenNav(close, '/workout'); else navToWorkout()
-    autoGymHere()
+    if (!coached) autoGymHere()
   }
   if (st.weighIn === false || !isOn(st, 'body')) { go(null); return }
   if (close) close()

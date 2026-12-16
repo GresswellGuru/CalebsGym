@@ -110,8 +110,10 @@ export function estimateMinutes (cfgs) {
 /**
  * The session for `terms` in about `minutes`. `seed` shuffles among close calls; `now` and
  * `today` keep it pure for tests. `exclude` holds ids to leave out (a pick swapped away).
+ * An optional selection policy ranks eligible ids before the normal score. Its assess function
+ * returns a realized entry and time, or null to skip the candidate. Assessed rows stay unchanged.
  */
-export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Date.now(), today = null, exclude = [] } = {}) {
+export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Date.now(), today = null, exclude = [], selection = null } = {}) {
   const bw = Array.isArray(S?.bodyweight) ? lastBW(S) : null
   const bodyweightKg = bw && bw.w > 0 ? (S.unit === 'lb' ? bw.w * LB_TO_KG : bw.w) : undefined
   let fatigue = {}
@@ -119,7 +121,7 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
   const { muscles, tired, fresh, allTired } = targetMuscles(terms, fatigue)
   const profile = activeProfile(S)
   const out = { picks: [], minutes: 0, muscles, tired: allTired ? [] : tired, allTired, profileName: profile?.name || null }
-  if (!fresh.length) return out
+  if (!fresh.length || (selection && allTired)) return out
   const day = today || new Date(now).toISOString().slice(0, 10)
   const recentCut = new Date(Date.parse(day + 'T12:00:00Z') - 2 * DAY).toISOString().slice(0, 10)
   const { count, last } = historyOf(S)
@@ -134,6 +136,8 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
   const pool = []
   for (const e of allExercises(S)) {
     if (!e || skip.has(e.id) || isCardio(e) || !exAvailable(S, e)) continue
+    const priority = selection ? selection.priority(e.id) : 0
+    if (selection && !(priority > 0)) continue
     const custom = isCustomEx(e)
     const n = count[e.id] || 0
     const name = e.n || ''
@@ -154,9 +158,9 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
     // What you already do leads: anything logged beats an unfamiliar staple, more often more so.
     const score = (favs.has(e.id) ? 14 : 0) + (n ? 18 + Math.min(6, n) * 3 : 0) + familiar * (n ? 0.8 : 1.6)
       + (custom ? 4 : 0) + (main.length - 1) * 2 - helpers * 3 - (recent ? 5 : 0) + rand() * 4
-    pool.push({ e, w, main, score, n, compound: COMPOUND.test(name) || main.length >= 2 })
+    pool.push({ e, w, main, score, priority, n, compound: COMPOUND.test(name) || main.length >= 2 })
   }
-  pool.sort((a, b) => b.score - a.score || (a.e.id < b.e.id ? -1 : 1))
+  pool.sort((a, b) => b.priority - a.priority || b.score - a.score || (a.e.id < b.e.id ? -1 : 1))
 
   // Round-robin over the muscles: each turn the muscle with the fewest picks so far takes its best
   // candidate whose movement is not in the session yet. A muscle at its cap (capOf) is done; when
@@ -164,27 +168,35 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
   const taken = new Set(), moves = new Set(), hits = Object.fromEntries(fresh.map(m => [m, 0]))
   const cap = m => capOf(m, fresh.length === 1)
   const picks = []
-  const time = (extra = []) => estimateMinutes([...picks.map(p => p.cfg), ...extra])
+  const time = () => selection
+    ? picks.reduce((total, pick) => total + pick.assessed.minutes, 0)
+    : estimateMinutes(picks.map(p => p.cfg))
   for (let guard = 0; guard < 40 && picks.length < MAX_PICKS; guard++) {
-    if (picks.length && time() >= minutes - 3) break
+    if (!selection && picks.length && time() >= minutes - 3) break
     const open = fresh.filter(m => hits[m] < cap(m))
     if (!open.length) break
     const m = [...open].sort((a, b) => hits[a] - hits[b] || fresh.indexOf(a) - fresh.indexOf(b))[0]
-    const c = pool.find(p => !taken.has(p.e.id) && !moves.has(movementOf(p.e)) && p.main.includes(m))
+    const c = pool.find(p => !taken.has(p.e.id) && !moves.has(movementOf(p.e))
+      && (selection ? p.main.some(mm => open.includes(mm)) : p.main.includes(m)))
     if (!c) { hits[m] = cap(m); continue }
     const cfg = pickConfig(S, c.e, c.compound)
-    // Past the time asked for by more than a few minutes: that one stays out.
-    if (picks.length >= 2 && time([cfg]) > minutes + 5) break
+    const assessed = selection?.assess(cfg)
+    if (selection && (!assessed || time() + assessed.minutes > minutes)) {
+      taken.add(c.e.id)
+      continue
+    }
+    // The stock builder allows a few minutes of estimation slack.
+    if (!selection && picks.length >= 2 && estimateMinutes([...picks.map(p => p.cfg), cfg]) > minutes + 5) break
     taken.add(c.e.id); moves.add(movementOf(c.e))
     for (const mm of c.main) hits[mm] = (hits[mm] || 0) + 1
     const why = []
     if (favs.has(c.e.id)) why.push(['One of your favourites'])
     if (c.n) why.push(c.n === 1 ? ['You did it once'] : ['You did it {0} times', c.n])
     else if (everydayScore(c.e) >= 8) why.push(['A classic for {0}', MUSCLE_NAME[c.main[0]] || c.main[0]])
-    picks.push({ id: c.e.id, cfg, muscles: c.main, compound: c.compound, why })
+    picks.push({ id: c.e.id, cfg, muscles: c.main, compound: c.compound, why, ...(selection ? { assessed } : {}) })
   }
   // Time left over with every muscle covered: a set more, the big lifts first.
-  for (let round = 0; round < 2 && picks.length; round++) {
+  for (let round = 0; !selection && round < 2 && picks.length; round++) {
     for (const p of [...picks].sort((a, b) => b.compound - a.compound)) {
       if (time() >= minutes - 3) break
       if (p.cfg.sets >= (p.compound ? 5 : 4)) continue
@@ -194,7 +206,7 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
     }
   }
   // Big lifts first, then the rest in the order they were picked.
-  picks.sort((a, b) => (b.compound - a.compound))
+  if (!selection) picks.sort((a, b) => (b.compound - a.compound))
   out.picks = picks
   out.minutes = time()
   return out
