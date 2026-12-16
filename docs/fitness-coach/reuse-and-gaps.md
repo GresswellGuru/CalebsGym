@@ -1,18 +1,28 @@
-# Provisional reuse and gap analysis
+# Specification v1.0 traceability
 
-This covers the kickoff message. Requirement-by-requirement traceability awaits the authoritative v1.0 attachment.
+The [original specification](specification.md) governs behavior. Source references below are relative to the repository. The [audit](upstream-audit.md) records the pinned commit and broader source evidence.
 
-| Kickoff requirement | Classification | Direction |
+| Requirement | Classification | Source and outstanding work |
 |---|---|---|
-| Exercise catalogue, custom exercise logging and metrics | Already supported — reuse unchanged | Use existing exercise records and set modes. |
-| Routine, programme and workout execution | Already supported — reuse unchanged | Use standard session construction and workout flow. |
-| Progression, muscle and fatigue estimates | Already supported — reuse unchanged | Consume existing estimates and progression in eligible prescriptions. |
-| Essential offline workflow | Requires a small extension | Attach local proposal generation to the existing offline flow and verify device durability. |
-| Lower daily decision and entry burden | Requires a small extension | Expose one launchable proposal using saved configuration and recent records. |
-| Adaptive workout within available time | Requires a small extension | Reuse session builder and enforce the agreed budget semantics. |
-| Competing goals and exercise priorities | Requires a new isolated module | Rank using explicit goal coverage and recency inputs. |
-| Clinician constraints | Requires a new isolated module | Apply hard constraints to candidate selection and final prescription, including swaps. |
-| Health Connect activity ingestion | Supported with configuration | Enable upstream permissions and verify relevant sports and deduplication on Android. |
-| Personal HQ conversation | Technically uncertain or blocked | Confirm available private integration or summary handoff against v1.0. |
-| Hosting-agnostic laptop trial, no paid API dependency | Supported with configuration | Use upstream Compose and optional provider setup. |
-| Minimal upstream changes | Requires a small extension | Keep selection policy isolated and use existing execution and persistence seams. |
+| §1 concurrent goals, hands-off adaptation | Requires a new isolated module | Derive coaching inputs from workout history. Measure the under-one-minute target on device. Goal selection and actual programming belong to phase 7. |
+| §2 isolated fork and shared local logic | Requires a small extension | Add an opt-in seam to `frontend/src/lib/session-builder.js` and the one-off launch in `frontend/src/sheets.jsx`. Record version and retain stock behavior. |
+| §2 stock workout capabilities and ownership | Already supported — reuse unchanged | `types/model.ts`, `lib/programmes.js`, `lib/session-start.js` and `views/Workout.jsx` cover native state and execution. |
+| §2 laptop hosting, optional upstream AI | Supported with configuration | `docker-compose.yml`, `.env.example` and `api/server.js` support persistent private hosting and paired authentication. Leave upstream AI unused. Device pairing and restore still need hands-on tests. |
+| §2 single adapter and storage integration | Technically uncertain or blocked | `api/openapi.yaml` and `mcp/src/api-client.js` are existing authenticated paths. Verify metadata merge compatibility in `sync-merge.ts` and `api/sync-stamps.js` before selecting storage. No direct state-file writes. |
+| F1 exercise identity, muscle, equipment and tracking | Already supported — reuse unchanged | `types/library.ts`, `lib/muscles.ts`, `lib/equipment.js` and `types/model.ts` cover native attributes. |
+| F1 goal links, doses, metrics, windows and optional blocks | Requires a new isolated module | Derive goal credit from actual eligible work, count a workout once for session metrics and keep activity load distinct. First slice uses completed sessions only. |
+| F2 clinical rules, freshness and symptom response | Requires a new isolated module | Guard generated entries after native prescription, including warmups. Later add versioned storage, pain and swelling inputs with explicit unknown, configured exclusions or reductions, and review/rescheduling for infeasible rehab. |
+| F3.1 candidate eligibility and recovery | Requires a small extension | Reuse `buildSession` equipment, fatigue and recent-work heuristics. Add eligibility before ranking and fail closed on missing approval. |
+| F3.2–3 bounded deficits and competing priorities | Requires a new isolated module | Derive rolling qualified deficits, prioritize prescribed work and minimums, and account for multi-goal credit without multiplying elapsed time or workload. |
+| F3.4 deterministic selection, time and required order | Requires a small extension | Reuse builder candidate selection and timing. First verify final estimated time on realized rows. Required dependencies, minimum doses, scheduled rehab and richer omission explanations follow. |
+| F3.5 launch and remaining-session adaptation | Requires a small extension | `startBuiltSession` launches without a saved routine. Reuse native editing, add policy-aware recommendations for remaining work, and preserve completed rows. |
+| F3.6 reasoning and planned versus actual | Requires a small extension | Builder already exposes reasons and native session completion records actual sets. Add goal and omission reasons and expose richer reasoning through the fitness adapter. |
+| F4 native logging and progression | Already supported — reuse unchanged | `Workout.jsx`, `progression.ts` and `session-start.js` cover recording, progression, and unilateral rows. Guard approved bounds in coaching before launch and when replanning. |
+| F5 Health Connect | Supported with configuration | Opt-in exercise import in `health-sync.js` and `HealthConnectPlugin.java`. Verify each sport, provenance and deduplication on Android. |
+| F5 missing activity, correction, qualification | Requires a small extension | Reuse native imported activities and extend capture or annotations for unsupported data. Only explicitly qualified activity earns goal credit. |
+| F6 minimal Home and workout UX | Requires a small extension | Keep native workout and routine screens. Add minimal check-in/time/launch and constraint status once policy state is durable. Measure accessibility, dark mode and performance on device. |
+| F7 authenticated Personal HQ and calendar | Technically uncertain or blocked | Try existing `mcp/src/http.js` and scoped tools in the actual account. Validate Voice separately and use dictation when needed. Add snapshot, scoped writes, idempotency, calendar/weekly review and private Drive queue fallback as required by the verified transport. |
+| §4 offline durability and sync reliability | Requires a small extension | Reuse native persistence, revisions and retry. Prove policy data survives restart and conflicts produce review. Test time zones, sleep, retries and stale edits. |
+| §4 privacy, restore, migration and costs | Supported with configuration | Reuse private hosting and backup mechanism. Test restore with extension metadata, rollback, portable exports, least privilege and licensing. Obtain consent before medical data egress. |
+| §5 phases and representative acceptance tests | Requires a small extension | Map gates and remaining device tests in the [implementation plan](implementation-plan.md). |
+| §6 deferred deployment and real programming | Technically uncertain or blocked | Resolve device/transport/storage choices through acceptance testing and collect real program inputs only during phase 7. |
