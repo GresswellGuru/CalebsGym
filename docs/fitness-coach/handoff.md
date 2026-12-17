@@ -1,11 +1,26 @@
 # Development handoff
 
-The [original v1.0](specification.md) is stored unchanged. See [traceability](reuse-and-gaps.md), [source audit](upstream-audit.md), [architecture](architecture.md), [implementation plan](implementation-plan.md), and [setup](tooling.md). No material product conflict was identified. The Cloud slice exercises the local planner and native recording earlier than the physical deployment gate, as requested.
+The [original v1.0](specification.md) is stored unchanged. See the [traceability](reuse-and-gaps.md), [source audit](upstream-audit.md), [architecture](architecture.md), [implementation plan](implementation-plan.md), and [setup](tooling.md).
 
-The first slice covers synthetic completed-session goals and straight rep rows. It checks the native progression and warmup output before the one-off launch. Automated restart uses the real store and native file adapter with a simulated Capacitor filesystem. This is a callable integration seam for testing and later Home wiring. Real policy persistence, symptom capture, substitutions and mid-session replanning remain outside the slice.
+The first slice launched and logged a validated synthetic workout. The second slice stores goal minimums and ideals, exercise approvals, and recovery check-ins in the native profile. The coached launch reads only persisted inputs. The real store and simulated Capacitor filesystem restore both coaching data and a completed workout while networking is disabled. Authenticated API tests verify stale revision rejection and event retention across retry and legacy omission.
 
-Onboarding at upstream commit `1160bc003c7f568482331a089dcba18e6a472036` passed web build, type check, native localization check, proxied API smoke checks, 1,177 API tests and 218 MCP tests. The frontend baseline had 11,904 passes and two reproducible StreakCalendar failures when its fixture crosses a month boundary. Calendar code stays outside this change.
+Use normal profile updates to append events. Competing clinical revisions block coached launch until their heads are explicitly reviewed. An uncertain symptom rule leaves its affected exercise out, while configured reductions rebuild with progression off and check all realized rows. The first two slices use straight rep prescriptions and session-count goals. Home entry, richer metrics, scheduled rehabilitation dose and policy-aware mid-session changes remain open.
 
-Next verify stock offline recording, restart, reconnect, Health Connect behavior and restore on the physical Android device and private laptop. Then add persisted synthetic goal and symptom inputs with conflict handling before exposing a Home launch. On-device acceptance also includes the real workout interaction, timing, accessibility and dark mode.
+The pinned upstream baseline had two reproducible StreakCalendar failures at a month boundary. Calendar code remains outside these changes. See the first-slice commit and onboarding history for full baseline checks.
 
-For this slice, the Node 26 frontend type check and production build passed. The focused Vitest run passed 336 tests across the planner, stock session builder, session construction, warmups, progression, mobile durability and workout UI suites. The mobile durability case checks route navigation, a blocked launch, explicit completion of one set, and exactly one restored workout after clearing WebView storage and reloading from the simulated native file. The full repository suites were last run at onboarding.
+## Device and deployment acceptance
+
+Deferred until the physical Android phone and private laptop are available.
+
+- [ ] Start the upstream laptop deployment with a persistent data directory, verify private access, pair the phone and validate authentication.
+- [ ] Record a stock workout in airplane mode, force-stop and reopen the app, then check set flags, history and the workout ID.
+- [ ] Repeat with synthetic coaching data when the device entry flow is available. Check recovery freshness and exclusion/reduction behavior after restart.
+- [ ] Put the laptop to sleep, record offline, then wake and reconnect. Check pending sync, retries and duplicate prevention across both devices.
+- [ ] Edit synthetic approvals concurrently on two devices and verify the visible review path and safe resolution once the editing UI is available.
+- [ ] Export, restore and roll back a private backup with coaching metadata. Check stale backup and profile reset behavior on device.
+- [ ] Verify Health Connect permissions, activity readback and deduplication for the required sports.
+- [ ] Verify 15/30/45/60-minute launches, native workout interactions, touch accessibility, dark mode and under-one-minute daily overhead after Home integration.
+
+Next implement the smallest protected Home check-in, time and launch flow. Test it locally with synthetic data and keep policy-aware remaining-session edits gated on final-row validation.
+
+Slice verification on Node 26 passed 398 focused frontend tests, 29 focused API tests, the frontend type check and production build. The full upstream suites were last run during onboarding.
