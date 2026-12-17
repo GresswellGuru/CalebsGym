@@ -183,7 +183,7 @@ it('previews and launches the same reduced working loads from a new check-in', (
   click('Generate workout')
   const preview = host.querySelector('[data-coach-exercise="0025"]')
   expect(preview.textContent).toContain('25')
-  expect(host.textContent).toContain('Load reduced for this check-in')
+  expect(host.textContent).toContain('Prescription reduced for this check-in')
   click('Start workout')
   const [entry] = useStore.getState().S.active.entries
   expect(entry.noProg).toBe(true)
@@ -284,5 +284,38 @@ it('shows due and deferred rehabilitation in native previews and retains a parti
   click('Generate workout')
   expect(host.textContent).toContain('Partially completed (1/2 work sets)')
   expect(host.textContent).toContain('with your clinician before rescheduling')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('previews native time and records a measured short hold offline without completing its rehab dose', () => {
+  seed()
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  useStore.getState().update(s => {
+    const at = Date.now()
+    recordCoachEvent(s, { kind: 'prescription', id: 'timed-approval', at, value: {
+      validUntil: at + 3600000, exercises: { '0025': {
+        mode: 'time', maxKg: 0, maxRows: 2, maxSeconds: 40, minWorkRows: 2,
+        rehab: { startsAt: at - 3600000, intervalHours: 24, windowHours: 4, sec: 25 },
+      } },
+    } })
+  })
+  mount(true)
+  click('Adaptive workout')
+  click('Generate workout')
+  expect(host.querySelector('[data-adaptive-preview]').textContent).toContain('0:25')
+  click('Start workout')
+  const id = useStore.getState().S.active.id
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+  act(() => host.querySelector('button.setgo').click())
+  clock.mockReturnValue(Date.now() + 20000)
+  act(() => useUI.getState().finishWorkEarly())
+  expect(useStore.getState().S.active.entries[0].sets[0]).toMatchObject({ sec: 20, done: true })
+  act(() => host.querySelector('[aria-label="Workout options"]').click())
+  act(() => [...host.querySelectorAll('.menu-item')].find(item => item.textContent === 'Adapt remaining workout').click())
+  click('Review changes')
+  expect(host.textContent).toContain('0/2 work sets')
+  click('Apply changes')
+  act(() => finishWorkoutNow())
+  expect(useStore.getState().S.workouts[0]).toMatchObject({ id, entries: [{ sets: [{ sec: 20, done: true }] }] })
   expect(fetch).not.toHaveBeenCalled()
 })

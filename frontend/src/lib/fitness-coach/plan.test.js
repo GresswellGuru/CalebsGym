@@ -117,3 +117,90 @@ it('applies a named block dependency to every exercise in the dependent block', 
   const proposal = planWorkout(state, { ...request, goals: [], minutes: 30, prescription })
   expect(proposal.entries.map(entry => entry.id)).toEqual([chest, alternate])
 })
+
+it('uses actual timed work for a duration goal and honors the timed prescription', () => {
+  const id = 'synthetic-balance'
+  const input = { ...state, customEx: [{ id, n: 'Synthetic balance', bp: 'quadriceps', eq: 'body weight', hd: true }] }
+  const options = { goals: [{ exerciseIds: [id], muscles: ['quadriceps'], metric: 'duration', target: 30, priority: 1, windowDays: 7 }] }
+  const bounds = { mode: 'time', maxKg: 0, maxSeconds: 40, maxRows: 3, minWorkRows: 2, sec: 20 }
+  expect(rehabPlan(input, options, { [id]: bounds }).entries[0]?.sets.map(row => row.sec)).toEqual([20, 20, 20])
+  const start = now - 10000000
+  input.workouts = [{ id: 'balance', start, end: start + 60000, entries: [{ id, sets: [
+    { sec: 30, done: true }, { sec: 300, done: false },
+  ] }] }]
+  expect(rehabPlan(input, options, { [id]: bounds }).entries).toEqual([])
+})
+
+it.each([
+  ['reps', { r: 12 }, 12],
+  ['volume', { r: 10, w: 22.0462262185 }, 99],
+  ['distance', { min: 5, speed: 12 }, 1000],
+  ['bestDistance', { km: 1, min: 5, speed: 12 }, 1000],
+])('assesses %s from the native completed row in canonical units', (metric, row, target) => {
+  const goal = { ...request.goals[0], metric, target }
+  const start = now - hour
+  const input = { ...state, unit: 'lb', workouts: [{ id: 'actual', start, end: start + 1,
+    entries: [{ id: chest, sets: [{ ...row, done: true }, { ...row, done: false }] }] }] }
+  expect(rehabPlan(input, { goals: [goal] }, { [chest]: limits }).reason).toBe('no-approved-deficit')
+  expect(rehabPlan({ ...input, workouts: [] }, { goals: [goal] }, { [chest]: limits }).reason).not.toBe('no-approved-deficit')
+})
+
+it('plans native cardio and carries with explicit duration, speed and distance caps', () => {
+  const cycle = { id: 'synthetic-bike', n: 'Synthetic bike', bp: 'cardio', eq: 'body weight' }
+  const carry = { id: 'synthetic-carry', n: 'Synthetic carry', bp: 'quadriceps', eq: 'body weight', ds: true }
+  const goals = [cycle, carry].map(ex => ({
+    exerciseIds: [ex.id], muscles: [], metric: 'distance', priority: 1, target: 1000, windowDays: 7,
+  }))
+  const exercises = {
+    [cycle.id]: { maxKg: 0, maxRows: 1, maxSeconds: 360, maxSpeed: 12, min: 5, speed: 12, stimulus: 'conditioning' },
+    [carry.id]: { maxKg: 0, maxRows: 3, maxMetres: 30, m: 20, stimulus: 'strength' },
+  }
+  const input = { ...state, customEx: [cycle, carry] }
+  const plan = () => rehabPlan(input, { goals, minutes: 30 }, exercises)
+  expect(plan().entries.find(e => e.id === cycle.id)?.sets).toEqual([{ min: 5, speed: 12, done: false }])
+  expect(plan().entries.find(e => e.id === carry.id)?.sets.map(row => row.m)).toEqual([20, 20, 20])
+  exercises[cycle.id].maxSpeed = 11
+  expect(plan().entries.map(entry => entry.id)).toEqual([carry.id])
+})
+
+it('requires explicit stimulus agreement for credit and keeps distinct approved stimuli in one workout', () => {
+  const jump = { id: 'synthetic-jump', n: 'Synthetic squat', bp: 'quadriceps', eq: 'body weight' }
+  const mobility = { ...jump, id: 'synthetic-mobility' }
+  const goals = [
+    { exerciseIds: [jump.id, mobility.id], stimulus: 'plyometric' },
+    { exerciseIds: [mobility.id], stimulus: 'mobility' },
+  ].map(goal => ({ ...goal, muscles: ['quadriceps'], priority: 1, target: 2, windowDays: 7 }))
+  const start = now - hour * 48
+  const input = { ...state, customEx: [jump, mobility], workouts: [{ id: 'mobility', start, end: start + 1,
+    entries: [{ id: mobility.id, sets: [{ r: 12, done: true }] }] }] }
+  const proposal = rehabPlan(input, { goals, minutes: 30 }, {
+    [jump.id]: { ...limits, stimulus: 'plyometric' }, [mobility.id]: { ...limits, stimulus: 'mobility' },
+  })
+  expect(proposal.entries.map(entry => entry.id)).toEqual(expect.arrayContaining([jump.id, mobility.id]))
+})
+
+it('budgets the full native distance and per-repetition hold prescriptions', () => {
+  const base = { ...request.goals[0], metric: 'reps' }
+  const hold = { [chest]: { ...limits, repHold: 10 } }
+  expect(rehabPlan(state, { goals: [base], minutes: 6 }, hold).entries).toEqual([])
+  expect(rehabPlan(state, { goals: [base], minutes: 15 }, hold).entries[0].target.repHold).toBe(10)
+  const cardio = { [chest]: { mode: 'cardio', maxKg: 0, maxRows: 1, maxSeconds: 600, maxSpeed: 12, min: 10, speed: 12 } }
+  expect(rehabPlan(state, { goals: [{ ...base, metric: 'distance' }], minutes: 11 }, cardio).entries).toEqual([])
+  expect(rehabPlan(state, { goals: [{ ...base, metric: 'distance' }], minutes: 12 }, cardio).minutes).toBe(11.5)
+})
+
+it('requires the configured duration and matching recorded stimulus for session credit', () => {
+  const id = chest
+  const goal = { ...request.goals[0], stimulus: 'balance', qualifyingMetric: 'duration', qualifyingDose: 30 }
+  const exercises = { [id]: { mode: 'time', maxKg: 0, maxRows: 3, maxSeconds: 40, sec: 30, stimulus: 'balance' } }
+  const start = now - 48 * hour
+  const entry = { id, target: { mode: 'time', coachStimulus: 'mobility' }, sets: [{ sec: 30, done: true }] }
+  const input = { ...state, workouts: [{ id: 'prior', start, end: start + 60000, entries: [entry] }] }
+  const plan = () => rehabPlan(input, { goals: [goal] }, exercises)
+  expect(plan().entries[0].target.coachStimulus).toBe('balance')
+  entry.target.coachStimulus = 'balance'
+  entry.sets[0].sec = 29
+  expect(plan().entries).toHaveLength(1)
+  entry.sets[0].sec = 30
+  expect(plan().entries).toEqual([])
+})

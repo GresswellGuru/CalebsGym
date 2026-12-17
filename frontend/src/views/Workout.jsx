@@ -2328,9 +2328,12 @@ function ActiveWorkout() {
       mutEntry(idx, en => { if (en.sets[i].planSec == null && !en.sets[i].done) en.sets[i].planSec = plan; en.sets[i].sec = elapsed })
       return
     }
-    mutEntry(idx, en => { en.sets[i].sec = elapsed; delete en.sets[i].planSec })
+    // Save a coached hold's measured duration with its tick. An open row still represents
+    // the approved target, so an early stop must not rewrite that target before logging.
+    const coachedHold = !!useStore.getState().S.active?.coach
+    if (!coachedHold) mutEntry(idx, en => { en.sets[i].sec = elapsed; delete en.sets[i].planSec })
     const restBefore = useUI.getState().timer
-    if (!useStore.getState().S.active.entries[idx].sets[i].done) toggle(idx, i, undefined, { quiet: chimed, onFocusProgress })
+    if (!useStore.getState().S.active.entries[idx].sets[i].done) toggle(idx, i, undefined, { quiet: chimed, onFocusProgress, ...(coachedHold ? { elapsed } : {}) })
     // Holds that run themselves (lib/auto-holds.js). A hold that ran out while the phone was locked
     // is heard of late: its set is logged at the time it ended and its rest started then, so the
     // rest is as far along as it would have been. With no rest after it, the next hold counts in.
@@ -2416,7 +2419,7 @@ function ActiveWorkout() {
     // Spoken cues (Settings → Timer alerts → Voice): the style's line for a record, or a clip.
     cues.record()
   }
-  const toggle = (idx, i, side, { quiet = false, onFocusProgress } = {}) => {
+  const toggle = (idx, i, side, { quiet = false, onFocusProgress, elapsed } = {}) => {
     // Ticking a set ends the typing in that row: drop the keyboard before the rest timer, the
     // effort sheet or the next exercise moves in. WebKit keeps the input focused across the
     // button tap, and a focused input with its keyboard gone is what leaves the tab bar
@@ -2432,6 +2435,7 @@ function ActiveWorkout() {
       if (side) e.sets[i] = toggleSide(e.sets[i], side)
       else e.sets[i].done = !e.sets[i].done
       checked = e.sets[i].done
+      if (checked && elapsed != null) e.sets[i].sec = elapsed
       // When the work happened, for the session's end (lib/finish-workout.js sessionEnd).
       if (!editing && (side ? e.sets[i].sides[side].done : checked)) e.sets[i].at = Date.now()
       // A finished row has no use for a plan set aside by a hold that did not finish.

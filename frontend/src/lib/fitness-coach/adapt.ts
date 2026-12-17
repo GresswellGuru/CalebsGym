@@ -2,9 +2,9 @@ import type { Entry, SetRow, State, Workout } from '../../types/model.ts'
 import type { Exercise } from '../../types/library.ts'
 import { allExercises, exOr } from '../exercises.ts'
 import { accessoriesOf, exAvailable, kitOf } from '../equipment.js'
-import { hasCompletedWork, isWarmupRow } from '../workout-model.ts'
+import { hasCompletedWork, isSideSet, isWarmupRow } from '../workout-model.ts'
 import { currentLimits, planFromProfile } from './plan.js'
-import { prerequisiteDone, readRehabRules, rehabProgress, withinRowBounds } from './rehab.js'
+import { meetsDose, prerequisiteDone, readRehabRules, rehabProgress, withinRowBounds } from './rehab.js'
 import { readCoachProfile, recordCoachEvent } from './profile.js'
 
 type Swelling = 'unknown' | 'less' | 'same' | 'more'
@@ -15,6 +15,7 @@ type CoachSession = {
   skipped?: string[]
   unavailable?: string[]
   plannedIds?: string[]
+  pausedPartialIds?: string[]
 }
 type Active = Workout & { coach?: CoachSession }
 type AdaptRequest = {
@@ -68,13 +69,14 @@ export function previewWorkoutAdaptation(state: SessionProfile,
   const missing = new Set(unavailable)
   const exclude = missing.size ? skipped.concat(allExercises(state)
     .filter(ex => equipmentFor(ex).some(name => missing.has(name))).map(ex => ex.id)) : skipped
-  const { prescription } = readCoachProfile(nextState, now)
+  const { prescription, exercises } = currentLimits(nextState, now)
   const plannedIds = new Set(active.coach.plannedIds ?? active.entries.map(entry => entry.id))
   const minimums = new Map<string, number>()
   for (const id of plannedIds) {
     const minimum = prescription?.exercises?.[id]?.minWorkRows
-    const done = active.entries.find(entry => entry.id === id)?.sets
-      .filter(row => !isWarmupRow(row) && row.done === true && (row.r ?? 0) > 0).length ?? 0
+    const entry = active.entries.find(entry => entry.id === id)
+    const done = entry?.sets.filter(row => !isWarmupRow(row) && row.done === true
+      && withinRowBounds(row, exercises[id], state.unit, entry.target)).length ?? 0
     if (Number.isInteger(minimum) && minimum > done) minimums.set(id, minimum)
   }
   // Zero minutes still evaluates restrictions and goals for the feedback, with no time to fit a row.
@@ -82,16 +84,19 @@ export function previewWorkoutAdaptation(state: SessionProfile,
     remaining: { exclude, minimums, leadingRestSec } })
   const plannedEntries: Entry[] = proposal.entries
   const entries = kept.filter(entry => !plannedEntries.some(planned => planned.id === entry.id))
+  const pausedPartialIds = entries.filter(entry => entry.sets.some(row => row.done !== true)).map(entry => entry.id)
   for (const planned of plannedEntries) {
     plannedIds.add(planned.id)
     const logged = kept.find(entry => entry.id === planned.id)
-    entries.push(logged ? { ...logged, ...planned, sets: [...logged.sets, ...planned.sets], noProg: true } : planned)
+    const sets = logged?.sets.filter(row => !isSideSet(row) || row.done || !planned.sets.some(candidate =>
+      isSideSet(candidate) && (row.sides.L.done ? candidate.sides.L === row.sides.L : candidate.sides.R === row.sides.R)))
+    entries.push(logged ? { ...logged, ...planned, sets: [...(sets || []), ...planned.sets], noProg: true } : planned)
   }
-  const unfinished = entries.findIndex(entry => entry.sets.some(row => !hasCompletedWork(row) && !isWarmupRow(row)))
+  const unfinished = entries.findIndex(entry => !pausedPartialIds.includes(entry.id) && entry.sets.some(row => row.done !== true && !isWarmupRow(row)))
   return {
     active: {
       ...active, entries, cur: Math.max(0, unfinished),
-      coach: { minutes, skipped, unavailable, plannedIds: [...plannedIds] },
+      coach: { minutes, skipped, unavailable, plannedIds: [...plannedIds], pausedPartialIds },
     },
     minutes: proposal.minutes,
     rehab: 'rehab' in proposal ? proposal.rehab : undefined,
@@ -131,8 +136,18 @@ export function coachedEditAllowed(previous: SessionProfile, state: SessionProfi
     const sameShape = entry.sets.every((row, j) => {
       const changed = next.sets[j]
       if (!changed || !same(rowShape(row), rowShape(changed))) return false
-      if (!hasCompletedWork(row) && hasCompletedWork(changed)) newCompletion = true
-      if (!hasCompletedWork(changed) && (hasCompletedWork(row) || row.r !== changed.r || row.w !== changed.w)) openEdit = true
+      const pairs: [SetRow, SetRow][] = isSideSet(row) && isSideSet(changed)
+        ? [[row.sides.L, changed.sides.L], [row.sides.R, changed.sides.R]] : [[row, changed]]
+      for (const [old, current] of pairs) {
+        if (!old.done && current.done) {
+          newCompletion = true
+          const allowed = policy().exercises[entry.id]
+          const timed = (next.target?.mode ?? allowed?.mode) === 'time'
+          if (!withinRowBounds(changed, allowed, state.unit, next.target)
+            || (!timed && !meetsDose(changed, rehabRules()?.timing.get(entry.id) ?? {}))) return false
+        }
+        if (!current.done && (old.done || !same(measurements(old), measurements(current)))) openEdit = true
+      }
       return true
     })
     if (!sameShape || (!openEdit && !newCompletion)) return sameShape
@@ -152,30 +167,37 @@ export function coachedEditAllowed(previous: SessionProfile, state: SessionProfi
   })
 }
 
-function rowShape(row: SetRow) {
-  const { r, w, done, at, rir, rpe, effort, note, tag, tags, video, weightOrigin, edited, ...shape } = row
-  return shape
+function rowShape(row: SetRow): unknown {
+  const { r, w, sec, min, m, km, speed, incline, level, done, at, rir, rpe, effort, note, tag, tags,
+    video, weightOrigin, edited, sides, planSec, ...shape } = row
+  return sides ? { ...shape, sides: { L: sides.L && rowShape(sides.L), R: sides.R && rowShape(sides.R) } } : shape
 }
+
+const measurements = ({ r, w, sec, min, m, km, speed, incline, level, planSec }: SetRow) =>
+  [r, w, sec, min, m, km, speed, incline, level, planSec]
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 function openRowsWithinLimits(state: SessionProfile, active: Active, entry: Entry, limits: ReturnType<typeof currentLimits>['exercises']) {
-  const open = entry.sets.filter(row => !hasCompletedWork(row))
+  const open = entry.sets.filter(row => row.done !== true)
   if (!open.length) return true
   const allowed = Object.hasOwn(limits, entry.id) ? limits[entry.id] : null
   const exercise = exOr(entry.id)
   return !!allowed && Number.isInteger(allowed.maxRows) && entry.sets.length <= allowed.maxRows
+    && !active.coach?.skipped?.includes(entry.id) && !active.coach?.pausedPartialIds?.includes(entry.id)
+    && (entry.target?.coachStimulus == null || entry.target.coachStimulus === allowed.stimulus)
     && !exercise.missing && exAvailable(state, exercise)
     && !equipmentFor(exercise).some(name => active.coach?.unavailable?.includes(name))
-    && (entry.noProg || (allowed.allowProgression === true && allowed.reducedKg == null))
-    && open.every(row => withinRowBounds(row, allowed, state.unit))
+    && (entry.noProg || (allowed.allowProgression === true && !allowed.reduced))
+    && open.every(row => withinRowBounds(row, allowed, state.unit, entry.target, true)
+      && (row.planSec == null || withinRowBounds({ ...row, sec: row.planSec }, allowed, state.unit, entry.target, true)))
 }
 
-function openDoseAllowed(entry: Entry, dose: { minimum: number; count: number; reps: number } | undefined) {
-  const open = entry.sets.filter(row => !hasCompletedWork(row))
+function openDoseAllowed(entry: Entry, dose: { minimum: number; count: number; reps?: number; seconds?: number; metres?: number } | undefined) {
+  const open = entry.sets.filter(row => row.done !== true)
   if (!open.length) return true
   const work = open.filter(row => !isWarmupRow(row))
-  return !!dose && work.length === dose.minimum - dose.count && work.every(row => (row.r ?? 0) >= dose.reps)
+  return !!dose && work.length === dose.minimum - dose.count && work.every(row => meetsDose(row.planSec == null ? row : { ...row, sec: row.planSec }, dose))
 }
 
 export function coachedWorkNeedsReview(state: SessionProfile, now: number) {
@@ -183,11 +205,12 @@ export function coachedWorkNeedsReview(state: SessionProfile, now: number) {
   if (!active?.coach) return false
   const { exercises, prescription } = currentLimits(state, now)
   const rules = prescription ? readRehabRules(prescription) : null
-  if (!rules) return active.entries.some(entry => entry.sets.some(row => !hasCompletedWork(row)))
+  if (!rules) return active.entries.some(entry => entry.sets.some(row => row.done !== true))
   const { available } = rehabProgress(state, rules, now, active)
   const earlier: Entry[] = []
   return active.entries.some(entry => {
-    const open = entry.sets.some(row => !hasCompletedWork(row))
+    if (active.coach?.pausedPartialIds?.includes(entry.id)) return false
+    const open = entry.sets.some(row => row.done !== true)
     const orderingOK = (rules.dependencies.get(entry.id) || []).every(id => earlier.some(previous => previous.id === id))
     earlier.push(entry)
     return open && (!orderingOK || !openRowsWithinLimits(state, active, entry, exercises)
@@ -203,7 +226,7 @@ export function coachedWorkoutForHistory(state: SessionProfile, now: number) {
     if (entry.noProg) return entry
     const limits = exercises[entry.id]
     const sets = entry.sets.filter(hasCompletedWork)
-    return limits?.allowProgression === true && limits.reducedKg == null && sets.length <= limits.maxRows
-      && sets.every(row => withinRowBounds(row, limits, state.unit)) ? entry : { ...entry, noProg: true }
+    return limits?.allowProgression === true && !limits.reduced && sets.length <= limits.maxRows
+      && sets.every(row => withinRowBounds(row, limits, state.unit, entry.target)) ? entry : { ...entry, noProg: true }
   }) }
 }

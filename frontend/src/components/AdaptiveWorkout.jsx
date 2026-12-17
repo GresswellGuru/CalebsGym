@@ -1,7 +1,9 @@
+import { setLabel } from '../lib/history.ts'
+import { speedUnitOf } from '../lib/speed.js'
 import { useId, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { todayISO, uid, fmtWeight } from '../lib/format.ts'
+import { todayISO, uid } from '../lib/format.ts'
 import { exerciseNameFor, t, tn } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
 import { isWarmupRow } from '../lib/workout-model.ts'
@@ -128,7 +130,7 @@ function AdaptiveWorkout({ close }) {
         tn('{0} exercise', '{0} exercises', preview.entries.length))}</div>
       <p className="small muted">{preview.rehab?.some(slot => slot.planned) ? 'Prioritises rehabilitation due in this window.'
         : preview.minimum ? 'Prioritises goals below their training minimum.'
-        : 'Prioritises outstanding training goals.'}{preview.reduced && ' Load reduced for this check-in.'}</p>
+        : 'Prioritises outstanding training goals.'}{preview.reduced && ' Prescription reduced for this check-in.'}</p>
       <div className="list sb-list">{preview.entries.map(entry => {
         const ex = exOr(entry.id)
         return <div className="item sb-item" key={entry.id} data-coach-exercise={entry.id}>
@@ -136,7 +138,7 @@ function AdaptiveWorkout({ close }) {
           <div className="grow">
             <div className="tt">{exerciseNameFor(ex)}</div>
             <div className="ss">{entry.sets.map(row => {
-              const text = row.w > 0 ? t('{0} × {1}', row.r, fmtWeight(row.w, preview.unit)) : t('{0} reps', row.r)
+              const text = setLabel(entry.id, row, entry.target, speedUnitOf(useStore.getState().S), preview.unit)
               return isWarmupRow(row) ? 'Warmup: ' + text : text
             }).join(' · ')}</div>
           </div>

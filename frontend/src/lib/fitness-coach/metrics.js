@@ -1,0 +1,57 @@
+import { completedVolumeOf, isSideSet, isWarmupRow } from '../workout-model.ts'
+import { distanceKmOf } from '../distance.js'
+import { LB_TO_KG } from '../recovery.ts'
+
+const positive = value => Number.isFinite(value) && value > 0 ? value : 0
+export const secondsOf = row => positive(row.sec) || positive(row.min) * 60
+export const metresOf = row => positive(row.m) || positive(distanceKmOf(row)) * 1000
+
+export const metricNames = ['sessions', 'sets', 'reps', 'volume', 'duration', 'distance',
+  'bestDuration', 'bestDistance', 'bestLoad', 'bestSpeed']
+const best = metric => metric.startsWith('best')
+
+function rowCredit(row, metric, kg) {
+  if (metric === 'volume') return completedVolumeOf(row) * kg
+  if (metric === 'sets' || metric === 'sessions') {
+    if (row.done !== true) return 0
+    return (positive(row.r) || secondsOf(row) || metresOf(row)) ? 1 : 0
+  }
+  if (isSideSet(row)) {
+    const values = [rowCredit(row.sides.L, metric, kg), rowCredit(row.sides.R, metric, kg)]
+    return best(metric) ? Math.max(...values) : values[0] + values[1]
+  }
+  if (row.done !== true) return 0
+  switch (metric) {
+    case 'duration': case 'bestDuration': return secondsOf(row)
+    case 'distance': case 'bestDistance': return metresOf(row)
+    case 'bestLoad': return positive(row.w) * kg
+    case 'bestSpeed': return positive(row.speed)
+    case 'reps': return positive(row.r) + (row.drops || []).reduce((total, drop) => total + positive(drop.r), 0)
+    default: return 0
+  }
+}
+
+export function combineCredit(metric, a, b) {
+  return best(metric) ? Math.max(a, b) : a + b
+}
+
+export function workoutCredit(entries, goal, unit, exercises, planned = false) {
+  const metric = goal.metric ?? 'sessions'
+  const kg = unit === 'lb' ? LB_TO_KG : 1
+  let credit = 0
+  for (const entry of entries || []) {
+    if (!goal.exerciseIds.includes(entry.id) || (goal.stimulus != null && goal.stimulus !== (entry.target?.coachStimulus ?? exercises[entry.id]?.stimulus))) continue
+    for (const row of entry.sets || []) {
+      if (!row || isWarmupRow(row)) continue
+      const actual = planned ? { ...row, done: true, ...(isSideSet(row) ? { sides: {
+        L: { ...row.sides.L, done: true }, R: { ...row.sides.R, done: true },
+      } } : {}) } : row
+      const value = rowCredit(actual, metric, kg)
+      if (value <= 0 || (goal.qualifyingDose != null
+        && rowCredit(actual, goal.qualifyingMetric ?? metric, kg) < goal.qualifyingDose)) continue
+      if (metric === 'sessions') return 1
+      credit = combineCredit(metric, credit, value)
+    }
+  }
+  return credit
+}

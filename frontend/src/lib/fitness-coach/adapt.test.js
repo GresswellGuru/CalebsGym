@@ -172,3 +172,71 @@ it('can add a newly due exercise to an active workout that has yet to attempt it
   expect(proposal.active.entries[1].sets).toHaveLength(2)
   expect(proposal.rehab).toEqual([expect.objectContaining({ id: other, status: 'due', planned: true })])
 })
+
+it('rebuilds a timed rehab dose with the logged hold preserved and rejects shorter open holds', () => {
+  const state = setup()
+  const held = { sec: 25, w: 0, done: true, at: now - 5000 }
+  approve(state, { [chest]: { mode: 'time', maxKg: 0, maxSeconds: 40, maxRows: 3, minWorkRows: 2,
+    rehab: { startsAt: now - 3600000, intervalHours: 24, windowHours: 4, sec: 25 } } })
+  state.active.entries[0] = { id: chest, target: { mode: 'time' }, noProg: true, sets: [held] }
+  const result = previewWorkoutAdaptation(state, { now, minutes: 4 })
+  expect(result.active.entries[0].sets).toEqual([held, { sec: 25, w: 0, done: false }])
+  expect(result.rehab[0]).toMatchObject({ status: 'partial', planned: true, completedRows: 1 })
+  const preview = { ...state, active: result.active }
+  const short = structuredClone(preview)
+  short.active.entries[0].sets[1].sec = 24
+  expect(coachedEditAllowed(preview, short, now)).toBe(false)
+  const tick = structuredClone(preview)
+  tick.active.entries[0].sets[1].done = true
+  expect(coachedEditAllowed(preview, tick, now)).toBe(true)
+})
+
+it('continues a native unilateral pair without duplicating its logged limb', () => {
+  const state = setup()
+  const left = { r: 4, w: 10, done: true, rir: 2 }
+  const right = { r: 4, w: 0, done: false }
+  const partial = { r: 8, w: 10, done: false, sides: { L: left, R: right }, at: now - 5000 }
+  approve(state, { [chest]: { ...limits, side: true, reps: 8, minWorkRows: 1, maxRows: 3 } })
+  state.active.entries[0] = { id: chest, target: { mode: 'reps', side: true }, noProg: true, sets: [partial] }
+  const result = previewWorkoutAdaptation(state, { now, minutes: 15 })
+  expect(result.active.entries[0].sets).toHaveLength(3)
+  expect(result.active.entries[0].sets[0].sides.L).toEqual(left)
+  const preview = { ...state, active: result.active }
+  const tick = structuredClone(preview)
+  tick.active.entries[0].sets[0].sides.R.done = true
+  tick.active.entries[0].sets[0].done = true
+  expect(coachedEditAllowed(preview, tick, now)).toBe(true)
+  const stopped = previewWorkoutAdaptation(preview, { now, minutes: 0 })
+  expect(stopped.active.entries[0].sets[0].sides.L).toEqual(left)
+  expect(stopped.active.coach.pausedPartialIds).toEqual([chest])
+})
+
+it('applies a clinician’s duration reduction without counting a shorter timed rehab dose', () => {
+  const state = setup()
+  const timed = { mode: 'time', maxKg: 0, maxSeconds: 40, maxRows: 3, sec: 25,
+    response: { action: 'reduce', minPain: 4, maxSeconds: 15 } }
+  approve(state, { [other]: timed })
+  const checkIn = { id: 'timed-response', at: now, value: { pain: 5, swelling: 'same' } }
+  const reduced = previewWorkoutAdaptation(state, { now, minutes: 15, checkIn })
+  expect(reduced.active.entries[1].sets.map(row => row.sec)).toEqual([15, 15, 15])
+  expect(reduced.reduced).toBe(true)
+  recordCoachEvent(state, { kind: 'prescription', id: 'scheduled-hold', at: now, value: {
+    validUntil: now + 3600000, maxCheckInAgeMs: 60000, exercises: { [other]: { ...timed, minWorkRows: 2,
+      rehab: { startsAt: now - 3600000, intervalHours: 24, windowHours: 4, sec: 25 },
+    } },
+  } })
+  const deferred = previewWorkoutAdaptation(state, { now, minutes: 15, checkIn })
+  expect(deferred.active.entries.map(entry => entry.id)).toEqual([chest])
+  expect(deferred.rehab[0]).toMatchObject({ status: 'deferred', planned: false })
+})
+
+it('keeps the approved opposite limb when adapting a left/right timed dose', () => {
+  const state = setup()
+  const left = { sec: 20, w: 0, side: 'L', done: true, at: now - 5000 }
+  approve(state, { [chest]: { mode: 'time', side: true, maxKg: 0, maxSeconds: 30, maxRows: 2, minWorkRows: 2,
+    rehab: { startsAt: now - 3600000, intervalHours: 24, windowHours: 4, sec: 20 } } })
+  state.active.entries[0] = { id: chest, target: { mode: 'time', side: true }, noProg: true, sets: [left] }
+  const result = previewWorkoutAdaptation(state, { now, minutes: 4 })
+  expect(result.active.entries[0].sets).toEqual([left, { sec: 20, w: 0, side: 'R', done: false }])
+  expect(result.rehab[0]).toMatchObject({ completedRows: 1, minimum: 2, planned: true })
+})

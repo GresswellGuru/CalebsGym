@@ -118,16 +118,17 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
   const bodyweightKg = bw && bw.w > 0 ? (S.unit === 'lb' ? bw.w * LB_TO_KG : bw.w) : undefined
   let fatigue = {}
   try { fatigue = fatigueOf(S?.workouts || [], now, { bodyweightKg, unit: S?.unit, activities: activityStimuli(S, now) }) || {} } catch { fatigue = {} }
-  const { muscles, tired, fresh, allTired } = targetMuscles(terms, fatigue)
+  const { muscles, tired, fresh: targets, allTired } = targetMuscles(terms, fatigue)
+  const fresh = selection && allTired ? [] : targets
   const profile = activeProfile(S)
   const out = { picks: [], minutes: 0, muscles, tired: allTired ? [] : tired, allTired, profileName: profile?.name || null }
-  if (!fresh.length || (selection && allTired)) return out
+  if (!fresh.length && !selection?.allowUntargeted) return out
   const day = today || new Date(now).toISOString().slice(0, 10)
   const recentCut = new Date(Date.parse(day + 'T12:00:00Z') - 2 * DAY).toISOString().slice(0, 10)
   const { count, last } = historyOf(S)
   const favs = new Set(favIds(S))
   const skip = new Set(exclude)
-  const tiredSet = new Set(allTired ? [] : tired)
+  const tiredSet = new Set(allTired && !selection ? [] : tired)
   const eq = profile ? (profile.equipment || []) : []
   const hasBall = eq.includes('stability ball') || eq.includes('bosu ball')
   const rand = rng(seed)
@@ -135,7 +136,7 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
   // Every exercise that can be done here and is a real working set for at least one target muscle.
   const pool = []
   for (const e of allExercises(S)) {
-    if (!e || skip.has(e.id) || isCardio(e) || !exAvailable(S, e)) continue
+    if (!e || skip.has(e.id) || (isCardio(e) && !selection?.prescribed?.(e.id)) || !exAvailable(S, e)) continue
     const priority = selection ? selection.priority(e.id) : 0
     if (selection && !(priority > 0)) continue
     const custom = isCustomEx(e)
@@ -148,8 +149,8 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
     if (!custom && !n && profile && !eq.includes('pull-up bar') && /\bdips?\b/i.test(name) && !/bench|chair|floor/i.test(name)) continue
     const w = musclesOf(e)
     const main = fresh.filter(m => w[m] >= 1)
-    if (!main.length) continue
-    if (isHold(e) && !main.some(m => CORE.has(m))) continue
+    if (!main.length && !(selection?.allowUntargeted && selection.prescribed?.(e.id))) continue
+    if (!selection?.prescribed?.(e.id) && isHold(e) && !main.some(m => CORE.has(m))) continue
     // A tired main muscle is out (unless every picked muscle is tired); a tired helper costs a bit.
     if (Object.keys(w).some(m => w[m] >= 1 && tiredSet.has(m))) continue
     const helpers = Object.keys(w).filter(m => w[m] > 0 && w[m] < 1 && tiredSet.has(m)).length
@@ -171,17 +172,20 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
   const time = () => selection
     ? picks.reduce((total, pick) => total + pick.assessed.minutes, 0)
     : estimateMinutes(picks.map(p => p.cfg))
+  const movement = e => selection?.movement?.(e, movementOf(e)) ?? movementOf(e)
   for (let guard = 0; guard < 40 && picks.length < MAX_PICKS; guard++) {
     if (!selection && picks.length && time() >= minutes - 3) break
     const open = fresh.filter(m => hits[m] < cap(m))
-    if (!open.length) break
+    if (!open.length && !selection?.allowUntargeted) break
     const m = [...open].sort((a, b) => hits[a] - hits[b] || fresh.indexOf(a) - fresh.indexOf(b))[0]
     const c = pool.find(p => !taken.has(p.e.id)
-      && (!moves.has(movementOf(p.e)) || selection?.prescribed?.(p.e.id))
+      && (!moves.has(movement(p.e)) || selection?.required?.(p.e.id) || (!selection?.allowUntargeted && selection?.prescribed?.(p.e.id)))
       && (!selection?.ready || selection.ready(p.e.id, picks))
-      && (selection ? p.main.some(mm => open.includes(mm)) : p.main.includes(m)))
+      && (selection ? (p.main.length ? p.main.some(mm => open.includes(mm)) : selection.prescribed?.(p.e.id)) : p.main.includes(m)))
+    if (!c && !m) break
     if (!c) { hits[m] = cap(m); continue }
-    const cfg = pickConfig(S, c.e, c.compound)
+    const base = pickConfig(S, c.e, c.compound)
+    const cfg = selection?.config?.(c.e, base) ?? base
     const assessed = selection?.assess(cfg, minutes - time(), picks)
     if (selection && (!assessed || time() + assessed.minutes > minutes)) {
       taken.add(c.e.id)
@@ -189,7 +193,7 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
     }
     // The stock builder allows a few minutes of estimation slack.
     if (!selection && picks.length >= 2 && estimateMinutes([...picks.map(p => p.cfg), cfg]) > minutes + 5) break
-    taken.add(c.e.id); moves.add(movementOf(c.e))
+    taken.add(c.e.id); moves.add(movement(c.e))
     for (const mm of c.main) hits[mm] = (hits[mm] || 0) + 1
     const why = []
     if (favs.has(c.e.id)) why.push(['One of your favourites'])

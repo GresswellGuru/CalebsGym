@@ -1,17 +1,19 @@
+import { setLabel } from '../lib/history.ts'
+import { speedUnitOf } from '../lib/speed.js'
 import { useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { exOr } from '../lib/exercises.ts'
 import { exerciseNameFor, t } from '../lib/i18n.js'
-import { fmtWeight, uid } from '../lib/format.ts'
-import { hasCompletedWork, isWarmupRow } from '../lib/workout-model.ts'
+import { uid } from '../lib/format.ts'
+import { isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment, previewWorkoutAdaptation } from '../lib/fitness-coach/adapt.ts'
 import { CoachRecoveryFields } from './CoachRecoveryFields.jsx'
 import { PrescribedWorkStatus } from './PrescribedWorkStatus.jsx'
 import { Button } from './ui.jsx'
 
 const exerciseName = id => exerciseNameFor(exOr(id))
-const unfinished = entry => entry.sets.filter(row => !hasCompletedWork(row))
+const unfinished = entry => entry.sets.filter(row => row.done !== true)
 
 export function openWorkoutAdaptation(activeId, onApplied) {
   useUI.getState().openSheet(close => <AdaptRemainingWorkout activeId={activeId} close={close} onApplied={onApplied} />)
@@ -58,7 +60,7 @@ function AdaptRemainingWorkout({ activeId, close, onApplied }) {
     close()
   }
   const proposed = review?.proposal
-  const remaining = proposed?.active.entries.filter(entry => unfinished(entry).length) ?? []
+  const remaining = proposed?.active.entries.filter(entry => !proposed.active.coach.pausedPartialIds.includes(entry.id) && unfinished(entry).length) ?? []
   const omitted = active.entries.filter(entry => unfinished(entry).length
     && !remaining.some(next => next.id === entry.id)).map(entry => exerciseName(entry.id))
 
@@ -100,10 +102,10 @@ function AdaptRemainingWorkout({ activeId, close, onApplied }) {
       {proposed.reason === 'approval-unavailable' && <p>A current prescription is required for further coached work.</p>}
       {proposed.reason === 'recovery-needed' && <p>Update your recovery check-in to review eligible exercises.</p>}
       {proposed.reason === 'symptoms-restricted' && <p>Your check-in rules exclude the available exercises.</p>}
-      {proposed.reduced && <p>Load reduced for this check-in.</p>}
+      {proposed.reduced && <p>Prescription reduced for this check-in.</p>}
       {remaining.length > 0 && <ul>{remaining.map(entry => <li key={entry.id}>{exerciseName(entry.id)}
         <div>{unfinished(entry).map(row => {
-          const label = (row.w ?? 0) > 0 ? t('{0} × {1}', row.r, fmtWeight(row.w ?? 0, proposed.unit)) : t('{0} reps', row.r)
+          const label = setLabel(entry.id, row, entry.target, speedUnitOf(state), proposed.unit)
           return isWarmupRow(row) ? 'Warmup · ' + label : label
         }).join(' · ')}</div>
       </li>)}</ul>}
