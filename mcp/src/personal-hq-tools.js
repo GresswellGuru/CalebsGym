@@ -17,6 +17,49 @@ const read = { fitness: 'view' }
 const log = { fitness: 'apply' }
 const program = { fitness: 'view', fitnessProgram: 'apply' }
 
+const dateRange = {
+  from: isoDate(), to: isoDate(),
+  utcOffsetMinutes: z.number().int().min(-720).max(840).optional().describe('Local UTC offset for the period. Split ranges at timezone changes.'),
+}
+const activity = z.strictObject({
+  d: isoDate(), sport: z.enum(SPORTS), min: z.number().int().min(1).max(1440).nullable().optional(),
+  at: timestamp.optional().describe('Actual start time, if known.'),
+  effort: z.enum(ACTIVITY_EFFORTS).optional(), note: z.string().max(2000).optional(), km: z.number().min(0.01).max(999.99).optional(),
+})
+const status = z.enum(['complete', 'partial', 'missed'])
+const recordId = z.string().min(1).max(128)
+const actualRow = z.strictObject({
+  r: z.number().int().positive().optional(), w: z.number().nonnegative().optional(),
+  sec: z.number().positive().optional(), m: z.number().positive().optional(),
+  min: z.number().positive().optional(), speed: z.number().nonnegative().optional(), km: z.number().positive().optional(),
+  jumpHeightCm: z.number().min(0).max(300).optional(), rangeOfMotionDeg: z.number().min(0).max(360).optional(),
+})
+const operations = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('activity'), activity }),
+  z.strictObject({ kind: z.literal('activity-range'), ...dateRange, sport: z.enum(SPORTS), count: z.number().int().min(1).max(50) }),
+  z.strictObject({
+    kind: z.literal('rehab'), ...dateRange, status,
+    exceptions: z.array(z.strictObject({ exerciseId: recordId, opensAt: timestamp, status })).max(500).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('workout'), d: isoDate(), start: timestamp.optional(), end: timestamp.optional(),
+    name: z.string().max(80).optional(), unit: z.enum(['kg', 'lb']).optional(),
+    entries: z.array(z.strictObject({ id: recordId, sets: z.array(actualRow).min(1).max(40) })).min(1).max(30),
+  }),
+  z.strictObject({
+    kind: z.literal('correct-workout'), id: recordId, entry: z.number().int().nonnegative(),
+    row: z.number().int().nonnegative(), changes: actualRow,
+  }),
+  z.strictObject({ kind: z.literal('link-activity'), id: recordId, importedId: recordId }),
+  z.strictObject({
+    kind: z.literal('correct-activity'), id: recordId,
+    changes: z.strictObject({
+      min: z.number().int().min(1).max(1440).nullable().optional(), km: z.number().min(0.01).max(999.99).optional(),
+      effort: z.enum(ACTIVITY_EFFORTS).optional(), note: z.string().max(2000).optional(),
+    }),
+  }),
+])
+
 async function request(action, params) {
   const opts = { returnStatuses: [400, 403] }
   const result = await apiFetch(apiConfig(), path, action ? { ...opts, method: 'POST', body: { action, ...params } } : opts)
@@ -48,7 +91,9 @@ export const PERSONAL_HQ_TOOLS = [
       const { goals, recovery, conflicts, prescription, prescriptionRevisions, exercises } = currentLimits(state, now)
       const context = activityContext(state, now)
       const weekAgo = now - 7 * 86400000
-      const completed = (state.workouts || []).filter(w => w.start >= weekAgo && w.end >= w.start && w.end <= now)
+      const completed = (state.workouts || []).filter(w => w.reported && w.start == null
+        ? w.d >= new Date(weekAgo).toISOString().slice(0, 10)
+        : w.start >= weekAgo && w.end >= w.start && w.end <= now)
       return {
         goals: goalProgress(state, goals, prescription, now),
         recovery: { ...recovery, holdProgressionForActivity: context.holdProgression },
@@ -87,14 +132,17 @@ export const PERSONAL_HQ_TOOLS = [
       }
     }),
   },
-  write('log_activity', 'activity', log, 'Record completed sport or incidental activity. Omit unknown duration or effort. Never log planned activity as completed.', {
-    revision, wid, requestId,
-    activity: z.strictObject({
-      d: isoDate(), sport: z.enum(SPORTS), min: z.number().int().min(1).max(1440).nullable().optional(),
-      at: timestamp.optional().describe('Actual start time, if known. Timed reports support deduplication with imports.'),
-      effort: z.enum(ACTIVITY_EFFORTS).optional(), note: z.string().max(2000).optional(), km: z.number().min(0.01).max(999.99).optional(),
-    }),
-  }, true),
+  {
+    name: 'fitness_history',
+    description: 'Look up native records, possible activity matches, historical goal and prescription versions and dated rehabilitation windows. Read this before retrospective logging.',
+    needs: read, schema: z.strictObject(dateRange),
+    handler: params => request('history', params),
+  },
+  write('log_fitness_history', 'history-batch', log,
+    'Atomically record dated fitness actuals, date ranges for uncertain activity, or reported rehabilitation completion. Omit unreported fields. Corrections and confirmed report links also require the fitness history correction grant. Use fresh fitness_history revision and a stable requestId.',
+    { revision, wid, requestId, operations: z.array(operations).min(1).max(50) }, true),
+  write('log_activity', 'activity', log, 'Record completed sport or incidental activity. Omit unknown duration or effort.',
+    { revision, wid, requestId, activity }, true),
   write('log_recovery', 'recovery', log, 'Record a user-reported recovery observation. Preserve unknown pain and swelling. This is a check-in, not medical clearance.', {
     revision, wid, requestId,
     observation: z.strictObject({

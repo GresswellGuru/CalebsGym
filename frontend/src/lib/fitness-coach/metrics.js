@@ -1,3 +1,5 @@
+import { isAssisted } from '../exercises.ts'
+import { measurementMetric, validMeasurement } from './measurements.js'
 import { completedVolumeOf, isSideSet, isWarmupRow } from '../workout-model.ts'
 import { distanceKmOf } from '../distance.js'
 import { LB_TO_KG } from '../recovery.ts'
@@ -7,7 +9,7 @@ export const secondsOf = row => positive(row.sec) || positive(row.min) * 60
 export const metresOf = row => positive(row.m) || positive(distanceKmOf(row)) * 1000
 
 export const metricNames = ['sessions', 'sets', 'reps', 'volume', 'duration', 'distance',
-  'bestDuration', 'bestDistance', 'bestLoad', 'bestSpeed']
+  'bestDuration', 'bestDistance', 'bestLoad', 'bestSpeed', ...Object.keys(measurementMetric)]
 const best = metric => metric.startsWith('best')
 
 function rowCredit(row, metric, kg) {
@@ -21,6 +23,10 @@ function rowCredit(row, metric, kg) {
     return best(metric) ? Math.max(...values) : values[0] + values[1]
   }
   if (row.done !== true) return 0
+  if (Object.hasOwn(measurementMetric, metric)) {
+    const field = measurementMetric[metric]
+    return validMeasurement(field, row[field]) ? row[field] : 0
+  }
   switch (metric) {
     case 'duration': case 'bestDuration': return secondsOf(row)
     case 'distance': case 'bestDistance': return metresOf(row)
@@ -41,6 +47,8 @@ export function workoutCredit(entries, goal, unit, exercises, planned = false) {
   let credit = 0
   for (const entry of entries || []) {
     if (!goal.exerciseIds.includes(entry.id) || (goal.stimulus != null && goal.stimulus !== (entry.target?.coachStimulus ?? exercises[entry.id]?.stimulus))) continue
+    const assisted = isAssisted(entry)
+    if (assisted && ['volume', 'bestLoad'].includes(metric)) continue
     for (const row of entry.sets || []) {
       if (!row || isWarmupRow(row)) continue
       const actual = planned ? { ...row, done: true, ...(isSideSet(row) ? { sides: {
@@ -48,7 +56,8 @@ export function workoutCredit(entries, goal, unit, exercises, planned = false) {
       } } : {}) } : row
       const value = rowCredit(actual, metric, kg)
       if (value <= 0 || (goal.qualifyingDose != null
-        && rowCredit(actual, goal.qualifyingMetric ?? metric, kg) < goal.qualifyingDose)) continue
+        && ((assisted && ['volume', 'bestLoad'].includes(goal.qualifyingMetric))
+          || rowCredit(actual, goal.qualifyingMetric ?? metric, kg) < goal.qualifyingDose))) continue
       if (metric === 'sessions') return 1
       credit = combineCredit(metric, credit, value)
     }

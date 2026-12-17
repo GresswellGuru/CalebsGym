@@ -32,6 +32,7 @@ export const TOKEN_CATEGORIES = [
   { id: 'notes', max: 'view' },
   { id: 'fitness', max: 'apply' },
   { id: 'fitnessProgram', max: 'apply' },
+  { id: 'fitnessHistory', max: 'apply' },
 ];
 export const TOKEN_CATEGORY_IDS = TOKEN_CATEGORIES.map(c => c.id);
 export const TOKENS_MAX = 10;
@@ -85,6 +86,11 @@ export function cleanTokenScopes(input) {
   for (const c of TOKEN_CATEGORIES) {
     const want = input && typeof input === 'object' && TOKEN_LEVELS.includes(input[c.id]) ? input[c.id] : 'off';
     out[c.id] = TOKEN_LEVELS[Math.min(rank(want), rank(c.max))];
+  }
+  // A fitness connector writes through the revisioned, purpose-specific routes.
+  if (out.fitness !== 'off') {
+    for (const id of ['workouts', 'plans', 'bodyweight', 'measurements'])
+      if (out[id] === 'apply') out[id] = 'view';
   }
   return out;
 }
@@ -172,7 +178,7 @@ export function touchToken(row, now = Date.now()) {
  *  version (sign out everywhere, a new password) ended, are not listed. */
 export const listTokens = (db, user, now = Date.now()) => (db.apiTokens || [])
   .filter(r => r && r.userId === user.id && r.sv === (user.sv || 0) && !(r.exp && r.exp <= now))
-  .map(r => ({ id: r.id, name: r.name, hint: r.hint, scopes: { ...r.scopes }, created: r.created, exp: r.exp || null, used: r.used || null, ...(r.kind ? { kind: r.kind } : {}),
+  .map(r => ({ id: r.id, name: r.name, hint: r.hint, scopes: cleanTokenScopes(r.scopes), created: r.created, exp: r.exp || null, used: r.used || null, ...(r.kind ? { kind: r.kind } : {}),
     // Made by an assistant's connector sign-in: which assistant (claude, chatgpt, gemini, other).
     ...(r.connector ? { connector: { assistant: r.connector.assistant || 'other', client: r.connector.name || '' } } : {}) }));
 

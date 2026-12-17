@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { linkActivityReports } from './activities.js'
 import { mergeStates } from './sync-merge.ts'
 import {
   readActivity, activitiesOf, withActivity, captureManualActivity, activityTotals, activityStimuli, activityFromHealth, mergeHealthActivities,
@@ -280,4 +281,21 @@ it('keeps a correction or deletion when the same ride arrives from another devic
   const deleted = { ...manual, activities: withActivity(corrected.activities, 'manual', null, now + 3) }
   expect(activitiesOf(mergeStates(health, deleted))).toEqual([])
   expect(streakInfo({ ...mergeStates(health, deleted), activityStreak: true }, activity.d).current).toBe(0)
+})
+
+it('keeps same-day activities distinct until a specific imported report is linked', () => {
+  const d = '2026-11-02'
+  const at = Date.parse(d + 'T14:00:00Z')
+  const activities = {
+    manualA: { d, sport: 'ride', min: 30, src: 'manual' },
+    manualB: { d, sport: 'ride', min: 30, src: 'manual' },
+    imported: { d, sport: 'ride', min: 30, src: 'hc', at, sourceId: 'record-a' },
+  }
+  expect(activitiesOf({ activities })).toHaveLength(3)
+  const linked = linkActivityReports(activities, 'manualA', 'imported', at + 3600000)
+  expect(linked).toBeTruthy()
+  const reconciled = activitiesOf({ activities: linked })
+  expect(reconciled).toHaveLength(2)
+  expect(reconciled.find(a => a.id === 'manualA')).toMatchObject({ at, provenance: [{ id: 'manualA' }, { id: 'imported' }] })
+  expect(reconciled.find(a => a.id === 'manualB').at).toBeUndefined()
 })

@@ -1,3 +1,4 @@
+import { measurementAllowsProgression } from './measurements.js'
 import type { Entry, SetRow, State, Workout } from '../../types/model.ts'
 import type { Exercise } from '../../types/library.ts'
 import { allExercises, exOr } from '../exercises.ts'
@@ -170,7 +171,7 @@ export function coachedEditAllowed(previous: SessionProfile, state: SessionProfi
 
 function rowShape(row: SetRow): unknown {
   const { r, w, sec, min, m, km, speed, incline, level, done, at, rir, rpe, effort, note, tag, tags,
-    video, weightOrigin, edited, sides, planSec, ...shape } = row
+    video, weightOrigin, edited, sides, planSec, jumpHeightCm, rangeOfMotionDeg, ...shape } = row
   return sides ? { ...shape, sides: { L: sides.L && rowShape(sides.L), R: sides.R && rowShape(sides.R) } } : shape
 }
 
@@ -228,6 +229,6 @@ export function coachedWorkoutForHistory(state: SessionProfile, now: number) {
     const limits = exercises[entry.id]
     const sets = entry.sets.filter(hasCompletedWork)
     return limits?.allowProgression === true && !limits.reduced && sets.length <= limits.maxRows
-      && sets.every(row => withinRowBounds(row, limits, state.unit, entry.target)) ? entry : { ...entry, noProg: true }
+      && sets.every(row => withinRowBounds(row, limits, state.unit, entry.target) && measurementAllowsProgression(row, limits)) ? entry : { ...entry, noProg: true }
   }) }
 }

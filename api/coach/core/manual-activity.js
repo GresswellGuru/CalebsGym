@@ -1,3 +1,5 @@
+import { groupActivityReports } from './activity-identity.js'
+
 export const NOTE_MAX = 2000
 
 export const SPORTS = ['run', 'ride', 'swim', 'hike', 'row', 'ski', 'football', 'racket', 'ball', 'climb', 'fight', 'yoga', 'dance', 'walk', 'skateboard', 'work', 'other']
@@ -57,4 +59,69 @@ export function captureManualActivity(S, { id, at: recordedAt, activity, via = '
   if (!clean || clean.d > day || clean.at > recordedAt || clean.end > recordedAt) return false
   S.activities = { ...(isMap(S.activities) ? S.activities : {}), [key]: { ...clean, _ts: recordedAt } }
   return true
+}
+
+// Keep the original timed identity through corrections and deletions. A report
+// from a device that was offline can arrive after either operation.
+function timedIdentity(a) {
+  if (!a?.at) return null
+  const { sport, src, at, end, min, origin, sourceId, clientId } = a
+  return {
+    sport, src, at, min, ...(end ? { end } : {}),
+    ...(origin ? { origin } : {}), ...(sourceId ? { sourceId } : {}), ...(clientId ? { clientId } : {}),
+  }
+}
+
+export function activityGroups(map) {
+  if (!isMap(map)) return []
+  const rows = Object.entries(map).flatMap(([id, raw]) => {
+    const activity = readActivity(raw)
+    return activity ? [{ id, ...activity, _ts: Number(raw._ts) || 0 }] : []
+  })
+  return groupActivityReports(map, rows)
+}
+
+/**
+ * S.activities with `id` set to `activity`, stamped `now`. Null (or an unusable one) clears it with
+ * a stamped removal, so the removal syncs.
+ */
+export function withActivity(map, id, activity, now = Date.now()) {
+  const clean = activity ? readActivity(activity) : null
+  const out = { ...(isMap(map) ? map : {}) }
+  const current = readActivity(out[id])
+  const identity = out[id]?.originalTime ?? timedIdentity(current)
+  const group = current && activityGroups(map).find(rows => rows.some(row => row.id === id))
+  // A correction can change the matching time or sport. Keep the original
+  // reports attached to the corrected entry using their existing map keys.
+  if (group && clean) {
+    for (const row of group) {
+      if (row.id !== id) out[row.id] = { ...out[row.id], duplicateOf: id, _ts: now }
+    }
+  } else if (group) {
+    for (const row of group) {
+      const removed = out[row.id]?.originalTime ?? timedIdentity(row)
+      out[row.id] = removed ? { removed, _ts: now } : { _ts: now }
+    }
+  }
+  return {
+    ...out,
+    [id]: clean ? { ...clean, ...(identity ? { originalTime: identity } : {}), _ts: now }
+      : identity ? { removed: identity, _ts: now } : { _ts: now },
+  }
+}
+
+// Date-only similarity is a review candidate. A person identifies the particular
+// pair before either report contributes to the same session.
+export function activityMatchCandidates(groups, activity) {
+  if (!activity || activity.at || activity.src !== 'manual') return []
+  return groups.filter(group => group.length === 1).map(([row]) => row)
+    .filter(row => row.src !== 'manual' && row.d === activity.d && row.sport === activity.sport
+      && (activity.min == null || row.min == null || activity.min === row.min))
+}
+
+export function linkActivityReports(map, manualId, importedId, now) {
+  const groups = activityGroups(map)
+  const manual = groups.find(group => group.length === 1 && group[0].id === manualId)?.[0]
+  if (!activityMatchCandidates(groups, manual).some(row => row.id === importedId)) return null
+  return { ...map, [importedId]: { ...map[importedId], duplicateOf: manualId, _ts: now } }
 }

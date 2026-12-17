@@ -104,7 +104,7 @@ test('reads only its categories, writes only its keys, over the exact revision, 
 
   const me = await h.call('GET', '/api/token/me', { headers: bearer(plans) });
   assert.equal(me.body.user.id, 'u_t_1');
-  assert.deepEqual(me.body.token.scopes, { workouts: 'view', plans: 'apply', bodyweight: 'off', measurements: 'off', notes: 'off', fitness: 'off', fitnessProgram: 'off' });
+  assert.deepEqual(me.body.token.scopes, { workouts: 'view', plans: 'apply', bodyweight: 'off', measurements: 'off', notes: 'off', fitness: 'off', fitnessProgram: 'off', fitnessHistory: 'off' });
 
   const r = await h.call('GET', '/api/token/data', { headers: bearer(ro) });
   assert.equal(r.status, 200);
@@ -231,4 +231,74 @@ test('Personal HQ scope captures an activity once without granting arbitrary pro
   assert.equal((await h.call('PUT', '/api/token/data', { headers: write, body: {
     baseRev: profile._rev, state: { fitnessCoachEvents: [], workouts: [] }
   } })).status, 403);
+});
+
+test('retrospective week uses historical rehab, preserves uncertain activity, and commits once', async t => {
+  const h = await startServer(t);
+  const owner = page('u_t_1');
+  const start = Date.parse('2026-11-01T00:00:00Z');
+  const day = 86400000;
+  const from = '2026-11-01', to = '2026-11-07';
+  const initial = (await h.call('GET', '/api/data', { headers: owner })).body.state;
+  const makeRule = id => ({ validUntil: start + 30 * day, exercises: {
+    [id]: { minWorkRows: 2, maxRows: 2, maxKg: 10, maxReps: 8,
+      rehab: { startsAt: start, intervalHours: 24, windowHours: 3, reps: 8 } }
+  } });
+  initial.fitnessCoachEvents = [
+    { kind: 'prescription', id: 'original', epoch: 0, at: start - day, parents: [], value: makeRule('0025') },
+    { kind: 'prescription', id: 'replacement', epoch: 0, at: start + 8 * day, parents: ['original'], value: makeRule('0289') },
+  ];
+  assert.equal((await h.call('PUT', '/api/data', { headers: owner, body: { state: initial, baseRev: initial._rev } })).status, 200);
+  const token = async scopes => bearer((await h.call('POST', '/api/tokens', { headers: owner, body: { name: 'Synthetic HQ', scopes } })).body.token);
+  const read = await token({ fitness: 'view' });
+  const write = await token({ fitness: 'apply' });
+  const correct = await token({ fitness: 'apply', fitnessHistory: 'apply' });
+  const post = (headers, body) => h.call('POST', '/api/token/personal-hq', { headers, body });
+  const snapshot = (await post(read, { action: 'history', from, to })).body;
+  assert.equal(snapshot.schedule.length, 7);
+  assert.ok(snapshot.schedule.every(slot => slot.exerciseId === '0025' && slot.prescriptionId === 'original'));
+  const mixed = await token({ fitness: 'apply', workouts: 'apply', plans: 'apply' });
+  const mixedScopes = (await h.call('GET', '/api/token/me', { headers: mixed })).body.token.scopes;
+  assert.equal(mixedScopes.workouts, 'view');
+  assert.equal(mixedScopes.plans, 'view');
+  assert.equal((await h.call('PUT', '/api/token/data', { headers: mixed, body: {
+    baseRev: snapshot.revision, baseWid: snapshot.wid, state: { workouts: [] },
+  } })).status, 403);
+  const { revision, wid } = snapshot;
+  const batch = { action: 'history-batch', revision, wid, requestId: 'synthetic-week', operations: [
+    { kind: 'rehab', from, to, status: 'complete', exceptions: [
+      { exerciseId: '0025', opensAt: start + day, status: 'partial' },
+      { exerciseId: '0025', opensAt: start + 2 * day, status: 'missed' },
+    ] },
+    { kind: 'activity-range', from, to, sport: 'other', count: 2 },
+    { kind: 'workout', d: '2026-11-06', entries: [{ id: '0025', sets: [{ jumpHeightCm: 28, rangeOfMotionDeg: 81 }] }] },
+    { kind: 'activity', activity: { d: '2026-11-05', sport: 'ride', min: 30 } },
+    { kind: 'activity', activity: { d: '2026-11-05', sport: 'ride', min: 40 } },
+  ] };
+  assert.equal((await post(read, batch)).status, 403);
+  assert.equal((await post(write, { ...batch, operations: [...batch.operations, { kind: 'delete' }] })).status, 400);
+  const saved = await post(write, batch);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal((await post(write, batch)).body.replayed, true);
+  const history = (await post(read, { action: 'history', from, to })).body;
+  assert.equal(history.rehabReports.length, 7);
+  assert.equal(history.rehabReports.filter(report => report.status === 'complete').length, 5);
+  assert.equal(history.activityRanges[0].count, 2);
+  assert.equal(history.activities.length, 2);
+  const reported = history.workouts.find(workout => workout.reported);
+  assert.ok(reported);
+  assert.equal(reported.start, undefined);
+  assert.equal(reported.end, undefined);
+  assert.deepEqual(reported.entries[0].sets[0], { jumpHeightCm: 28, rangeOfMotionDeg: 81, done: true });
+  assert.ok(history.rehabReports.every(report => !Object.hasOwn(report, 'reps')));
+  const correction = { action: 'history-batch', revision: saved.body.revision, wid: saved.body.wid,
+    requestId: 'fix-durations', operations: [{ kind: 'correct-activity', id: history.activities[0].id, changes: { min: 35 } },
+      { kind: 'correct-workout', id: reported.id, entry: 0, row: 0, changes: { rangeOfMotionDeg: 85 } }] };
+  assert.equal((await post(write, correction)).status, 403);
+  assert.equal((await post(correct, { ...correction, revision })).body.code, 'stale-revision');
+  assert.equal((await post(correct, correction)).status, 200);
+  const revised = (await post(read, { action: 'history', from, to })).body;
+  assert.equal(revised.activities.find(activity => activity.id === history.activities[0].id).min, 35);
+  assert.equal(revised.workouts.length, history.workouts.length);
+  assert.equal(revised.workouts.find(workout => workout.id === reported.id).entries[0].sets[0].rangeOfMotionDeg, 85);
 });

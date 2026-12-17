@@ -24,7 +24,7 @@ export const sharingExport = () => api('/api/sharing/export')
 // The words for each category and level. Keys are English source strings, like every t().
 export const categoryLabel = id => ({
   metrics: t('Key numbers'), workouts: t('Workouts'), plans: t('Plans & routines'), bodyweight: t('Body weight'),
-  fitness: t('Fitness and recovery'), fitnessProgram: t('Approved fitness goal changes'),
+  fitness: t('Fitness and recovery'), fitnessProgram: t('Approved fitness goal changes'), fitnessHistory: t('Fitness history corrections'),
   measurements: t('Body measurements'), photos: t('Progress photos'), notes: t('Notes'), nutrition: t('Nutrition'),
 }[id] || id)
 export const levelLabel = lv => ({ off: t('Off'), view: t('See'), suggest: t('Suggest'), apply: t('Change directly') }[lv] || lv)

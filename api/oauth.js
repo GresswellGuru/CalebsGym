@@ -352,7 +352,7 @@ export function refresh(db, form, ownerOf, now = Date.now()) {
   row.aexp = Math.min(now + ACCESS_TTL_MS, row.exp || Infinity);
   const client = clientOf(db, row.connector.client);
   if (client) client.used = now;
-  return { status: 200, changed: true, body: { access_token: access, token_type: 'Bearer', scope: scopeString(row.scopes), expires_in: Math.round((row.aexp - now) / 1000), refresh_token: next } };
+  return { status: 200, changed: true, body: { access_token: access, token_type: 'Bearer', scope: scopeString(cleanTokenScopes(row.scopes)), expires_in: Math.round((row.aexp - now) / 1000), refresh_token: next } };
 }
 
 /** RFC 7009: the connector's token row a refresh token (or, via `findAccess`, an access token) belongs to. */

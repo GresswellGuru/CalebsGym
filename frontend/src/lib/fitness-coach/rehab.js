@@ -1,11 +1,12 @@
+import { coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
+import { isAssisted } from '../exercises.ts'
 import { LB_TO_KG } from '../recovery.ts'
 import { isSideSet, isWarmupRow } from '../workout-model.ts'
 import { repHoldOf } from '../rep-hold.ts'
 import { metresOf, secondsOf } from './metrics.js'
 
-const HOUR = 3600000
 const setsOf = (workout, id) => (workout?.entries || []).filter(entry => entry.id === id)
-  .flatMap(entry => (entry.sets || []).map(row => ({ ...row, repHold: repHoldOf(entry.target, row) })))
+  .flatMap(entry => (entry.sets || []).map(row => ({ ...row, repHold: repHoldOf(entry.target, row), target: { ...entry.target, id } })))
 const isWork = row => row.done === true && !isWarmupRow(row)
 
 const numberIn = (value, min, max) => Number.isFinite(value) && Number.isFinite(max) && value >= min && value <= max
@@ -26,7 +27,7 @@ export function withinRowBounds(row, limits, unit, target = null, openOnly = fal
   if (row.sides != null) {
     return mode === 'reps' && isSideSet(row) && !row.side
       && [row.sides.L, row.sides.R].every(side => (openOnly && side.done === true)
-        || (!side.sides && withinRowBounds(side, { ...limits, side: false }, unit, { mode })))
+        || (!side.sides && withinRowBounds(side, { ...limits, side: false }, unit, { mode, id: target?.id, assisted: target?.assisted })))
       && (openOnly && (row.sides.L.done || row.sides.R.done)
         ? [row.sides.L, row.sides.R].every(side => side.done || side.r <= Math.floor(limits.maxReps / 2))
         : Number.isInteger(row.sides.L.r + row.sides.R.r) && row.sides.L.r + row.sides.R.r <= limits.maxReps)
@@ -34,7 +35,10 @@ export function withinRowBounds(row, limits, unit, target = null, openOnly = fal
   if (!isWarmupRow(row) && (limits.side === true || target?.side === true)
     && (mode === 'reps' || (mode === 'time' && row.side == null))) return false
   if (row.side != null && (mode !== 'time' || !['L', 'R'].includes(row.side))) return false
-  if (row.w != null && !numberIn(row.w * (unit === 'lb' ? LB_TO_KG : 1), 0, capKg)) return false
+  const assisted = isAssisted(target) || limits.minAssistanceKg != null
+  const floor = assisted ? limits.minAssistanceKg : 0
+  if (!Number.isFinite(floor) || floor < 0 || (assisted && !Number.isFinite(row.w))) return false
+  if (row.w != null && !numberIn(row.w * (unit === 'lb' ? LB_TO_KG : 1), Math.max(0, floor - (assisted ? 1e-6 : 0)), capKg + (assisted ? 1e-6 : 0))) return false
   if (row.w != null && !Number.isFinite(row.w)) return false
   if (mode === 'reps') return Number.isInteger(row.r) && Number.isInteger(limits.maxReps) && numberIn(row.r, 1, limits.maxReps)
   if (mode === 'time') return numberIn(row.sec, Number.MIN_VALUE, limits.maxSeconds)
@@ -61,7 +65,7 @@ export function meetsDose(row, dose) {
 
 const qualifies = (row, dose, limits, unit) => isWork(row) && meetsDose(row, dose || {})
   && (limits?.repHold == null || row.repHold === limits.repHold)
-  && withinRowBounds(row, limits, unit)
+  && withinRowBounds(row, limits, unit, row.target)
 
 function doseRows(rows, minimum, limits) {
   if (!(limits?.mode === 'time' && (limits.side === true || rows.some(row => row.side)))) return rows.length
@@ -76,64 +80,7 @@ function workStarted(rows, start, latest) {
   return Math.min(...rows.map(row => Number.isFinite(row.at) && row.at >= start && row.at <= latest ? row.at : start))
 }
 
-// A block reference expands to all of its members. All prerequisites are local
-// to the same workout. Reject dangling references and cycles before planning.
-export function readRehabRules(prescription) {
-  const exercises = prescription.exercises || {}
-  const blocks = prescription.blocks === undefined ? {} : prescription.blocks
-  if (!blocks || typeof blocks !== 'object' || Array.isArray(blocks)) return null
-  const known = id => typeof id === 'string' && Object.hasOwn(exercises, id)
-  const knownBlock = id => typeof id === 'string' && Object.hasOwn(blocks, id)
-  const blockList = Object.values(blocks)
-  for (const block of blockList) {
-    if (!Array.isArray(block?.exercises) || !block.exercises.length || !block.exercises.every(known)
-      || (block.after !== undefined && (!Array.isArray(block.after) || !block.after.every(knownBlock)))) return null
-  }
-  const members = names => names.flatMap(name => blocks[name].exercises)
-  const timing = new Map()
-  /** @type {Map<string, string[]>} */
-  const dependencies = new Map()
-  for (const block of blockList) {
-    const prerequisites = members(block.after || [])
-    for (const id of block.exercises) {
-      if (prerequisites.length) dependencies.set(id, [...(dependencies.get(id) || []), ...prerequisites])
-    }
-  }
-  for (const [id, limits] of Object.entries(exercises)) {
-    const { rehab, after = [], afterBlocks = [] } = limits || {}
-    if (!Array.isArray(after) || !after.every(known) || !Array.isArray(afterBlocks) || !afterBlocks.every(knownBlock)) return null
-    const prerequisites = [...new Set([...(dependencies.get(id) || []), ...after, ...members(afterBlocks)])]
-    if (prerequisites.length) dependencies.set(id, prerequisites)
-    if (rehab === undefined) continue
-    const { startsAt, intervalHours, windowHours, recoveryHours = 0, reps, sec, m, min } = rehab || {}
-    const { minWorkRows, maxRows, maxReps, maxSeconds, maxMetres, mode = 'reps' } = limits
-    const target = mode === 'reps' ? { reps } : mode === 'time' ? { sec } : mode === 'distance' ? { m } : { min }
-    const field = Object.keys(target)[0]
-    const value = target[field]
-    const cap = mode === 'reps' ? maxReps : mode === 'time' ? maxSeconds : mode === 'distance' ? maxMetres : maxSeconds / 60
-    if (!Number.isSafeInteger(startsAt) || ![intervalHours, windowHours, recoveryHours]
-      .every(hours => Number.isSafeInteger(hours * HOUR) && typeof hours === 'number')
-      || windowHours <= 0 || intervalHours < windowHours || recoveryHours < 0
-      || !Number.isInteger(minWorkRows) || minWorkRows < 1 || !(minWorkRows <= maxRows)
-      || !['reps', 'time', 'distance', 'cardio'].includes(mode)
-      || Object.entries({ reps, sec, m, min }).some(([key, v]) => key !== field && v !== undefined)
-      || (value !== undefined && (!numberIn(value, Number.MIN_VALUE, cap) || (mode === 'reps' && !Number.isInteger(value))))) return null
-    timing.set(id, { startsAt, interval: intervalHours * HOUR, window: windowHours * HOUR,
-      recovery: recoveryHours * HOUR, reps, seconds: sec ?? (min == null ? undefined : min * 60), metres: m,
-      target: value === undefined ? {} : target, minimum: minWorkRows, limits })
-  }
-  const visited = new Set(), pending = new Set()
-  function acyclic(id) {
-    if (pending.has(id)) return false
-    if (visited.has(id)) return true
-    pending.add(id)
-    if (!(dependencies.get(id) || []).every(acyclic)) return false
-    pending.delete(id)
-    visited.add(id)
-    return true
-  }
-  return [...dependencies.keys()].every(acyclic) ? { timing, dependencies } : null
-}
+export { readRehabRules } from '../../../../api/coach/core/rehab-rules.js'
 
 export function prerequisiteDone(active, id, rules, exercises, unit) {
   const rows = setsOf(active, id)
@@ -148,6 +95,9 @@ export function prerequisiteDone(active, id, rules, exercises, unit) {
 /** @param {import('../../types/model.ts').Workout | null} [active] */
 export function rehabProgress(state, rules, now, active = null) {
   const slots = [], available = new Map()
+  const revision = rules.timing.size ? coachRevisionAt(state, 'prescription', now)?.id : null
+  const reports = revision == null ? [] : historicalReports(state)
+    .filter(record => record.kind === 'rehab' && record.prescriptionId === revision)
   for (const [id, dose] of rules.timing) {
     if (now < dose.startsAt) continue
     const start = dose.startsAt + Math.floor((now - dose.startsAt) / dose.interval) * dose.interval
@@ -173,11 +123,14 @@ export function rehabProgress(state, rules, now, active = null) {
       dose.minimum, dose.limits)
       // A minimum is a dose within one workout. Repeated partial sessions never add up.
       const completedRows = Math.max(0, ...attempts.map(count))
-      return { attempts, count, completedRows, slot: {
+      const reported = [...new Set(reports.filter(record => record.exerciseId === id
+        && record.opensAt === opensAt && record.closesAt === closesAt).map(record => record.status))]
+      const reportedStatus = reported.length > 1 ? 'conflict' : reported[0]
+      return { attempts, count, completedRows, reportedStatus, slot: {
         id, opensAt, closesAt, completedRows, minimum: dose.minimum,
         status: completedRows >= dose.minimum ? 'completed' : attempts.length ? 'partial'
           : now >= closesAt ? 'missed' : 'deferred',
-        due: now < closesAt, planned: false,
+        due: now < closesAt, planned: false, ...(reportedStatus ? { reportedStatus } : {}),
       } }
     }
     if (start > dose.startsAt && now < end) slots.push(progress(start - dose.interval, start - dose.interval + dose.window).slot)
@@ -185,7 +138,7 @@ export function rehabProgress(state, rules, now, active = null) {
     slots.push(current.slot)
     const activeAttempt = current.attempts.find(item => item.active)
     const activeCount = activeAttempt ? current.count(activeAttempt) : 0
-    if (now >= end || current.completedRows >= dose.minimum || now - latest < dose.recovery
+    if (now >= end || current.reportedStatus || current.completedRows >= dose.minimum || now - latest < dose.recovery
       || current.attempts.some(item => !item.active) || (activeRows.length > 0 && !activeAttempt)) continue
     available.set(id, { ...dose, end, count: activeCount })
   }

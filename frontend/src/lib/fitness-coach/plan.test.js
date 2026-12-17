@@ -238,3 +238,51 @@ it('credits a ride only toward explicitly qualified goals while considering its 
   expect(planWorkout(input, { ...options, goals: [{ ...strength, stimulus: 'strength', activity: conditioning.activity }] })
     .activityCredits).toBeUndefined()
 })
+
+it('plans counterweight assistance only inside explicitly approved bounds', () => {
+  const id = '0009'
+  const approval = { ...limits, maxKg: 60, minAssistanceKg: 20, assistanceKg: 40, reps: 8, allowProgression: true }
+  const plan = (input = state, bounds = approval) => planWorkout(input, {
+    ...request, minutes: 30,
+    goals: [{ ...request.goals[0], target: 3, exerciseIds: [id] }],
+    prescription: { ...request.prescription, exercises: { [id]: bounds } },
+  })
+  const entry = plan().entries[0]
+  expect(entry.sets.filter(row => row.phase !== 'warmup').map(row => row.w)).toEqual([40, 40, 40])
+  const history = { ...state, workouts: [{
+    id: 'assisted-history', d: '2026-11-03', start: now - 3 * 86400000, end: now - 3 * 86400000 + 600000,
+    entries: [{ ...entry, sets: entry.sets.map(row => ({ ...row, done: true })) }],
+  }] }
+  expect(plan(history).entries[0].sets.some(row => row.w < 40)).toBe(true)
+  expect(plan(history, { ...approval, minAssistanceKg: 40 }).entries[0].sets.every(row => row.w >= 40)).toBe(true)
+  expect(plan(state, { ...approval, minAssistanceKg: undefined }).entries).toEqual([])
+})
+
+it.each([
+  ['jumpHeightCm', 'bestJumpHeight', 26],
+  ['rangeOfMotionDeg', 'bestRangeOfMotion', 85],
+])('tracks measured %s without projecting a made-up result', (measurement, metric, value) => {
+  const goal = { ...request.goals[0], metric, target: value + 1, minimum: value + 1 }
+  const prescription = { ...request.prescription, exercises: { [chest]: { ...limits, measurement } } }
+  const planned = planWorkout(state, { ...request, prescription, goals: [goal], minutes: 20 })
+  expect(planned.entries[0].target.measurement).toBe(measurement)
+  expect(planned.entries[0].sets.every(row => row[measurement] === undefined)).toBe(true)
+  expect(planned.minimumShortfalls).toBe(1)
+})
+
+it('uses explicit measurement thresholds to qualify native progression, while retaining measured goal credit', () => {
+  const goal = { ...request.goals[0], metric: 'bestJumpHeight', target: 40 }
+  const prescription = { ...request.prescription, exercises: {
+    [chest]: { ...limits, measurement: 'jumpHeightCm', progressionMinimum: 24, allowProgression: true },
+  } }
+  const history = height => ({ ...state, workouts: [{
+    id: 'test-history', d: '2026-11-03', start: now - 3 * 86400000, end: now - 3 * 86400000 + 60000,
+    entries: [{ id: chest, target: { sets: 3, reps: 8, mode: 'reps' },
+      sets: Array.from({ length: 3 }, () => ({ r: 8, w: 60, done: true, ...(height == null ? {} : { jumpHeightCm: height }) })) }],
+  }] })
+  const plan = data => planWorkout(data, { ...request, prescription, goals: [goal], minutes: 30 })
+  expect(plan(history(26)).entries[0].plan.kind).toBe('up')
+  expect(plan(history()).entries[0].plan.kind).not.toBe('up')
+  expect(plan(history(20)).entries[0].plan.kind).not.toBe('up')
+  expect(plan(history(42)).entries).toEqual([])
+})

@@ -1,12 +1,11 @@
 import { createHash, createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { captureManualActivity, SPORTS, ACTIVITY_EFFORTS, ACTIVITY_MIN_MAX } from './manual-activity.js';
 import { canonical, mergeFitnessEvents } from './fitness-events.js';
+import { applyHistoryBatch, validDay, only } from './personal-hq-history.js';
 import { recordCoachEvent, readCoachProfile } from './fitness-profile.js';
 
 const MINUTE = 60000;
 const bounded = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
-const only = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
-  && Object.keys(value).every(key => keys.includes(key));
 const fail = (status, code, error) => ({ status, body: { code, error } });
 const ok = body => ({ status: 200, body });
 const invalid = error => fail(400, 'invalid-input', error);
@@ -15,9 +14,6 @@ const revision = state => ({ revision: state._rev || 0, wid: state._wid || null 
 const stale = state => ({ status: 409, body: { code: 'stale-revision', error: 'Read the current profile and review the change again.', ...revision(state) } });
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const validId = id => typeof id === 'string' && /^[\w-]{1,80}$/.test(id);
-const validDay = day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)
-  && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
-
 // Only planning inputs. Receipts and historical observations stay on the server.
 export function planningState(state, now) {
   const { fitnessCoachEvents, ...inputs } = Object.fromEntries(Object.entries(state).filter(([key]) =>
@@ -63,6 +59,17 @@ function goalChange(state, change, now) {
   return { index, before, after, goals: goals.map((goal, i) => i === index ? after : goal) };
 }
 
+function validActivity(a, now) {
+  return !(!only(a, ['d', 'sport', 'min', 'at', 'effort', 'note', 'km']) || !validDay(a.d)
+        || !SPORTS.includes(a.sport) || (a.min != null && (!Number.isInteger(a.min) || !bounded(a.min, 1, ACTIVITY_MIN_MAX)))
+        || (a.effort !== undefined && !ACTIVITY_EFFORTS.includes(a.effort))
+        || (a.note !== undefined && (typeof a.note !== 'string' || a.note.length > 2000))
+        || (a.km !== undefined && !bounded(a.km, 0.01, 999.99))
+        || (a.at !== undefined && (!Number.isSafeInteger(a.at) || !bounded(a.at, 1, now)
+          || a.at + (a.min ?? 0) * MINUTE > now
+          || Math.abs(Date.parse(a.d) - a.at) >= 40 * 60 * MINUTE)))
+}
+
 export function personalHq(secret) {
   const mac = data => createHmac('sha256', secret).update('personal-hq-v1:').update(data).digest('base64url');
   const sign = value => {
@@ -91,7 +98,7 @@ export function personalHq(secret) {
     return ok({ approval: sign({ ...proposal, kind: 'approval', approvedAt: now }), expiresAt: proposal.exp });
   }
 
-  function mutate(state, body, { uid, actor, now }) {
+  function mutate(state, body, { uid, actor, now, canCorrect }) {
     const { action, requestId, approval } = body;
     const immutable = action === 'apply' ? open(approval) : null;
     if (action === 'apply' && (!immutable || immutable.kind !== 'approval' || immutable.uid !== uid
@@ -101,7 +108,7 @@ export function personalHq(secret) {
     if (!validId(key)) return invalid('Supply a stable requestId of 1–80 letters, digits, underscores or hyphens.');
     const id = 'hq-' + key;
     const receiptId = 'hq-receipt-' + key;
-    const fingerprint = digest(action === 'apply' ? immutable : { action, activity: body.activity, observation: body.observation });
+    const fingerprint = digest(action === 'apply' ? immutable : { action, activity: body.activity, observation: body.observation, operations: body.operations });
     const events = mergeFitnessEvents(epoch(state), state.fitnessCoachEvents);
     const past = events.filter(event => event.kind === 'hqReceipt' && event.id === receiptId);
     if (past.length) {
@@ -119,16 +126,13 @@ export function personalHq(secret) {
     const next = { ...state, _ts: Math.max(now, (Number(state._ts) || 0) + 1) };
     const provenance = { via: 'personal-hq', actor, recordedAt: now };
     let recordId = id;
-    if (action === 'activity') {
+    let historical;
+    if (action === 'history-batch') {
+      historical = applyHistoryBatch(next, body, { actor, now, canCorrect }, id, validActivity);
+      if (historical.status) return historical;
+    } else if (action === 'activity') {
       const a = body.activity;
-      if (!only(a, ['d', 'sport', 'min', 'at', 'effort', 'note', 'km']) || !validDay(a.d)
-        || !SPORTS.includes(a.sport) || (a.min != null && (!Number.isInteger(a.min) || !bounded(a.min, 1, ACTIVITY_MIN_MAX)))
-        || (a.effort !== undefined && !ACTIVITY_EFFORTS.includes(a.effort))
-        || (a.note !== undefined && (typeof a.note !== 'string' || a.note.length > 2000))
-        || (a.km !== undefined && !bounded(a.km, 0.01, 999.99))
-        || (a.at !== undefined && (!Number.isSafeInteger(a.at) || !bounded(a.at, 1, now)
-          || a.at + (a.min ?? 0) * MINUTE > now
-          || Math.abs(Date.parse(a.d) - a.at) >= 40 * 60 * MINUTE)))
+      if (!validActivity(a, now))
         return invalid('Supply a valid activity date, sport and completed activity details.');
       const latestDay = new Date(now + 14 * 60 * MINUTE).toISOString().slice(0, 10);
       if (!captureManualActivity(next, { id, at: now, activity: a, via: provenance.via, day: latestDay }))
@@ -150,8 +154,9 @@ export function personalHq(secret) {
       if (change.status) return change;
       recordCoachEvent(next, { kind: 'goals', id, at: now, value: change.goals, provenance: { ...provenance, approvedAt: immutable.approvedAt } });
     }
-    const receipt = { id: recordId, action, recordedAt: now };
+    const receipt = { id: recordId, action, recordedAt: now, ...(historical ? { records: historical.records } : {}) };
     next.fitnessCoachEvents = mergeFitnessEvents(epoch(state), next.fitnessCoachEvents, [
+      ...(historical?.events ?? []),
       { kind: 'hqReceipt', id: receiptId, at: now, epoch: epoch(state), value: { ...receipt, fingerprint, actor } },
     ]);
     return { next, receipt };

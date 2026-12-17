@@ -32,8 +32,9 @@ function matchingIndex() {
         if (sources.has(source)) return sources.get(source);
       }
       if (!activity.at) return undefined;
-      return [-1, 0, 1].flatMap(offset => buckets.get(key(activity, offset)) || [])
-        .find(candidate => sameSession(candidate.activity, activity))?.value;
+      const matches = new Set([-1, 0, 1].flatMap(offset => buckets.get(key(activity, offset)) || [])
+        .filter(candidate => sameSession(candidate.activity, activity)).map(candidate => candidate.value));
+      return matches.size === 1 ? matches.values().next().value : undefined;
     },
   }
 }

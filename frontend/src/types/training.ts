@@ -52,6 +52,7 @@ export type ProgPolicy = 'off' | 'linear' | 'greyskull' | 'double' | 'steady' | 
  * (`cfg` in lib/progression.ts and lib/history.js). Older plans miss most of them.
  */
 export interface ExerciseCfg {
+  measurement?: 'jumpHeightCm' | 'rangeOfMotionDeg'
   id?: string
   sets?: number
   reps?: number

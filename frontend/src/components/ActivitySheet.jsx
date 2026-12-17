@@ -5,7 +5,7 @@ import { t } from '../lib/i18n.js'
 import { fmtDate, fmtNum, todayISO, uid } from '../lib/format.ts'
 import { NOTE_MAX } from '../lib/history.ts'
 import { tappable, useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
-import { SPORTS, SPORT_LABEL, SPORT_ICON, SPORT_PRESETS, ACTIVITY_MIN_MAX, activitiesOf, withActivity, activityName, readActivity, captureManualActivity } from '../lib/activities.js'
+import { SPORTS, SPORT_LABEL, SPORT_ICON, SPORT_PRESETS, ACTIVITY_MIN_MAX, activitiesOf, withActivity, activityName, readActivity, captureManualActivity, activityGroups, activityMatchCandidates, linkActivityReports } from '../lib/activities.js'
 import DateField from './DateField.jsx'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
@@ -66,6 +66,16 @@ function ActivityLog({ id = null, day = null, close }) {
     close()
     toast(had ? t('Saved') : t('{0} logged. Your legs have opinions.', t(SPORT_LABEL[sport])))
   }
+  const candidates = had?.provenance ? [] : activityMatchCandidates(activityGroups(S.activities), had)
+  const link = otherId => {
+    let saved = false
+    update(s => {
+      const activities = linkActivityReports(s.activities, id, otherId, Date.now())
+      if (activities) { s.activities = activities; saved = true }
+    })
+    if (saved) close()
+    toast(saved ? t('Activity reports linked') : t('The activity changed. Review the reports again.'))
+  }
   const remove = () => {
     update(s => { s.activities = withActivity(s.activities, id, null) })
     close()
@@ -77,6 +87,13 @@ function ActivityLog({ id = null, day = null, close }) {
       {[...new Set((had.provenance || [had]).map(report => SOURCE_LINE[report.src]).filter(Boolean))]
         .map(label => t(label)).join(' · ')}
     </div>}
+    {candidates.length > 0 && <details>
+      <summary>{t('Possible matching activity')}</summary>
+      {candidates.map(candidate => <Button key={candidate.id} variant="ghost" onClick={() => link(candidate.id)}>
+        {t('Same session')} · {t(SOURCE_LINE[candidate.src] || 'Imported activity')}
+        {candidate.at ? ' · ' + localTime(candidate.at) : ''}{candidate.min == null ? '' : ' · ' + t('{0} min', candidate.min)}
+      </Button>)}
+    </details>}
     <div className="chips rec-kinds" role="radiogroup" aria-label={t('Sport')} style={{ margin: '0 0 12px', flexWrap: 'wrap' }}>
       {SPORTS.map(k => <button key={k} type="button" role="radio" aria-checked={sport === k}
         className={'chip nocap ichip' + (sport === k ? ' on' : '')} onClick={() => setSport(k)}>

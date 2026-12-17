@@ -102,7 +102,7 @@ export function halfLifeDecay(ageMs: number, halfLifeMs: number): number {
 // (workoutAt) so fatigue, strength, effort.js and Stats all read the same stimulus time: a
 // start of 0 is a real timestamp, and a date-only workout is local noon rather than UTC
 // midnight, which is the previous day west of Greenwich.
-const workoutTimestamp = workoutAt
+const workoutTimestamp = (workout: Workout) => workout.reported === true && workout.start == null ? NaN : workoutAt(workout)
 
 function emptyMuscleMap(value: number): MuscleWeights {
   return Object.fromEntries(MUSCLES.map(slug => [slug, value]))

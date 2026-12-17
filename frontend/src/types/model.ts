@@ -24,6 +24,8 @@ export interface Cluster { r?: number | null; restSec?: number | null }
 
 /** One set row in a workout entry. */
 export interface SetRow {
+  jumpHeightCm?: number
+  rangeOfMotionDeg?: number
   /** Weight in the profile's unit; null for bodyweight or not entered. */
   w?: number | null
   /** Reps. For a rest-pause row the total across every burst. */

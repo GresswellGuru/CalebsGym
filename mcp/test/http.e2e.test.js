@@ -106,13 +106,14 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     const reader = await connect((await makeToken(HQ, { fitness: 'view' })).token)
     const logger = await connect((await makeToken(HQ, { fitness: 'apply' })).token)
     const programmer = await connect((await makeToken(HQ, { fitness: 'view', fitnessProgram: 'apply' })).token)
+    const corrector = await connect((await makeToken(HQ, { fitness: 'apply', fitnessHistory: 'apply' })).token)
     const exerciseLogger = await connect((await makeToken(HQ, { workouts: 'apply' })).token)
     const foreign = await connect((await makeToken(A, { fitness: 'view' })).token)
     const review = (uid, body, headers = sessionHeaders(uid)) => fetch(apiBase + '/api/personal-hq/review', {
       method: 'POST', headers, body: JSON.stringify(body),
     })
     try {
-      expect((await reader.listTools()).tools.map(t => t.name).sort()).toEqual(['fitness_summary', 'recommend_workout'])
+      expect((await reader.listTools()).tools.map(t => t.name).sort()).toEqual(['fitness_history', 'fitness_summary', 'recommend_workout'])
       expect((await logger.listTools()).tools.map(t => t.name)).not.toContain('propose_goal_change')
       expect((await call(foreign, 'fitness_summary')).goals).toEqual([])
       const summary = await call(reader, 'fitness_summary')
@@ -176,8 +177,33 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect(await call(exerciseLogger, 'log_workout', completed)).toMatchObject({ logged: true })
       expect(await call(exerciseLogger, 'log_workout', completed)).toMatchObject({ duplicate: true })
       expect((await call(reader, 'fitness_summary')).recentTraining.completedWorkouts).toBe(1)
+      const date = new Date(now - 2 * 86400000).toISOString().slice(0, 10)
+      const range = { from: date, to: day }
+      const history = await call(reader, 'fitness_history', range)
+      const batch = { revision: history.revision, wid: history.wid, requestId: 'history-sdk',
+        operations: [
+          { kind: 'workout', d: date, entries: [{ id: '0025', sets: [{ r: 3, jumpHeightCm: 20, rangeOfMotionDeg: 85 }] }] },
+          { kind: 'activity-range', ...range, sport: 'other', count: 2 },
+        ] }
+      expect(await call(logger, 'log_fitness_history', batch)).toMatchObject({ replayed: false })
+      expect(await call(logger, 'log_fitness_history', batch)).toMatchObject({ replayed: true })
+      const updated = await call(reader, 'fitness_history', range)
+      expect(updated.activityRanges).toMatchObject([{ count: 2 }])
+      const reported = updated.workouts.find(workout => workout.reported)
+      expect(reported.start).toBeUndefined()
+      expect(reported.entries[0].sets[0]).toMatchObject({ jumpHeightCm: 20, rangeOfMotionDeg: 85 })
+      const beforeCorrection = await call(reader, 'fitness_summary')
+      const ride = updated.activities.find(activity => activity.sport === 'ride')
+      const correction = { revision: updated.revision, wid: updated.wid, requestId: 'history-ride-correction',
+        operations: [{ kind: 'correct-activity', id: ride.id, changes: { min: 15, effort: 'easy' } }] }
+      expect(await call(corrector, 'log_fitness_history', correction)).toMatchObject({ replayed: false })
+      const afterCorrection = await call(reader, 'fitness_summary')
+      expect(afterCorrection.goals[0].coverage).toBe(beforeCorrection.goals[0].coverage - 1)
+      expect(afterCorrection.recovery.holdProgressionForActivity).toBe(false)
+
+
     } finally {
-      for (const client of [reader, logger, programmer, foreign, exerciseLogger]) await client.close()
+      for (const client of [reader, logger, programmer, foreign, exerciseLogger, corrector]) await client.close()
     }
   })
 

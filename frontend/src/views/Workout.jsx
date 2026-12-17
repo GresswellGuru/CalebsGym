@@ -1,3 +1,4 @@
+import { measurementFields, validMeasurement } from '../lib/fitness-coach/measurements.js'
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders.js'
 import { isFavRoutine } from '../lib/routine-favs.js'
@@ -747,6 +748,23 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       ].filter(Boolean) }],
     })
   }
+  const measureRow = (i, field, label) => {
+    let input
+    useUI.getState().openSheet(close => <>
+      <h3>{label}</h3>
+      <input className="field" ref={el => { input = el }} type="number" min="0" step="any"
+        aria-label={label} defaultValue={entry.sets[i][field] ?? ''} />
+      <Button onClick={() => {
+        const value = input.value === '' ? null : input.valueAsNumber
+        if (value !== null && !validMeasurement(field, value)) {
+          useUI.getState().toast(t('Enter a valid measurement.'))
+          return
+        }
+        onField(i, field, value)
+        close()
+      }}>{t('Save')}</Button>
+    </>)
+  }
   const openSetMenu = (s, i) => {
     const warm = isWarmupRow(s)
     const sideTag = sideTagOf(s)
@@ -763,6 +781,12 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       // the phase and the set's own rest are rarer and fold under More (v1.4.4). Remove stays last.
       sections: [
         { items: [
+          ...(!warm && !isSideSet(s) ? measurementFields
+            .filter(field => entry.target?.measurement === field || s[field] != null)
+            .map(field => {
+              const label = field === 'jumpHeightCm' ? t('Jump height (cm)') : t('Range of motion (°)')
+              return { icon: 'ruler', label, sub: s[field]?.toString(), onClick: () => measureRow(i, field, label) }
+            }) : []),
           // Taken to failure: a toggle with its check, like the menu's other on/off rows. It counts
           // as RIR 0 wherever effort is read, unless a rating was logged on the set. A timed
           // per-side pair is one set, so both halves get it.

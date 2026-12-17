@@ -26,3 +26,14 @@ The [original specification](specification.md) governs behavior. Source referenc
 | §4 privacy, restore, migration and costs | Supported with configuration | Reuse private hosting and backup mechanism. Test restore with extension metadata, rollback, portable exports, least privilege and licensing. Obtain consent before medical data egress. |
 | §5 phases and representative acceptance tests | Requires a small extension | Map gates and remaining device tests in the [implementation plan](implementation-plan.md). |
 | §6 deferred deployment and real programming | Technically uncertain or blocked | Resolve device/transport/storage choices through acceptance testing and collect real program inputs only during phase 7. |
+
+
+### Functionality closure audit
+
+| Requirement | Status and evidence |
+|---|---|
+| F1 and F4 assisted exercises | Counterweight rep exercises use the native progression policy and native equipment filters. Explicit starting assistance and hard assistance bounds protect realised work and warmups. Unsupported assistance modes and clinical response without a directional rule stay excluded. |
+| F1, F3 and F4 jump height and range of motion | Optional measurements are stored on native completed rows. Best-height and best-range goals use completed measurements. The planner schedules an opportunity without projecting a measured value. Explicit thresholds qualify recorded rows for native progression. Per-limb measurement fields and standalone measurement charts remain open. |
+| F5 activity reconciliation | Exact identities and unambiguous timed overlaps reconcile automatically. Date-only candidates need an indicated match; native activity edit and scoped history both support this. Real Android import remains a device gate. |
+| F7 retrospective history | The authenticated batch supports dated actuals, uncertain activity ranges, historically resolved rehab windows, exceptions and targeted corrections. Reported completion has no invented measurements or physiology. Historical overwrite/deletion stays in native app, and an unresolved historical version requires clarification. |
+| F7 and §4 least privilege | Reads, creation, targeted corrections and signed goal approval have separate scope checks. Mixed Personal HQ credentials use the narrow writes. Retrying a batch returns one committed receipt. Full security review and live ChatGPT verification remain deferred. |

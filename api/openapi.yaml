@@ -1274,7 +1274,11 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [activity, recovery, propose, apply] }
+                action: { type: string, enum: [activity, recovery, propose, apply, history, history-batch] }
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+                utcOffsetMinutes: { type: integer, minimum: -720, maximum: 840 }
+                operations: { type: array, minItems: 1, maxItems: 50, items: { type: object } }
                 revision: { type: integer, minimum: 0 }
                 wid: { type: string, nullable: true }
                 requestId: { type: string, maxLength: 80 }
@@ -6353,6 +6357,7 @@ components:
         notes: { type: string, enum: [off, view] }
         fitness: { type: string, enum: [off, view, apply] }
         fitnessProgram: { type: string, enum: [off, view, apply] }
+        fitnessHistory: { type: string, enum: [off, view, apply] }
     CalendarFeed:
       type: object
       properties:

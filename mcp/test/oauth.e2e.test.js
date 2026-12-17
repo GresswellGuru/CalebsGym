@@ -122,7 +122,7 @@ describe.skipIf(!HAVE_API)('the connector sign-in with the official MCP client',
     await client.connect(new StreamableHTTPClientTransport(url, { authProvider: me }))
     const names = (await client.listTools()).tools.map(t => t.name)
     expect(names).toContain('list_routines')
-    expect(names).toContain('create_routine')
+    expect(names).not.toContain('create_routine')
     expect(names).toContain('search_exercises')
     expect(names).toContain('fitness_summary')
     expect(names).not.toContain('log_activity')

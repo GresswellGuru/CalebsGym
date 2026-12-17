@@ -84,3 +84,15 @@ export function readCoachProfile(state, now) {
     prescriptionRevisions: current.prescription.map(event => event.id),
   }
 }
+
+// Resolve the version in effect at a reported instant using event ancestry. A
+// branch or missing ancestor leaves that part of the history unresolvable.
+export function coachRevisionAt(state, kind, at) {
+  const events = eventsOf(state).filter(event => event.kind === kind && Number.isFinite(event.at) && event.at <= at)
+  const current = heads(events, kind)
+  return hasConflict(events, kind, current) ? null : current[0] ?? null
+}
+
+export function historicalReports(state) {
+  return eventsOf(state).filter(event => event.kind === 'hqHistorical').map(event => ({ id: event.id, ...event.value }))
+}

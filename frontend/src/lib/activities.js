@@ -24,12 +24,11 @@
 // matching fields so a late copy from another provider stays hidden. Health
 // reports keep a stable ID derived from the originating health store's ID.
 import {
-  SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, isMap, roundKm, isoLocal, readActivity,
+  SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, isMap, roundKm, isoLocal, readActivity, activityGroups, withActivity,
 } from '../../../api/coach/core/manual-activity.js'
 import { hashId } from './weigh-ins.js'
-import { groupActivityReports } from '../../../api/coach/core/activity-identity.js'
 
-export { SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, readActivity, captureManualActivity }
+export { SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, readActivity, captureManualActivity, withActivity, activityMatchCandidates, linkActivityReports, activityGroups }
   from '../../../api/coach/core/manual-activity.js'
 
 export const SPORT_LABEL = {
@@ -67,33 +66,14 @@ export const SPORT_LOAD = {
   other: { sets: 1, muscles: { quadriceps: 0.3, calves: 0.3 } },
 }
 
-// Keep the original timed identity through corrections and deletions. A report
-// from a device that was offline can arrive after either operation.
-function timedIdentity(a) {
-  if (!a?.at) return null
-  const { sport, src, at, end, min, origin, sourceId, clientId } = a
-  return {
-    sport, src, at, min, ...(end ? { end } : {}),
-    ...(origin ? { origin } : {}), ...(sourceId ? { sourceId } : {}), ...(clientId ? { clientId } : {}),
-  }
-}
-
-function activityGroups(map) {
-  if (!isMap(map)) return []
-  const rows = Object.entries(map).flatMap(([id, raw]) => {
-    const activity = readActivity(raw)
-    return activity ? [{ id, ...activity, _ts: Number(raw._ts) || 0 }] : []
-  })
-    return groupActivityReports(map, rows)
-}
-
 /** Every distinct activity, newest day first. Matched originals remain in the native map for sync. */
 export function activitiesOf(S) {
   return activityGroups(S?.activities).map(([primary, ...matches]) => {
     if (!matches.length) return primary
     const provenance = [primary, ...matches]
     const activity = { ...primary, provenance }
-    const timed = matches.find(report => report.min != null)
+    const timed = matches.find(report => report.at) || matches.find(report => report.min != null)
+    if (activity.at == null && timed?.at) activity.at = timed.at
     if (activity.min == null && timed) {
       activity.min = timed.min
       if (timed.end) activity.end = timed.end
@@ -114,35 +94,6 @@ export const activityDays = S => new Set(activitiesOf(S).map(a => a.d))
 
 /** Whether the week streak counts these days too (off unless asked for). */
 export const activityCountsStreak = S => S?.activityStreak === true
-
-/**
- * S.activities with `id` set to `activity`, stamped `now`. Null (or an unusable one) clears it with
- * a stamped removal, so the removal syncs.
- */
-export function withActivity(map, id, activity, now = Date.now()) {
-  const clean = activity ? readActivity(activity) : null
-  const out = { ...(isMap(map) ? map : {}) }
-  const current = readActivity(out[id])
-  const identity = out[id]?.originalTime ?? timedIdentity(current)
-  const group = current && activityGroups(map).find(rows => rows.some(row => row.id === id))
-  // A correction can change the matching time or sport. Keep the original
-  // reports attached to the corrected entry using their existing map keys.
-  if (group && clean) {
-    for (const row of group) {
-      if (row.id !== id) out[row.id] = { ...out[row.id], duplicateOf: id, _ts: now }
-    }
-  } else if (group) {
-    for (const row of group) {
-      const removed = out[row.id]?.originalTime ?? timedIdentity(row)
-      out[row.id] = removed ? { removed, _ts: now } : { _ts: now }
-    }
-  }
-  return {
-    ...out,
-    [id]: clean ? { ...clean, ...(identity ? { originalTime: identity } : {}), _ts: now }
-      : identity ? { removed: identity, _ts: now } : { _ts: now },
-  }
-}
 
 /** What a row calls it: its own title when it came with one, else the sport. */
 export const activityName = (a, tr = s => s) => (a?.title ? a.title : tr(SPORT_LABEL[a?.sport] || SPORT_LABEL.other))

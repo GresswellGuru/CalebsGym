@@ -56,8 +56,9 @@ import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
 import { createPermissions } from './permissions.js';
 import { createShareLog } from './share-log.js';
+import { personalHqHistory } from './coach/core/personal-hq-history.js';
 import { personalHq, planningState } from './coach/core/personal-hq.js';
-import { allows, createToken, findToken, touchToken, listTokens, revokeTokens, scopedState, mergeScoped, readCategories, ScopeError, TOKEN_CATEGORIES, TOKEN_DAYS, DEFAULT_DAYS, TOKEN_PREFIX } from './tokens.js';
+import { cleanTokenScopes, allows, createToken, findToken, touchToken, listTokens, revokeTokens, scopedState, mergeScoped, readCategories, ScopeError, TOKEN_CATEGORIES, TOKEN_DAYS, DEFAULT_DAYS, TOKEN_PREFIX } from './tokens.js';
 import * as oauth from './oauth.js';
 import { createBudgets, createCodeGuard } from './budgets.js';
 import { libraryConfig, publicLibraryConfig } from './library/config.js';
@@ -1337,7 +1338,7 @@ function logToken(uid, ev, row) {
 const tokenLooks = new Set();
 function noteTokenRead(t) {
   const day = new Date().toISOString().slice(0, 10);
-  for (const cat of readCategories(t.row.scopes)) {
+  for (const cat of readCategories(t.scopes)) {
     const k = `${t.row.id}|${cat}|${day}`;
     if (tokenLooks.has(k)) continue;
     if (tokenLooks.size > 20000) tokenLooks.clear();
@@ -1364,7 +1365,7 @@ function tokenAuth(req, res) {
   const wait = TOKEN_READS.take(row.id);
   if (wait) { tooMany(res, wait); return null; }
   if (touchToken(row)) saveDb();
-  return { row, user };
+  return { row, user, scopes: cleanTokenScopes(row.scopes) };
 }
 
 /* ---------- the calendar feed (integrations/calendar.js, docs/CALENDAR.md) ---------- */
@@ -3110,7 +3111,7 @@ const routes = {
     // The token's side. Whose profile, and what it may do.
     'GET /api/token/personal-hq': async (req, res) => {
       const t = tokenAuth(req, res); if (!t) return;
-      if (!allows(t.row.scopes, 'fitness', 'view')) return json(res, 403, { code: 'scope', error: 'Fitness read scope required' });
+      if (!allows(t.scopes, 'fitness', 'view')) return json(res, 403, { code: 'scope', error: 'Fitness read scope required' });
       const state = readStateStrict(t.user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
       if (!state) return json(res, 409, { code: 'not-synced', error: 'This profile has not synced from a device yet.' });
@@ -3121,15 +3122,21 @@ const routes = {
       const body = await readBody(req);
       const t = tokenAuth(req, res); if (!t) return;
       const program = ['propose', 'apply'].includes(body.action);
-      if (!program && !['activity', 'recovery'].includes(body.action))
+      const history = body.action === 'history';
+      if (!program && !['activity', 'recovery', 'history', 'history-batch'].includes(body.action))
         return json(res, 400, { code: 'invalid-input', error: 'Unknown Personal HQ action' });
-      if (!allows(t.row.scopes, 'fitness', program ? 'view' : 'apply')
-        || (program && !allows(t.row.scopes, 'fitnessProgram', 'apply')))
+      if (!allows(t.scopes, 'fitness', program || history ? 'view' : 'apply')
+        || (program && !allows(t.scopes, 'fitnessProgram', 'apply')))
         return json(res, 403, { code: 'scope', error: 'Personal HQ write scope required' });
       const state = readStateStrict(t.user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
       if (!state) return json(res, 409, { code: 'not-synced', error: 'This profile has not synced from a device yet.' });
-      const ctx = { uid: t.user.id, actor: t.row.id, now: Date.now() };
+      if (history) {
+        noteTokenRead(t);
+        const report = personalHqHistory(state, body, Date.now());
+        return json(res, report.status, { ...report.body, revision: state._rev || 0, wid: state._wid || null });
+      }
+      const ctx = { uid: t.user.id, actor: t.row.id, now: Date.now(), canCorrect: allows(t.scopes, 'fitnessHistory', 'apply') };
       const hq = personalHq(SECRET);
       const result = body.action === 'propose' ? hq.propose(state, body, ctx) : hq.mutate(state, body, ctx);
       if (!result.next) return json(res, result.status, result.body);
@@ -3156,7 +3163,7 @@ const routes = {
     },
     'GET /api/token/me': async (req, res) => {
       const t = tokenAuth(req, res); if (!t) return;
-      json(res, 200, { user: { id: t.user.id, name: t.user.name || '' }, token: { id: t.row.id, name: t.row.name, scopes: { ...t.row.scopes }, exp: t.row.exp || null } });
+      json(res, 200, { user: { id: t.user.id, name: t.user.name || '' }, token: { id: t.row.id, name: t.row.name, scopes: { ...t.scopes }, exp: t.row.exp || null } });
     },
     // The part of the document the token may read (tokens.js scopedState), with the revision to
     // write back over.
@@ -3165,7 +3172,7 @@ const routes = {
       const state = readStateStrict(t.user.id);
       if (state === UNREADABLE) { console.error('state file unreadable for', t.user.id); return json(res, 503, { error: 'state unreadable' }); }
       noteTokenRead(t);
-      json(res, 200, { state: state ? scopedState(state, t.row.scopes) : null, rev: state?._rev || 0, ...(state?._wid ? { wid: state._wid } : {}) });
+      json(res, 200, { state: state ? scopedState(state, t.scopes) : null, rev: state?._rev || 0, ...(state?._wid ? { wid: state._wid } : {}) });
     },
     'GET /api/token/data/rev': async (req, res) => {
       const t = tokenAuth(req, res); if (!t) return;
@@ -3185,10 +3192,10 @@ const routes = {
       if (!cur) return json(res, 409, { error: 'this profile has not synced from a device yet', code: 'not-synced' });
       const curRev = cur._rev || 0;
       if (body.baseRev !== curRev || (typeof body.baseWid === 'string' && cur._wid && body.baseWid !== cur._wid)) {
-        return json(res, 409, { error: 'conflict', rev: curRev, state: scopedState(cur, t.row.scopes), ...(cur._wid ? { wid: cur._wid } : {}) });
+        return json(res, 409, { error: 'conflict', rev: curRev, state: scopedState(cur, t.scopes), ...(cur._wid ? { wid: cur._wid } : {}) });
       }
       let merged;
-      try { merged = mergeScoped(cur, body.state, t.row.scopes); }
+      try { merged = mergeScoped(cur, body.state, t.scopes); }
       catch (e) {
         if (e instanceof ScopeError) { auditFail(req, 'token.denied', { ok: false, user: t.user, msg: t.row.name }); return json(res, e.status, { error: e.message, code: e.code }); }
         throw e;
