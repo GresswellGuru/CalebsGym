@@ -15,6 +15,8 @@
  * Past the cap the week falls back to the freezes. A note says the week was out of your hands,
  * so it is read for every week, including the ones before this version. */
 
+import { groupActivityReports } from './activity-identity.js';
+
 export const FREEZE_EVERY = 4;
 export const FREEZE_MAX = 2;
 export const STREAK_BADGES = [4, 12, 26, 52, 104];
@@ -116,9 +118,12 @@ export function streakWalk(S, today, { log = null, weekKey = weekKeyOf } = {}) {
   // Activities (frontend/src/lib/activities.js: a run, a football match, read from the health store
   // or an import) count the same way, only when the profile opted in (S.activityStreak).
   if (S?.activityStreak === true && S.activities && typeof S.activities === 'object') {
-    for (const a of Object.values(S.activities)) {
-      if (!a || !isISO(a.d) || !(Number(a.min) >= 1)) continue;
-      const k = weekKey(a.d, ws);
+    const reports = Object.entries(S.activities).flatMap(([id, a]) => {
+      if (!a || !isISO(a.d) || !(Number(a.min) >= 1 || (a.src === 'manual' && a.min === null))) return [];
+      return [{ ...a, id, src: a.src || 'manual', at: Number(a.at) || 0, min: a.min === null ? null : Number(a.min) }];
+    });
+    for (const [activity] of groupActivityReports(S.activities, reports)) {
+      const k = weekKey(activity.d, ws);
       if (k <= cur) trained.add(k);
     }
   }

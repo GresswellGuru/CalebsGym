@@ -130,7 +130,7 @@ final class HealthRead {
     }
 
     // Health Connect's exercise types to the sports lib/activities.js knows (SPORTS), plus
-    // 'strength', 'gym' (machines, HIIT, classes) and 'walk', which JS keeps out of the activities.
+    // 'strength' and 'gym' (machines, HIIT, classes), which JS keeps out of the activities.
     private static final java.util.Map<Integer, String> SPORT = new java.util.HashMap<>();
     private static void sport(String name, int... types) { for (int t : types) SPORT.put(t, name); }
     static {
@@ -157,7 +157,8 @@ final class HealthRead {
                 ExerciseSessionRecord.EXERCISE_TYPE_FENCING);
         sport("yoga", ExerciseSessionRecord.EXERCISE_TYPE_YOGA, ExerciseSessionRecord.EXERCISE_TYPE_PILATES);
         sport("dance", ExerciseSessionRecord.EXERCISE_TYPE_DANCING);
-        sport("walk", ExerciseSessionRecord.EXERCISE_TYPE_WALKING, ExerciseSessionRecord.EXERCISE_TYPE_WHEELCHAIR);
+        sport("walk", ExerciseSessionRecord.EXERCISE_TYPE_WALKING);
+        sport("wheelchair", ExerciseSessionRecord.EXERCISE_TYPE_WHEELCHAIR);
         sport("strength", ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
                 ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS);
         sport("gym", ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY,

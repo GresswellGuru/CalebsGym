@@ -479,7 +479,11 @@ async function readOnce(getState, force, now, applyFn) {
       const res = await p.HC.readWorkouts({ since })
       lastSportRead = now
       const records = Array.isArray(res?.records) ? res.records : []
-      if (records.length) apply(probe => mergeHealthActivities(probe, records, { src, now }).length > 0,
+      if (records.length) apply(probe => {
+        const before = probe.activities
+        mergeHealthActivities(probe, records, { src, now })
+        return before !== probe.activities
+      },
         s => { mergeHealthActivities(s, records, { src, now }) })
       const newest = records.reduce((m, r) => Math.max(m, Number(r?.start) || 0), 0)
       if (newest > h.sCursor) h.sCursor = newest

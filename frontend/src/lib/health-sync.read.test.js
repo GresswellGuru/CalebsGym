@@ -44,6 +44,10 @@ vi.mock('@capacitor/core', () => ({
       if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
       return { records: (h.body || []).filter(r => r.t >= arg.since) }
     },
+    readWorkouts: async arg => {
+      h.calls.push(['readWorkouts', arg])
+      return { records: h.workouts.filter(r => r.start >= arg.since) }
+    },
     readVitals: async arg => {
       h.calls.push(['readVitals', arg])
       if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
@@ -72,7 +76,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.resetModules()
-  h.files.clear(); h.saves = 0; h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.available = null; h.body = null; h.vitals = null
+  h.files.clear(); h.saves = 0; h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.available = null; h.body = null; h.vitals = null; h.workouts = []
   S = { unit: 'kg', workouts: [workout('w1')], bodyweight: [] }
   applied = 0
   hs = await import('./health-sync.js')
@@ -366,4 +370,25 @@ describe('a build that declares fewer health permissions (Play)', () => {
     h.available = PLAY
     expect(await hs.healthCaps()).toEqual({ reads: PLAY })
   })
+})
+
+it('imports an opted-in Android exercise session once and retains matched source evidence', async () => {
+  const { activitiesOf, captureManualActivity } = await import('./activities.js')
+  captureManualActivity(S, { id: 'offline-ride', at: NOW, activity: {
+    d: '2026-10-15', at: s(1800), min: 25, sport: 'ride', effort: 'moderate',
+  } })
+  h.granted.exercise = true
+  h.workouts = [{ id: 'w-ride', sport: 'ride', start: s(1800), end: s(3300), origin: 'com.synthetic',
+    clientId: 'source-ride', recordingMethod: 'active' }]
+  expect(await hs.enableRead('sport', getState, { apply })).toMatchObject({ ok: true })
+  expect(activitiesOf(S)).toEqual([expect.objectContaining({
+    id: 'm-offline-ride', effort: 'moderate', provenance: [
+      expect.objectContaining({ src: 'manual' }),
+      expect.objectContaining({ src: 'hc', origin: 'com.synthetic', sourceId: 'w-ride', clientId: 'source-ride', end: s(3300) }),
+    ],
+  })])
+  expect(applied).toBe(1)
+  await hs.readHealth(getState, { now: NOW + 5 * 60e3, force: true, apply })
+  expect(reads('readWorkouts')).toHaveLength(2)
+  expect(applied).toBe(1)
 })

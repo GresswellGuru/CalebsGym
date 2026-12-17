@@ -314,3 +314,30 @@ it('persists a reviewed adaptation and completed actuals through an offline nati
     fetch.mockRestore()
   }
 })
+
+it('restores a brief manual activity from the native profile with the network offline', async () => {
+  await localPhone()
+  const initial = await freshStore()
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'))
+  try {
+    await initial.getState().boot()
+    const { activitiesOf, captureManualActivity } = await import('../lib/activities.js')
+    const { todayISO } = await import('../lib/format.ts')
+    const at = Date.now()
+    const request = { id: 'skating', at, via: 'sheet', activity: {
+      d: todayISO(), sport: 'skateboard', effort: 'moderate', note: 'Synthetic park session',
+    } }
+    initial.getState().update(s => captureManualActivity(s, request))
+    await initial.getState().saveNow()
+    localStorage.clear()
+    const restarted = await freshStore()
+    await restarted.getState().boot()
+    expect(activitiesOf(restarted.getState().S)).toEqual([expect.objectContaining({
+      id: 'm-skating', sport: 'skateboard', min: null, effort: 'moderate', recordedAt: at, capturedVia: 'sheet',
+    })])
+    expect(captureManualActivity({ ...restarted.getState().S }, request)).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    fetch.mockRestore()
+  }
+}, 30000)

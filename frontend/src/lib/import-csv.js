@@ -1427,7 +1427,7 @@ export function mergeImport(S, parsed) {
   // A session that was only sport (Hevy's "Padel", Strong's "Football", minutes and nothing else)
   // comes in as an activity, not as a workout with no sets worth the name (lib/activities.js).
   const named = e => parsed.customEx?.find(c => c.id === e.id)?.n || EXIDX[e.id]?.n || e.ex?.n || ''
-  const split = splitSportWorkouts(parsed.workouts, named)
+  const split = splitSportWorkouts(parsed.workouts, named, parsed.source)
   const sportIn = split.activities.length ? mergeImportedActivities(S, split.activities) : 0
   parsed = { ...parsed, workouts: split.workouts }
   const have = new Set(S.workouts.map(w => w.d))

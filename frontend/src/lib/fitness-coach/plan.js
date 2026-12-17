@@ -9,6 +9,7 @@ import { ownSetRest, restSecFor, transitionRestFor, warmupRestSecFor } from '../
 import { LB_TO_KG } from '../recovery.ts'
 import { REP_HOLD_BACK, REP_HOLD_MAX, repHoldOf } from '../rep-hold.ts'
 import { defaultConfig } from '../history.ts'
+import { activityContext, activityCredit } from './activity.ts'
 import { combineCredit, metresOf, metricNames, secondsOf, workoutCredit } from './metrics.js'
 
 const DAY = 86400000
@@ -145,18 +146,24 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
   const rules = readRehabRules({ ...prescription, exercises: configured })
   if (!rules) return empty('invalid-rehab-prescription')
   const active = remaining ? state.active : null
+  const activities = activityContext(state, now)
+  const activityCredits = goals.map(goal => goal ? activityCredit(activities, goal, now) : 0)
+  const activityReport = {
+    ...(activityCredits.some(Boolean) ? { activityCredits } : {}),
+    ...(activities.holdProgression ? { recentActivity: 'hold-progression' } : {}),
+  }
   const rehab = rehabProgress(state, rules, now, active)
-  const report = picks => rehab.slots.length ? { rehab: rehab.slots.map(slot => {
+  const report = picks => ({ ...activityReport, ...(rehab.slots.length ? { rehab: rehab.slots.map(slot => {
     const planned = slot.due && picks.some(pick => pick.id === slot.id)
     return { ...slot, planned, status: planned && slot.status === 'deferred' ? 'due' : slot.status }
-  }) } : {}
+  }) } : {}) })
   if (!Number.isFinite(prescription.validUntil) || now >= prescription.validUntil)
     return { ...empty('approval-unavailable'), ...report([]) }
   const priorities = new Map()
   const terms = new Set()
   const outstanding = []
   let deferredMinimums = 0
-  for (const goal of goals) {
+  for (const [index, goal] of goals.entries()) {
     if (!Array.isArray(goal?.exerciseIds) || !Array.isArray(goal.muscles)
       || !metricNames.includes(goal.metric ?? 'sessions')
       || (goal.qualifyingMetric != null && !metricNames.includes(goal.qualifyingMetric))
@@ -165,7 +172,8 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
       return empty('invalid-request')
     const minimum = goal.minimum ?? 0
     if (!Number.isFinite(minimum) || minimum < 0 || minimum > goal.target) return empty('invalid-request')
-    const { coverage, credited } = goalCoverage(state, goal, now, active, configured)
+    const { coverage: workout, credited } = goalCoverage(state, goal, now, active, configured)
+    const coverage = combineCredit(goal.metric ?? 'sessions', workout, activityCredits[index])
     if (credited) {
       if (minimum > coverage) deferredMinimums++
       continue
@@ -275,7 +283,9 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
         const goalsForPick = outstanding.filter(item => item.goal.exerciseIds.includes(cfg.id) && unmet(item, picks))
         if (!needed && !goalsForPick.length) return null
         const entry = previous.get(cfg.id)
-        const assessed = assessEntry(state, cfg, prescription.exercises[cfg.id], day, remaining && {
+        const approved = prescription.exercises[cfg.id]
+        const bounds = activities.holdProgression ? { ...approved, allowProgression: false } : approved
+        const assessed = assessEntry(state, cfg, bounds, day, remaining && {
           budget, leadingRestSec: picks.length ? 0 : remaining.leadingRestSec, previous: entry,
           completed: (entry?.sets || []).filter(hasCompletedWork),
         }, dose)

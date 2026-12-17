@@ -581,6 +581,12 @@ public class HealthConnectPlugin extends Plugin {
                         JSObject o = new JSObject();
                         o.put("id", m.getId());
                         o.put("sport", HealthRead.sportName(r.getExerciseType()));
+                        switch (m.getRecordingMethod()) {
+                            case Metadata.RECORDING_METHOD_ACTIVELY_RECORDED: o.put("recordingMethod", "active"); break;
+                            case Metadata.RECORDING_METHOD_MANUAL_ENTRY: o.put("recordingMethod", "manual"); break;
+                            case Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED: o.put("recordingMethod", "automatic"); break;
+                            default: break;
+                        }
                         o.put("start", r.getStartTime().toEpochMilli());
                         o.put("end", r.getEndTime().toEpochMilli());
                         if (r.getTitle() != null) o.put("title", r.getTitle());

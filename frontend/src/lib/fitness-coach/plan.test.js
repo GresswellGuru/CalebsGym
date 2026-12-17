@@ -204,3 +204,37 @@ it('requires the configured duration and matching recorded stimulus for session 
   entry.sets[0].sec = 30
   expect(plan().entries).toEqual([])
 })
+
+it('credits a ride only toward explicitly qualified goals while considering its recovery load once', () => {
+  const squat = '0043'
+  const squatState = {
+    ...state,
+    workouts: [{ id: 'old-squat', d: '2026-10-16', start: now - 21 * 86400000, end: now - 21 * 86400000 + hour,
+      entries: [{ id: squat, target: { mode: 'reps', sets: 3, reps: 8 },
+        sets: Array.from({ length: 3 }, () => ({ r: 8, w: 60, done: true })) }] }],
+  }
+  const strength = { exerciseIds: [squat], muscles: ['quadriceps'], windowDays: 7, target: 1, priority: 1 }
+  const conditioning = { ...strength, stimulus: 'conditioning', activity: { sports: ['ride'], minMinutes: 30, minEffort: 'moderate' } }
+  const options = {
+    ...request, minutes: 30, goals: [strength, conditioning],
+    prescription: { ...request.prescription, exercises: { [squat]: { ...limits, allowProgression: true } } },
+  }
+  const ride = { d: request.day, at: now - hour, end: now - 60e3, sport: 'ride', min: 59, effort: 'hard' }
+  const input = { ...squatState, activities: { ride } }
+  expect(planWorkout(squatState, options).entries[0].plan.kind).toBe('up')
+  expect(planWorkout(input, { ...options, goals: [conditioning] }).activityCredits).toEqual([1])
+  const after = planWorkout(input, options)
+  expect(after.activityCredits).toEqual([0, 1])
+  expect(after.recentActivity).toBe('hold-progression')
+  expect(after.entries).toEqual([])
+  const work = { d: request.day, sport: 'work', min: null }
+  expect(planWorkout({ ...squatState, activities: { work } }, options).entries[0].plan.kind).toBe('off')
+  expect(planWorkout({ ...input, activityRecovery: false }, options).entries[0].plan.kind).toBe('up')
+  const undosed = planWorkout({ ...input, activities: { ride: { ...ride, min: null, end: undefined, effort: undefined } } }, options)
+  expect(undosed.activityCredits).toBeUndefined()
+  expect(undosed.entries[0]?.plan.kind).toBe('off')
+  expect(planWorkout(input, { ...options, goals: [conditioning, { ...conditioning, metric: 'duration', target: 3540 }] })
+    .activityCredits).toEqual([1, 3540])
+  expect(planWorkout(input, { ...options, goals: [{ ...strength, stimulus: 'strength', activity: conditioning.activity }] })
+    .activityCredits).toBeUndefined()
+})

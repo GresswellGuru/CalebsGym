@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import Home from './Home.jsx'
+import { activitiesOf } from '../lib/activities.js'
 import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -317,5 +318,24 @@ it('previews native time and records a measured short hold offline without compl
   click('Apply changes')
   act(() => finishWorkoutNow())
   expect(useStore.getState().S.workouts[0]).toMatchObject({ id, entries: [{ sets: [{ sec: 20, done: true }] }] })
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('logs a brief physical work activity offline and uses it during the next adaptive preview', () => {
+  seed()
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  mount()
+  click('Choose a different workout')
+  act(() => [...host.querySelectorAll('.start-log .lrow-t')].find(el => el.textContent === 'Log an activity')
+    .closest('button').click())
+  click('Physical work')
+  click('Save')
+  expect(activitiesOf(useStore.getState().S)).toEqual([
+    expect.objectContaining({ sport: 'work', min: null, src: 'manual', capturedVia: 'sheet' }),
+  ])
+  click('Adaptive workout')
+  click('Generate workout')
+  expect(host.textContent).toContain('Progression paused after recent activity.')
+  expect(button('Start workout')).toBeTruthy()
   expect(fetch).not.toHaveBeenCalled()
 })

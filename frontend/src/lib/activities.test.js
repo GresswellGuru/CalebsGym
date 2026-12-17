@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
+import { mergeStates } from './sync-merge.ts'
 import {
-  readActivity, activitiesOf, withActivity, activityTotals, activityStimuli, activityFromHealth, mergeHealthActivities,
+  readActivity, activitiesOf, withActivity, captureManualActivity, activityTotals, activityStimuli, activityFromHealth, mergeHealthActivities,
   sportOfName, activitiesFromHealthExport, splitSportWorkouts, mergeImportedActivities, isOwnRecord, hkSportName, activityLine,
   activitiesFromStravaExport, isStravaExport, stravaStart,
 } from './activities.js'
@@ -208,4 +209,75 @@ describe('activities: a Strava archive', () => {
     expect(parseImport([HEAD, '2,"Nov 2, 2026, 7:00:00 AM",Legs,Weight Training,,1,1,1,3600,0'].join('\n'), { unit: 'kg' }))
       .toEqual({ kind: 'bodyweight', source: 'Strava', bodyweight: [] })
   })
+})
+
+it('logs a brief offline manual activity without fabricating duration and safely retries the same capture', () => {
+  const now = at('2026-11-02', 18)
+  const activity = { d: '2026-11-02', sport: 'skateboard', min: null, effort: 'hard' }
+  const S = {}
+  const request = { id: 'request1', at: now, via: 'personal-hq', activity }
+  expect(captureManualActivity(S, request)).toBe(true)
+  expect(captureManualActivity(S, { ...request, at: now + 1000 })).toBe(false)
+  expect(activitiesOf(S)).toEqual([
+    expect.objectContaining({ ...activity, id: 'm-request1', src: 'manual', capturedVia: 'personal-hq', recordedAt: now }),
+  ])
+  expect(activityStimuli(S, now)).toEqual([])
+  S.activities = withActivity(S.activities, 'm-request1', null, now + 500)
+  expect(captureManualActivity(S, request)).toBe(false)
+})
+
+it('reconciles an offline manual ride with health imports and sync without counting its load twice', () => {
+  const start = at('2026-11-02', 7)
+  const now = start + 3600e3
+  const capture = { d: '2026-11-02', sport: 'ride', min: 30, at: start, effort: 'hard' }
+  const manual = { activities: withActivity({}, 'manual', capture, now), _ts: now }
+  const health = { _ts: now + 1 }
+  const record = { id: 'ride-1', sport: 'ride', origin: 'com.strava', start: start + 10e3,
+    end: start + 1801e3, avgBpm: 138 }
+  const opts = { src: 'hc', now: now + 1 }
+  mergeHealthActivities(health, [record], opts)
+  mergeHealthActivities(manual, [record], opts)
+  const [beforeSync] = activitiesOf(manual)
+  expect(beforeSync).toMatchObject({ id: 'manual', effort: 'hard', provenance: [
+    { src: 'manual', at: start }, { src: 'hc', sourceId: 'ride-1', origin: 'com.strava', end: record.end, avgBpm: 138 },
+  ] })
+  const offline = { activities: withActivity({}, 'manual', capture, now), _ts: now }
+  for (const synced of [mergeStates(offline, health), mergeStates(health, offline)]) {
+    expect(activitiesOf(synced)).toEqual([beforeSync])
+    expect(activityStimuli(synced, now)).toHaveLength(1)
+    synced.activities = withActivity(synced.activities, 'manual', null, now + 2)
+    mergeHealthActivities(synced, [record], { ...opts, now: now + 3 })
+    expect(activitiesOf(synced)).toEqual([])
+  }
+})
+
+it('retains active Health Connect walks and identifies explicitly named skateboarding', () => {
+  const start = at('2026-11-02', 7)
+  const now = start + 3600e3
+  const record = { id: 'walk', sport: 'walk', start, end: start + 35 * 60e3, origin: 'com.synthetic' }
+  const S = {}
+  mergeHealthActivities(S, [
+    { ...record, recordingMethod: 'active' },
+    { ...record, id: 'automatic', recordingMethod: 'automatic' },
+    { ...record, id: 'skate', sport: 'ski', title: 'Skateboarding' },
+  ], { src: 'hc', now })
+  expect(activitiesOf(S).map(a => a.sport).sort()).toEqual(['skateboard', 'walk'])
+  expect(activitiesOf(S).find(a => a.sport === 'walk').recordingMethod).toBe('active')
+})
+
+it('keeps a correction or deletion when the same ride arrives from another device later', () => {
+  const start = at('2026-11-02', 7)
+  const now = start + 3600e3
+  const activity = { d: '2026-11-02', sport: 'ride', at: start, min: 30 }
+  const manual = { activities: withActivity({}, 'manual', activity, now), _ts: now }
+  const health = { _ts: now + 1 }
+  mergeHealthActivities(health, [{ id: 'ride-2', sport: 'ride', start, end: start + 30 * 60e3 }],
+    { src: 'hc', now: now + 1 })
+  const corrected = { ...manual, activities: withActivity(manual.activities, 'manual', { ...activity, at: start + 15 * 60e3 }, now + 2) }
+  expect(activitiesOf(mergeStates(corrected, health))).toEqual([
+    expect.objectContaining({ id: 'manual', at: start + 15 * 60e3 }),
+  ])
+  const deleted = { ...manual, activities: withActivity(corrected.activities, 'manual', null, now + 3) }
+  expect(activitiesOf(mergeStates(health, deleted))).toEqual([])
+  expect(streakInfo({ ...mergeStates(health, deleted), activityStreak: true }, activity.d).current).toBe(0)
 })

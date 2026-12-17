@@ -4,6 +4,15 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Walking": "Caminhada",
+  "Skateboarding": "Skate",
+  "Physical work": "Trabalho físico",
+  "Activity details (optional)": "Detalhes da atividade (opcionais)",
+  "Activity start time": "Horário de início da atividade",
+  "Activity effort": "Esforço da atividade",
+  "Light effort": "Esforço leve",
+  "Moderate effort": "Esforço moderado",
+  "Hard effort": "Esforço intenso",
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "Feito por alguém da comunidade, não por um treinador. Treine dentro dos seus limites.",
   // --- Home: change today's plan in rotation mode (#1974) ---

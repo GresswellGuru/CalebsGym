@@ -67,7 +67,8 @@ function AdaptiveWorkout({ close }) {
   const [preview, setPreview] = useState(null)
   const [blocked, setBlocked] = useState(null)
   const [rehab, setRehab] = useState(null)
-  const change = fn => { fn(); setPreview(null); setBlocked(null); setRehab(null) }
+  const [activity, setActivity] = useState(null)
+  const change = fn => { fn(); setPreview(null); setBlocked(null); setRehab(null); setActivity(null) }
   const edit = () => change(() => setDraft({ pain: '', swelling: 'unknown' }))
 
   const generate = () => {
@@ -83,6 +84,7 @@ function AdaptiveWorkout({ close }) {
         setPreview(null)
         setBlocked('check-in-time')
         setRehab(null)
+        setActivity(null)
         return
       }
       setDraft(null)
@@ -94,6 +96,7 @@ function AdaptiveWorkout({ close }) {
     setPreview(proposal.entries.length ? { ...proposal, day, unit: useStore.getState().S.unit } : null)
     setBlocked(proposal.reason)
     setRehab(proposal.rehab)
+    setActivity({ held: proposal.recentActivity === 'hold-progression', credited: proposal.activityCredits?.some(Boolean) })
   }
 
   return <div className="sb" data-adaptive-workout>
@@ -124,6 +127,9 @@ function AdaptiveWorkout({ close }) {
       <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>
       <ul>{[...new Set(prescriptionRevisions)].map(id => <li key={id}>{id}</li>)}</ul>
     </details>}
+    {activity?.held && <p className="small muted">{preview ? 'Progression paused after recent activity.'
+      : 'Recent activity was considered for recovery.'}</p>}
+    {activity?.credited && <p className="small muted">Logged activity counts toward your configured goals.</p>}
     <PrescribedWorkStatus slots={rehab} />
     {preview && <div data-adaptive-preview>
       <div className="small muted sb-total" role="status">{t('About {0} min, {1}.', Math.ceil(preview.minutes),
@@ -147,7 +153,7 @@ function AdaptiveWorkout({ close }) {
     </div>}
     <div className="sb-actions">
       {preview ? <Button variant="primary" icon="play" onClick={() => startCoachedSession({ minutes: Number(minutes), preview }, {
-        close, onBlocked: (reason, slots) => { setPreview(null); setBlocked(reason); setRehab(slots) },
+        close, onBlocked: (reason, slots) => { setPreview(null); setBlocked(reason); setRehab(slots); setActivity(null) },
       })}>{t('Start workout')}</Button>
         : <Button variant="primary" disabled={!validMinutes(Number(minutes))} onClick={generate}>Generate workout</Button>}
     </div>

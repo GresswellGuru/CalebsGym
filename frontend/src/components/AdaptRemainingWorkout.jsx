@@ -97,6 +97,7 @@ function AdaptRemainingWorkout({ activeId, close, onApplied }) {
       {omitted.length > 0 && <p>Exercises left out include {omitted.join(', ')}.</p>}
       {proposed.missedDoses.length > 0 && <p>Prescribed sets still due for {proposed.missedDoses.map(exerciseName).join(', ')}. Review the shortfall with your clinician.</p>}
       {(proposed.minimumShortfalls ?? 0) > 0 && <p>Some training minimums cannot be covered in this session.</p>}
+      {proposed.recentActivity && <p>Recent activity was considered for recovery.</p>}
       {proposed.reason === 'prescription-conflict' && <p>Prescriptions disagree. Ask your clinician to review them.</p>}
       {proposed.reason === 'invalid-rehab-prescription' && <p>Ask your clinician to review the rehabilitation timing or dependencies.</p>}
       {proposed.reason === 'approval-unavailable' && <p>A current prescription is required for further coached work.</p>}

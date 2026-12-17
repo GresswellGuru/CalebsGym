@@ -4464,7 +4464,9 @@ export function startCoachedSession({ minutes, preview }, { close, onBlocked } =
     } else if (preview && (preview.day !== day || preview.unit !== state.unit
       || JSON.stringify(preview.entries) !== JSON.stringify(proposal.entries)
       || (preview.prescriptionRevisions && JSON.stringify(preview.prescriptionRevisions) !== JSON.stringify(proposal.prescriptionRevisions))
-      || JSON.stringify(preview.rehab) !== JSON.stringify(proposal.rehab))) {
+      || JSON.stringify(preview.rehab) !== JSON.stringify(proposal.rehab)
+      || preview.recentActivity !== proposal.recentActivity
+      || JSON.stringify(preview.activityCredits) !== JSON.stringify(proposal.activityCredits))) {
       onBlocked?.('preview-changed')
       return []
     }

@@ -41,7 +41,7 @@ On an approved exercise, `after: [exerciseId]` requires that exercise first in t
 
 Due scheduled exercises and their explicitly required prerequisites rank before goal work. A dose is complete only after the recorded working sets meet the prescription in a single workout. The review shows completion, partial work, missed windows and deferred work from the current open window and most recent closed window. A finished partial attempt uses that window's opportunity. The planner never transfers missed sets to another window or offers a second dose in the same window. Review a missed or infeasible dose with the clinician before rescheduling. The app preserves logged sets and will apply timing changes only from a revised prescription. Progress is derived from native timestamped workouts using the current prescription. The first logged working set assigns an exercise attempt to a window. Older records use the workout start when set timestamps are unavailable. This is an elapsed-time schedule and a local review, with no calendar integration, long-term dose ledger or confirmation that a clinician has been contacted.
 
-The next slice is activity qualification and provenance. Exercise Health Connect readback and deduplication when the Android device is available. Start with synthetic coverage for manual activities and for the distinction between workload and qualifying goal credit. Use the goal and prescription fields below to configure native exercise tracking.
+Use the goal and prescription fields below to configure native exercise tracking and see [activity capture and goal qualification](#activity-capture-and-goal-qualification) for credit from outside the gym.
 
 Persistence slice verification on Node 26 passed 398 focused frontend tests, 29 focused API tests, the frontend type check and production build. The full upstream suites were last run during onboarding.
 
@@ -71,6 +71,40 @@ Scheduled doses can use the mode's `reps`, `sec`, `m` or `min` inside `rehab` as
 
 Goals default to `sessions`. Other metrics are `sets`, `reps`, `volume` in recorded kg × reps, `duration` in seconds, and `distance` in metres. Performance targets use `bestDuration`, `bestDistance`, `bestLoad` or `bestSpeed` for the best completed row in the rolling window. Best load is in kg and best speed is in km/h. Use best measures with comparable exercises and conditions. Native cardio distance uses recorded kilometres when available or speed × minutes. Duration uses recorded timed and cardio rows. The optional `qualifyingDose` is the minimum contribution from one completed row in the goal's units. Use `qualifyingMetric` to require a different measurement for credit, for example 30 seconds of duration before a workout counts toward a session goal. Session credit is awarded once per workout. Coached records retain the exercise's approved stimulus in the native target. Older records use the current configured stimulus for the explicitly linked exercise ID. Warmups and unchecked rows earn no goal credit. Older goals and workout rows continue to work without stimulus metadata.
 
-Performance measurements such as jump height, balance quality and joint range of motion have no native row field in this slice. External activity capture and Health Connect provenance remain the next slice. Verify the native workout, timer and device sync when physical testing resumes.
+Performance measurements such as jump height, balance quality and joint range of motion have no native row field in this slice. External activity follows the configuration in the next section. Verify the native workout, timer and device sync when physical testing resumes.
 
 Multidisciplinary verification on Node 26 passed 192 focused frontend tests, followed by a 46-test rerun of the coach and native Home/workout paths after the final timed completion guard adjustment. The 24 API sync tests, frontend type check, locale audits and production build passed. The broader frontend run was stopped after failures under concurrent test load. The observed failing cases passed in the focused rerun. The native workout test exercises the timed hold control with network calls disabled. A 430-pixel production Chromium smoke test blocked API requests, started the native timer, recorded a measured early stop, and adapted the same workout while leaving the rehabilitation dose incomplete. Physical testing remains deferred.
+
+
+## Activity capture and goal qualification
+
+From Home, open **Choose a different workout → Log an activity**. The calendar day sheet uses the same form. Select the activity and save. Ride, swim, walking, skateboarding, physical work and other sport all work with a blank duration. Duration presets and optional details allow a local start time, rough effort and a note. History opens the existing entry for correction or removal. Enter a start time when the same session may also arrive from a tracker.
+
+The existing openGym profile keeps activity reports in its stamped activity map. Health Connect continues through the optional sport read. An explicitly started or manually entered Android walking session can come through, subject to the existing five-minute and overlap filters. Generic skating is only classified as skateboarding when the record is explicitly titled that way. File imports preserve available provider attribution and timestamps. Health reports keep the source record ID, origin, client ID, start, end and recording method when supplied. Imported heart-rate fields are retained when supplied by the source. The Android exercise-session read uses the existing exercise permission and returns session fields.
+
+Stable source/request identities handle exact replays. Timed reports of the same sport are reconciled once for History, load and goals. A close match across sources requires overlapping intervals when the starts differ, within five minutes. Two manual reports need the same start and duration. The native map retains the original reports so sync can preserve provenance. For timed corrections and deletions, the original matching fields let late copies converge on the corrected or removed session. Date-only entries without a shared identity remain separate because a date and sport alone cannot identify a session. Correct or remove the extra entry in History if needed. A timed match is still a heuristic. Physical Android and laptop readback, permission and sync acceptance remains deferred.
+
+### Recovery and credit
+
+Known sport and duration feed openGym’s existing approximate per-muscle recovery model. Explicit rough effort can adjust that estimate. Recent hard reports, demanding work and most duration-less sports with unknown or higher effort can pause coached progression for the next day. Walking and yoga with unknown duration only pause progression if marked hard. Physical work and duration-less reports use the qualitative recovery rule. The existing activity recovery setting controls both effects. Activity load applies once per distinct session regardless of how many goals it contributes to. All coached approval, symptom and rehabilitation checks still apply.
+
+Activity credit is opt-in on an existing goal. Use `stimulus: 'conditioning'` or `'skill'` and an `activity` rule. Supply the agreed sport codes and minimum minutes. An optional `minEffort` of `easy`, `moderate` or `hard` requires an explicit effort at least that high. Heart rate alone does not infer effort. For example, add this rule to a cycling conditioning goal:
+
+```js
+{
+  stimulus: 'conditioning',
+  metric: 'sessions',
+  activity: { sports: ['ride'], minMinutes: 30, minEffort: 'moderate' },
+}
+```
+
+Activity credit supports sessions, duration in seconds, distance in metres, best duration and best distance. Existing qualifying metric and dose thresholds also apply, using those same units. Duration thresholds require a recorded duration. A ride can count toward multiple matched conditioning goals and still enter recovery only once. Strength and scheduled rehabilitation credit require qualifying native workout rows. Exercise approval stays in the prescription.
+
+### Personal HQ capture contract
+
+`captureManualActivity(state, { id, at, activity, via })` is the local write entry point inside the normal profile update. Supply a stable request ID and capture timestamp `at`, and an activity with its local date `d` and sport code. Optional fields include start time `activity.at` in epoch milliseconds, `min`, `effort` and `note`. `via` records the caller, such as `sheet` or `personal-hq`. The same ID is a no-op on replay, including after removal. The next slice should connect this entry point to a private authenticated Personal HQ flow, carry the same idempotency key across retries, and exercise stale revisions and attribution using synthetic conversational writes before adding calendar coordination.
+
+
+### Activity slice verification
+
+Node 26 passed 641 focused frontend tests and 37 focused API tests, plus type checking, locale audits and the production build. The simulated Capacitor filesystem restored a duration-less activity after an offline restart. An opted-in synthetic Android bridge replay retained origin, client ID and timestamps with one visible session. Synthetic sync cases covered late reports after correction and deletion. Chromium at 430 pixels blocked API requests and verified capture with a blank duration, recovery feedback and native workout launch in light and dark themes. The Android build and physical Health Connect readback remain unverified in Cloud.
