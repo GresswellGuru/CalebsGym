@@ -23,11 +23,15 @@
 // A removal leaves a stamped entry without a date. Timed removals keep only
 // matching fields so a late copy from another provider stays hidden. Health
 // reports keep a stable ID derived from the originating health store's ID.
-import { NOTE_MAX } from './history.ts'
+import {
+  SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, isMap, roundKm, isoLocal, readActivity,
+} from '../../../api/coach/core/manual-activity.js'
 import { hashId } from './weigh-ins.js'
 import { groupActivityReports } from '../../../api/coach/core/activity-identity.js'
 
-export const SPORTS = ['run', 'ride', 'swim', 'hike', 'row', 'ski', 'football', 'racket', 'ball', 'climb', 'fight', 'yoga', 'dance', 'walk', 'skateboard', 'work', 'other']
+export { SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, readActivity, captureManualActivity }
+  from '../../../api/coach/core/manual-activity.js'
+
 export const SPORT_LABEL = {
   run: 'Run', ride: 'Ride', swim: 'Swim', hike: 'Hike', row: 'Rowing', ski: 'Skiing', football: 'Football',
   racket: 'Racket sports', ball: 'Ball games', climb: 'Climbing', fight: 'Boxing & martial arts', yoga: 'Yoga & pilates',
@@ -39,11 +43,6 @@ export const SPORT_ICON = {
 }
 // The durations the sheet offers in one tap, in minutes.
 export const SPORT_PRESETS = [30, 60, 90]
-export const ACTIVITY_MIN_MAX = 24 * 60
-export const ACTIVITY_EFFORTS = ['easy', 'moderate', 'hard']
-export const SOURCES = ['hc', 'ah', 'import', 'manual', 'or']
-const TITLE_MAX = 80
-
 // What a sport asks of the muscles, for the recovery model: per 30 minutes, in hard-set
 // equivalents, spread over the muscles by weight (the way musclesOf weights an exercise). Rough on
 // purpose and on the gentle side: 90 minutes of football leaves the legs "recovering", a 45-minute
@@ -66,43 +65,6 @@ export const SPORT_LOAD = {
   walk: { sets: 0.5, muscles: { calves: 0.5, quadriceps: 0.3 } },
   skateboard: { sets: 2, muscles: { calves: 0.6, quadriceps: 0.6, gluteal: 0.4 } },
   other: { sets: 1, muscles: { quadriceps: 0.3, calves: 0.3 } },
-}
-
-const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
-const ISO = /^\d{4}-\d{2}-\d{2}$/
-const roundKm = v => Math.round(v * 100) / 100
-
-/** One stored entry read back: { d, sport, min, km?, at?, title?, src } or null for a cleared or broken one. */
-export function readActivity(entry) {
-  if (!isMap(entry) || !ISO.test(String(entry.d || ''))) return null
-  const day = Date.parse(entry.d + 'T00:00:00Z')
-  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== entry.d) return null
-  const sport = SPORTS.includes(entry.sport) ? entry.sport : 'other'
-  const src = SOURCES.includes(entry.src) ? entry.src : 'manual'
-  const min = entry.min === null && src === 'manual' && SPORTS.includes(entry.sport)
-    ? null : Math.round(Number(entry.min))
-  if (min !== null && (!Number.isFinite(min) || min < 1)) return null
-  const km = Number(entry.km)
-  const at = Number(entry.at)
-  const title = typeof entry.title === 'string' ? entry.title.trim().slice(0, TITLE_MAX) : ''
-  const note = typeof entry.note === 'string' ? entry.note.trim().slice(0, NOTE_MAX) : ''
-  return {
-    d: entry.d, sport, min: min === null ? null : Math.min(ACTIVITY_MIN_MAX, min),
-    ...(km > 0 && km < 1000 ? { km: roundKm(km) } : {}),
-    ...(Number.isFinite(at) && at > 0 ? { at } : {}),
-    ...(Number.isFinite(entry.end) && entry.end > at && at > 0 ? { end: entry.end } : {}),
-    ...Object.fromEntries(['sourceStart', 'sourceEnd'].flatMap(key =>
-      Number.isFinite(entry[key]) && entry[key] > 0 ? [[key, entry[key]]] : [])),
-    ...(Number.isFinite(entry.recordedAt) && entry.recordedAt > 0 ? { recordedAt: entry.recordedAt } : {}),
-    ...(ACTIVITY_EFFORTS.includes(entry.effort) ? { effort: entry.effort } : {}),
-    ...(Number.isFinite(entry.avgBpm) && entry.avgBpm > 0 ? { avgBpm: entry.avgBpm } : {}),
-    ...(Number.isFinite(entry.maxBpm) && entry.maxBpm > 0 ? { maxBpm: entry.maxBpm } : {}),
-    ...Object.fromEntries(['origin', 'sourceId', 'clientId', 'capturedVia', 'recordingMethod'].flatMap(key =>
-      typeof entry[key] === 'string' && entry[key].trim() ? [[key, entry[key].trim().slice(0, 256)]] : [])),
-    ...(title ? { title } : {}),
-    ...(note ? { note } : {}),
-    src,
-  }
 }
 
 // Keep the original timed identity through corrections and deletions. A report
@@ -180,20 +142,6 @@ export function withActivity(map, id, activity, now = Date.now()) {
     [id]: clean ? { ...clean, ...(identity ? { originalTime: identity } : {}), _ts: now }
       : identity ? { removed: identity, _ts: now } : { _ts: now },
   }
-}
-
-/**
- * Capture through the ordinary profile update. The caller supplies a stable
- * request ID and time. A replay leaves a saved or removed entry alone.
- */
-export function captureManualActivity(S, { id, at: recordedAt, activity, via = 'sheet' }) {
-  if (typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id) || !Number.isFinite(recordedAt) || recordedAt <= 0) return false
-  const key = 'm-' + id
-  if (Object.hasOwn(S.activities || {}, key)) return false
-  const clean = readActivity({ ...activity, src: 'manual', min: activity?.min ?? null, recordedAt, capturedVia: via })
-  if (!clean || clean.d > isoLocal(recordedAt) || clean.at > recordedAt || clean.end > recordedAt) return false
-  S.activities = withActivity(S.activities, key, clean, recordedAt)
-  return true
 }
 
 /** What a row calls it: its own title when it came with one, else the sport. */
@@ -276,8 +224,6 @@ function overlapsWorkout(S, start, end) {
   }
   return false
 }
-
-const isoLocal = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 /**
  * One workout record from the health store (`{ id, sport, start, end, title?, km?, origin?, clientId? }`)

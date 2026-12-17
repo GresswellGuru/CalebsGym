@@ -56,7 +56,8 @@ import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
 import { createPermissions } from './permissions.js';
 import { createShareLog } from './share-log.js';
-import { createToken, findToken, touchToken, listTokens, revokeTokens, scopedState, mergeScoped, readCategories, ScopeError, TOKEN_CATEGORIES, TOKEN_DAYS, DEFAULT_DAYS, TOKEN_PREFIX } from './tokens.js';
+import { personalHq, planningState } from './coach/core/personal-hq.js';
+import { allows, createToken, findToken, touchToken, listTokens, revokeTokens, scopedState, mergeScoped, readCategories, ScopeError, TOKEN_CATEGORIES, TOKEN_DAYS, DEFAULT_DAYS, TOKEN_PREFIX } from './tokens.js';
 import * as oauth from './oauth.js';
 import { createBudgets, createCodeGuard } from './budgets.js';
 import { libraryConfig, publicLibraryConfig } from './library/config.js';
@@ -865,7 +866,7 @@ const clearCookie = COOKIE === LEGACY_COOKIE
 // Authorization header is the only credential the route reads, and no browser attaches one.
 // The connector's OAuth registration and token exchange (oauth.js) are called by the assistant's
 // own server: the code and verifier in the body are the credential, and no cookie is read.
-const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data']);
+const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/token/personal-hq']);
 // The routes that answer to the credential in the body and never to a Bearer. No Bearer is the
 // credential that acts there, so none buys the shortcut below: any valid token would do, the
 // attacker's own included.
@@ -3107,6 +3108,52 @@ const routes = {
     },
 
     // The token's side. Whose profile, and what it may do.
+    'GET /api/token/personal-hq': async (req, res) => {
+      const t = tokenAuth(req, res); if (!t) return;
+      if (!allows(t.row.scopes, 'fitness', 'view')) return json(res, 403, { code: 'scope', error: 'Fitness read scope required' });
+      const state = readStateStrict(t.user.id);
+      if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+      if (!state) return json(res, 409, { code: 'not-synced', error: 'This profile has not synced from a device yet.' });
+      noteTokenRead(t);
+      json(res, 200, planningState(state, Date.now()));
+    },
+    'POST /api/token/personal-hq': async (req, res) => {
+      const body = await readBody(req);
+      const t = tokenAuth(req, res); if (!t) return;
+      const program = ['propose', 'apply'].includes(body.action);
+      if (!program && !['activity', 'recovery'].includes(body.action))
+        return json(res, 400, { code: 'invalid-input', error: 'Unknown Personal HQ action' });
+      if (!allows(t.row.scopes, 'fitness', program ? 'view' : 'apply')
+        || (program && !allows(t.row.scopes, 'fitnessProgram', 'apply')))
+        return json(res, 403, { code: 'scope', error: 'Personal HQ write scope required' });
+      const state = readStateStrict(t.user.id);
+      if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+      if (!state) return json(res, 409, { code: 'not-synced', error: 'This profile has not synced from a device yet.' });
+      const ctx = { uid: t.user.id, actor: t.row.id, now: Date.now() };
+      const hq = personalHq(SECRET);
+      const result = body.action === 'propose' ? hq.propose(state, body, ctx) : hq.mutate(state, body, ctx);
+      if (!result.next) return json(res, result.status, result.body);
+      const wait = TOKEN_WRITES.take(t.row.id);
+      if (wait) return tooMany(res, wait);
+      const done = commitState(t.user.id, state, result.next, { overRead: true });
+      if (done.status !== 200) return json(res, done.status, done.body);
+      const cat = program ? 'fitnessProgram' : 'fitness';
+      audit(req, 'token.write', { user: t.user, msg: cat });
+      try { shareLog.append(t.user.id, { ev: 'token.write', actor: tokenActor(t.row), cat }); }
+      catch (e) { console.error('share log', e.message); }
+      json(res, 200, { ...result.receipt, revision: result.next._rev, wid: result.next._wid, replayed: false });
+    },
+    'POST /api/personal-hq/review': async (req, res) => {
+      const body = await readBody(req);
+      const user = readSession(req);
+      if (!user) return json(res, 401, { error: 'Sign in to CalebsGym to review the proposal.' });
+      if (!['preview', 'approve'].includes(body.action)) return json(res, 400, { code: 'invalid-input', error: 'Choose preview or approve.' });
+      const state = readStateStrict(user.id);
+      if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+      if (!state) return json(res, 409, { code: 'not-synced', error: 'This profile has not synced from a device yet.' });
+      const result = personalHq(SECRET).review(state, body, user.id, Date.now(), body.action === 'approve');
+      json(res, result.status, result.body);
+    },
     'GET /api/token/me': async (req, res) => {
       const t = tokenAuth(req, res); if (!t) return;
       json(res, 200, { user: { id: t.user.id, name: t.user.name || '' }, token: { id: t.row.id, name: t.row.name, scopes: { ...t.row.scopes }, exp: t.row.exp || null } });

@@ -1,0 +1,84 @@
+# Connecting Personal HQ to CalebsGym
+
+Personal HQ remains the existing ChatGPT Project. CalebsGym owns training history, activity and recovery records, goal settings and clinician restrictions. The MCP server calls the same deterministic planner used by Home. It uses the server’s last synced profile. The local app continues to plan, launch, log and preserve workouts while the laptop or ChatGPT is offline.
+
+## Tool contracts
+
+| Tool | Grant | Input and result |
+|---|---|---|
+| `fitness_summary` | Fitness and recovery, See | No arguments. Returns `revision`, `wid`, `syncedAt`, `serverTime`, rolling goal coverage and deficits, recent training and reconciled activity, recovery status, and configured and currently eligible exercise restrictions. Goal indexes refer to this snapshot. |
+| `recommend_workout` | Fitness and recovery, See | `day` is the user’s current local YYYY-MM-DD. `minutes` is 1–1440 available minutes. Returns named exercises with native planned rows and the profile load unit, estimated duration, goal coverage, planner rationale and any rehabilitation and activity conditions reported by the planner. An empty plan carries the reason. Calendar availability is supplied as a time budget per request. |
+| `log_activity` | Fitness and recovery, Change directly | `revision`, `wid`, `requestId`, and `activity` with local date `d` and native `sport`. Optional fields include start `at` in epoch milliseconds, `min`, `km`, `effort` and `note`. Omit unknown duration or use null. |
+| `log_recovery` | Fitness and recovery, Change directly | `revision`, `wid`, `requestId`, and `observation` with epoch-ms `at`, integer `pain` 0–10 or null, and `swelling` of `less`, `same`, `more` or `unknown`. Older observations conflict with a newer check-in. |
+| `log_workout` | Native Workouts, Change directly | Reuses openGym’s completed exercise/set log. Supply confirmed library IDs, units and actuals. Existing native dry-run, duplicate detection and append-over-latest behavior apply. This optional scope also confers upstream workout document write access, including history and custom exercises. Leave it off if activity and recovery capture suffice. |
+| `propose_goal_change` | Fitness and recovery, See, plus Approved fitness goal changes, Change directly | `revision`, `wid`, `change: {index, priority?, minimum?, ideal?}`. Validates changes to an existing adaptive goal and returns before/after, the proposal and expiry. This changes the adaptive program through its goal priorities and targets. The contract leaves native routines, goal exercise links and clinician prescription editing to CalebsGym’s own workflows. |
+| `apply_goal_change` | Same as proposal | Original `revision` and the owner review `approval`. Saves the exact approved goal revision and returns a receipt. |
+
+MCP tool output includes structured content and a JSON text equivalent. API failures include a stable `code` and user-facing `error`. The API returns 403 for missing scopes or approval and 409 for stale revision, changed idempotency payload, newer observations, or protected or competing prescriptions. Return a stale result to the user and read again. Ask for fresh approval if a program proposal changed or expired. There is no automatic rebase of an approved proposal.
+
+Successful Personal HQ writes return the record `id`, `action`, `recordedAt`, current `revision` and `wid`, and `replayed`. Send an unchanged report with its original request ID if the response is lost. The receipt is committed with the record in the canonical profile and survives native sync and normal process restarts. A profile reset clears that epoch’s receipts. Existing native activity reconciliation groups matching timed reports from overlapping sources. Separate date-only entries without a common identity cannot be reliably matched. Date-only activity recovery uses the runtime’s local day, so align the laptop time zone and supply the actual start time when known while travelling.
+
+### Example activity request
+
+```json
+{
+  "revision": 8,
+  "wid": "synthetic-write-8",
+  "requestId": "synthetic-ride-1",
+  "activity": {
+    "d": "2026-11-01",
+    "sport": "ride",
+    "at": 1793530800000,
+    "min": 30,
+    "effort": "moderate"
+  }
+}
+```
+
+Use the revision and write ID returned by the server in place of these synthetic values. After a successful write, call `recommend_workout` with the current local date and the time genuinely available. A ride counts toward a goal only if that goal explicitly qualifies it. A logged symptom can reduce or exclude exercises under the configured rules. Unknown or stale symptoms stay visible as such.
+
+### Approval in CalebsGym
+
+1. Personal HQ reads the current summary, calls `propose_goal_change` and shows the before and after values.
+2. In signed-in CalebsGym, open **Settings → Integrations → API tokens → Review a Personal HQ goal change** or go to `/#/personal-hq/review` on the same instance. Paste the proposal. Review the values displayed by CalebsGym and select **Approve this goal change** if they match the intended change.
+3. Return the approval receipt to the conversation that created the proposal. Personal HQ calls `apply_goal_change` once with the original revision and receipt and reports the result.
+
+The review endpoint requires a CalebsGym user session and verifies the signed proposal before showing it. The approval is signed over the owner, connector token row, exact change, profile revision and write ID, reset epoch and a 15-minute expiry from proposal creation. A refreshed OAuth credential on the same row can use it. Different credentials, forged approval values, a changed revision and a competing clinician prescription cannot apply the change. The same approval can return the existing success receipt after a completed apply. Clinician restrictions are immutable to these tools, and target changes to goals linked to scheduled rehabilitation are rejected. The connection’s consent grants the ability to make approved requests. Each goal change still needs its own review.
+
+For direct client testing, use `GET /api/token/personal-hq` (authorized planner inputs), `POST /api/token/personal-hq` (actions `activity`, `recovery`, `propose` and `apply` with the arguments above), and signed-in `POST /api/personal-hq/review`. The review POST takes `{action: "preview", proposal}` or `{action: "approve", proposal, reviewId}`. The returned `reviewId` binds approval to the preview. The connector token cannot approve its own requests.
+
+## Compatibility and current evidence
+
+| Question | Evidence |
+|---|---|
+| Generic MCP protocol | Verified with the official TypeScript MCP SDK over authenticated Streamable HTTP against the real CalebsGym API. Scope-filtered `tools/list` and `tools/call` work. A separate SDK test verifies OAuth discovery, registration, PKCE, signed-in consent and refresh. |
+| ChatGPT custom app | OpenAI publishes authenticated remote MCP examples with OAuth, schema-based discovery and structured results. CalebsGym reuses openGym’s protected resource metadata and HTTP bearer challenge, OAuth authorization server and scope filtering. OpenAI’s example also shows a tool-level `mcp/www_authenticate` hint for mixed-auth discovery. CalebsGym requires authentication at the transport boundary. Whether ChatGPT discovers these authenticated-only tools, completes OAuth with this server and executes each write remains a live interoperability check. |
+| Existing Personal HQ Project | OpenAI documents apps in Projects, with app availability and confirmation subject to product and workspace settings. Availability of an unpublished custom MCP app in this specific Project remains unverified. Verify ordinary ChatGPT chat first, then select the same app in a normal chat inside the existing Project. Voice and scheduled automations require separate verification. Dictation into supported text chat is the first fallback for spoken reports. |
+| Subscription and workspace access | OpenAI’s Developer Mode documentation is the source for live entitlements. Full MCP write access has been described as a beta for eligible Business, Enterprise and Edu workspaces, with read-only developer-mode access on some personal plans. Confirm the actual account’s visible settings, workspace permissions and available tool actions before choosing a connection path. Direct access to the Apps SDK and Help Center pages returned HTTP 403 from this Cloud environment. OpenAI’s official GitHub examples were accessible. The current plan table and Personal HQ account settings remain unverified. |
+| Live authenticated end to end | Pending. The synthetic tests ran on loopback. A real ChatGPT account, real OAuth callback, remote HTTPS reachability, the existing Project and a physical laptop were outside the tested setup. |
+
+[OpenAI Apps SDK examples](https://github.com/openai/openai-apps-sdk-examples) · [OpenAI authenticated example](https://github.com/openai/openai-apps-sdk-examples/tree/main/authenticated_server_python) · [Connect to ChatGPT](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt) · [Authentication](https://developers.openai.com/apps-sdk/build/auth) · [Developer mode and MCP apps](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt) · [Projects in ChatGPT](https://help.openai.com/en/articles/10169521-projects-in-chatgpt)
+
+## Future laptop trial
+
+1. Build and run CalebsGym’s upstream Compose stack on the laptop with a persistent private data directory, `MCP=on` and the `mcp` profile. Keep the optional AI Coach disabled. Use synthetic data, verify the app and MCP over loopback, and verify local phone use separately. See [MCP hosting and OAuth](../MCP_REMOTE.md).
+2. For the smallest hosted-chat test, use a stable HTTPS endpoint that forwards to the laptop. OpenAI’s official example uses an ngrok free development URL. Check hostname persistence, quotas, interstitials and data handling before choosing it. A tunnel avoids inbound router configuration and works when the ISP uses carrier-grade NAT. A stable HTTPS reverse proxy with a free TLS certificate is another option if the laptop network has usable inbound connectivity and an existing or free hostname. Keep the application and database on the laptop. A tunnel can terminate TLS, so its operator is part of the privacy boundary.
+3. Set the upstream public origin and passkey relying party for that hostname. The browser needs the consent/sign-in pages and OAuth endpoints. ChatGPT’s servers need the MCP path and discovery/token endpoints. Restrict the upstream origin, firewall listeners and forwarded routes to those needed by this flow. Retain native authentication on every private route. Avoid exposing internal ports and ensure the tunnel or proxy does not log bodies, authorization headers or approval receipts. Test discovery URLs and redirects from outside the LAN with synthetic data.
+4. In eligible ChatGPT web settings, enable developer mode, add a private custom MCP app at `https://<stable-host>/mcp` with OAuth, and sign in. Turn off the stock Plans, Body weight, Measurements and Notes grants for a Personal HQ connection. Pick Fitness and recovery at See or Change directly as needed. Grant Approved fitness goal changes only if needed, and Workouts only if the upstream exercise logger is wanted. Revoke the test credential from CalebsGym after the trial. Connections depend on the laptop being awake and online. Local training does not.
+5. Verify discovery, read, routine write, review/apply, rejection and reconnect in ordinary chat, then repeat in a normal chat inside the existing Project. Check which tools and confirmation controls the account actually offers before granting fitness access with real data.
+
+A conversation hosted by ChatGPT cannot reach the laptop through its localhost URL or a private LAN address by default. A VPN between your devices can protect native sync, but only helps ChatGPT if its remote client has a supported private transport into that network. No hosting or tunnel was enabled for this slice. No paid model API or hosting service is inherent to this design. ChatGPT subscription eligibility and tunnel or DNS options determine any cost for a particular setup.
+
+If the Project cannot use the custom app, start by checking whether the same private app works in standard chat. The v1.0 fallback is a private Drive snapshot and separate idempotent command queue with owner approval, canonical apply and explicit receipts. It remains a future alternative. The queue would need to preserve canonical application and status reporting.
+
+## Draft Personal HQ Project instructions
+
+> Use CalebsGym as the authoritative source for fitness records, adaptive workouts and clinician restrictions. Read `fitness_summary` for each fitness review. Use the snapshot time and tell me when the laptop is unreachable or the phone may have unsynced records. Keep training, life and calendar coordination in this Project.
+>
+> If I report something I completed, log the details I actually gave. For incidental activity, use `log_activity`. For a recovery observation, use `log_recovery`; keep unknown symptoms unknown. For completed sets, use the native workout logger when available. Ask only when missing or ambiguous information affects the write. Use one stable request ID per activity or recovery report. Retry timeouts with the same ID and identical details. Report success from a receipt or duplicate acknowledgement. On a stale revision, read the latest snapshot and reconcile before trying again.
+>
+> Use my stated time and relevant calendar commitments to choose the minutes for `recommend_workout`. Use my local date. Explain the returned recommendation, important omissions and clinician constraints in plain language. Keep a plan separate from completed training. Treat warnings, unknown observations and clinician restrictions as authoritative.
+>
+> For a material goal change, propose a specific change and show me what would change. Ask me to approve it in signed-in CalebsGym and return the approval receipt. Apply only that approved change with the revision on the proposal. Request fresh review after a conflict. Never treat a conversational yes as a CalebsGym approval receipt, propose a clinician override, or claim a write succeeded before CalebsGym confirms it.
+>
+> Use the existing Personal HQ calendar workflow to check availability and follow its scheduling approval rules. Surface material gaps, recovery changes and decisions in the existing review. Minimise the health details repeated into chat or sent to other apps. If tools are unavailable, tell me what could not be checked or recorded and let me continue in the local app.

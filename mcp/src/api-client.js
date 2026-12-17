@@ -67,7 +67,7 @@ export function apiConfig(env = process.env) {
  * One request. Resolves { status, body } for 2xx and 409 (a conflict is the caller's to merge);
  * throws EAUTH, ETOOBIG, EAPI otherwise. `fetchImpl` is for tests.
  */
-export async function apiFetch(cfg, path, { method = 'GET', body, timeoutMs = TIMEOUT_MS, fetchImpl = fetch } = {}) {
+export async function apiFetch(cfg, path, { method = 'GET', body, timeoutMs = TIMEOUT_MS, fetchImpl = fetch, returnStatuses = [] } = {}) {
   let res
   try {
     res = await fetchImpl(cfg.base + path, {
@@ -89,7 +89,7 @@ export async function apiFetch(cfg, path, { method = 'GET', body, timeoutMs = TI
   }
   let data = null
   try { data = await res.json() } catch { /* an HTML error page from a proxy: the status says enough */ }
-  if (res.ok || res.status === 409) return { status: res.status, body: data }
+  if (res.ok || res.status === 409 || returnStatuses.includes(res.status)) return { status: res.status, body: data }
   if (res.status === 401) {
     throw fail('EAUTH', isScoped(cfg.token)
       ? 'the openGym server did not accept this token: it was revoked, it expired, or the profile signed out everywhere. Make a new one in Settings → API tokens.'

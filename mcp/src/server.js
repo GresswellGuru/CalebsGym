@@ -9,6 +9,7 @@ import { ignoredFields, withIgnored } from './ignored-fields.js'
 import { TOOLS } from './tools.js'
 import { WRITE_TOOLS } from './write-tools.js'
 import { ROUTINE_TOOLS } from './routine-tools.js'
+import { PERSONAL_HQ_TOOLS } from './personal-hq-tools.js'
 import { BODYWEIGHT_TOOLS } from './bodyweight-tools.js'
 
 export const VERSION = '0.2.0'
@@ -56,6 +57,7 @@ export const INSTRUCTIONS = [
   'Routines can sit in folders in Plan (a programme, a training block): list_routines has the folders in use and each routine\'s own, and `folder` on create_routine or update_routine files one. Put a new routine beside the ones it belongs with, and ask when it is not clear which folder. A folder named Archive (or that word in the user\'s language) is for routines no longer in use: it stays folded and its routines are left off the watch, so file nothing there the user still trains with.',
   'To log a session the user describes, use log_workout (dry_run first if you had to guess anything); a weigh-in, log_bodyweight.',
   'Weights are in the profile\'s unit (kg or lb) unless you say otherwise. Deleting needs the user\'s explicit yes.',
+  'For Personal HQ, use fitness_summary and recommend_workout for current coaching state. Apply a goal change only with the signed-in owner review receipt. Do not request native Plans write access for Personal HQ.',
   'A tool that is missing was not granted: the user picks what you may see and change when they connect openGym.',
 ].join(' ')
 
@@ -81,6 +83,22 @@ export function buildServer({ scopes = null, around = fn => fn() } = {}) {
     }
     if (WRITES.has(t.name)) server.registerTool(t.name, { description: t.description, inputSchema: z.looseObject(t.schema), annotations }, run)
     else server.tool(t.name, t.description, t.schema, annotations, run)
+  }
+  for (const t of PERSONAL_HQ_TOOLS) {
+    if (!scopes || !Object.entries(t.needs).every(([cat, level]) => (RANK[scopes[cat]] || 0) >= RANK[level])) continue
+    server.registerTool(t.name, {
+      description: t.description, inputSchema: t.schema,
+      annotations: t.annotations || { readOnlyHint: true, openWorldHint: false },
+    }, async params => {
+      try {
+        const { data, error } = await around(() => t.handler(params))
+        return { ...(error ? { isError: true } : {}), structuredContent: data,
+          content: [{ type: 'text', text: JSON.stringify(data) }] }
+      } catch (err) {
+        const data = { code: err.code || 'internal-error', error: 'CalebsGym could not complete the request.' }
+        return { isError: true, structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] }
+      }
+    })
   }
   return server
 }

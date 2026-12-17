@@ -104,7 +104,7 @@ test('reads only its categories, writes only its keys, over the exact revision, 
 
   const me = await h.call('GET', '/api/token/me', { headers: bearer(plans) });
   assert.equal(me.body.user.id, 'u_t_1');
-  assert.deepEqual(me.body.token.scopes, { workouts: 'view', plans: 'apply', bodyweight: 'off', measurements: 'off', notes: 'off' });
+  assert.deepEqual(me.body.token.scopes, { workouts: 'view', plans: 'apply', bodyweight: 'off', measurements: 'off', notes: 'off', fitness: 'off', fitnessProgram: 'off' });
 
   const r = await h.call('GET', '/api/token/data', { headers: bearer(ro) });
   assert.equal(r.status, 200);
@@ -204,4 +204,31 @@ test('rate limited per token, and API_TOKENS=off takes the routes away', async t
   assert.equal(cfg.body.api_tokens, undefined);
   assert.equal((await h.call('GET', '/api/config', { headers: page('u_t_1') })).body.api_tokens, true);
   assert.equal((await h.call('GET', '/api/config')).body.api_tokens, undefined, 'not for a stranger');
+});
+
+test('Personal HQ scope captures an activity once without granting arbitrary profile writes', async t => {
+  const h = await startServer(t);
+  const token = async level => (await h.call('POST', '/api/tokens', {
+    headers: page('u_t_1'), body: { name: 'Synthetic HQ', scopes: { fitness: level } }
+  })).body.token;
+  const read = bearer(await token('view'));
+  const write = bearer(await token('apply'));
+  const route = '/api/token/personal-hq';
+  const body = { action: 'activity', requestId: 'ride-1', revision: 3, activity: { d: '2026-11-01', sport: 'ride', min: 30 } };
+  assert.equal((await h.call('POST', route, { headers: read, body })).status, 403);
+  const first = await h.call('POST', route, { headers: write, body });
+  assert.equal(first.status, 200);
+  const retry = await h.call('POST', route, { headers: write, body });
+  assert.equal(retry.body.replayed, true);
+  assert.equal(retry.body.id, first.body.id);
+  assert.equal((await h.call('POST', route, { headers: write, body: { ...body, requestId: 'ride-2' } })).body.code, 'stale-revision');
+  assert.equal((await h.call('POST', route, { headers: write, body: { ...body, activity: { ...body.activity, min: 35 } } })).body.code, 'idempotency-conflict');
+  const profile = (await h.call('GET', '/api/data', { headers: page('u_t_1') })).body.state;
+  assert.equal(Object.keys(profile.activities).length, 1);
+  assert.equal(Object.values(profile.activities)[0].capturedVia, 'personal-hq');
+  const raw = (await h.call('GET', '/api/token/data', { headers: write })).body.state;
+  for (const key of ['unit', 'fitnessCoachEvents', 'workouts', 'activities']) assert.ok(!Object.hasOwn(raw, key));
+  assert.equal((await h.call('PUT', '/api/token/data', { headers: write, body: {
+    baseRev: profile._rev, state: { fitnessCoachEvents: [], workouts: [] }
+  } })).status, 403);
 });

@@ -11,6 +11,7 @@ import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { recordCoachEvent } from '../../frontend/src/lib/fitness-coach/profile.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'api')
@@ -18,7 +19,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -56,9 +57,10 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
+    fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
     child = spawn(process.execPath, ['server.js'], {
       cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', MCP: 'on' },
@@ -78,6 +80,106 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     mcpUrl = `http://127.0.0.1:${mcp.address().port}/mcp`
   }, 30000)
   afterAll(() => { child?.kill('SIGKILL'); mcp?.close(); fs.rmSync(dataDir, { recursive: true, force: true }) })
+
+  test('Personal HQ reads, logs, adapts and applies only the exact owner-approved goal revision', async () => {
+    const now = Date.now()
+    const day = new Date(now).toISOString().slice(0, 10)
+    const bounds = { maxKg: 200, maxReps: 20, maxRows: 8, allowProgression: true }
+    const state = { ...DOC('Synthetic HQ'), workouts: [], _rev: 6, _wid: 'hq-seed' }
+    const goal = { label: 'Synthetic conditioning', exerciseIds: ['0025'], muscles: ['chest'],
+      stimulus: 'conditioning', activity: { sports: ['ride'], minMinutes: 20 }, windowDays: 7, priority: 2, minimum: 1, ideal: 1 }
+    const rehabGoal = { ...goal, label: 'Synthetic protected goal', exerciseIds: ['0289'], priority: 1, stimulus: 'strength', activity: null }
+    recordCoachEvent(state, { kind: 'goals', value: [goal, rehabGoal], id: 'seed-goals', at: now - 1000 })
+    recordCoachEvent(state, { kind: 'prescription', id: 'seed-rules', at: now - 1000, value: {
+      validUntil: now + 86400000, maxCheckInAgeMs: 86400000,
+      exercises: {
+        '0025': { ...bounds, stimulus: 'conditioning', response: { swelling: 'more', action: 'exclude' } },
+        '0289': { ...bounds, minWorkRows: 2, stimulus: 'strength', rehab: { startsAt: now + 3600000, intervalHours: 24, windowHours: 4 } },
+      },
+    } })
+    recordCoachEvent(state, { kind: 'checkIn', id: 'seed-checkin', at: now - 1000, value: { pain: 0, swelling: 'same' } })
+    const sessionHeaders = uid => ({ Cookie: cookie(uid), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' })
+    const original = (await (await fetch(apiBase + '/api/data', { headers: sessionHeaders(HQ) })).json()).state
+    const saved = await fetch(apiBase + '/api/data', { method: 'PUT', headers: sessionHeaders(HQ),
+      body: JSON.stringify({ state, baseRev: original._rev, baseWid: original._wid }) })
+    expect(saved.status).toBe(200)
+    const reader = await connect((await makeToken(HQ, { fitness: 'view' })).token)
+    const logger = await connect((await makeToken(HQ, { fitness: 'apply' })).token)
+    const programmer = await connect((await makeToken(HQ, { fitness: 'view', fitnessProgram: 'apply' })).token)
+    const exerciseLogger = await connect((await makeToken(HQ, { workouts: 'apply' })).token)
+    const foreign = await connect((await makeToken(A, { fitness: 'view' })).token)
+    const review = (uid, body, headers = sessionHeaders(uid)) => fetch(apiBase + '/api/personal-hq/review', {
+      method: 'POST', headers, body: JSON.stringify(body),
+    })
+    try {
+      expect((await reader.listTools()).tools.map(t => t.name).sort()).toEqual(['fitness_summary', 'recommend_workout'])
+      expect((await logger.listTools()).tools.map(t => t.name)).not.toContain('propose_goal_change')
+      expect((await call(foreign, 'fitness_summary')).goals).toEqual([])
+      const summary = await call(reader, 'fitness_summary')
+      expect(summary.goals[0]).toMatchObject({ coverage: 0, ideal: 1 })
+      expect(summary.recovery.status).toBe('fresh')
+      const plan = { day, minutes: 15 }
+      expect(await call(reader, 'recommend_workout', plan)).toMatchObject({
+        unit: 'kg', workout: { entries: [{ id: '0025', name: 'barbell bench press' }] },
+      })
+      const base = { revision: summary.revision, wid: summary.wid }
+      const log = { ...base, requestId: 'synthetic-ride', activity: { d: day, sport: 'ride', at: now - 30 * 60000, min: 25, effort: 'hard' } }
+      const receipt = await call(logger, 'log_activity', log)
+      expect(receipt).toMatchObject({ action: 'activity', replayed: false })
+      expect(await call(logger, 'log_activity', log)).toMatchObject({ id: receipt.id, replayed: true })
+      const stale = await logger.callTool({ name: 'log_activity', arguments: { ...log, requestId: 'another-id' } })
+      expect(stale.isError).toBe(true)
+      expect(stale.structuredContent.code).toBe('stale-revision')
+      const adapted = await call(reader, 'recommend_workout', plan)
+      expect(adapted.workout.entries).toEqual([])
+      expect(adapted.workout.recentActivity).toBe('hold-progression')
+      const fresh = await call(reader, 'fitness_summary')
+      expect(fresh.goals[0]).toMatchObject({ coverage: 1 })
+      const atFresh = { revision: fresh.revision, wid: fresh.wid }
+      const blocked = await programmer.callTool({ name: 'propose_goal_change', arguments: { ...atFresh, change: { index: 1, ideal: 2 } } })
+      expect(blocked.structuredContent.code).toBe('restriction-conflict')
+      const change = await call(programmer, 'propose_goal_change', { ...atFresh, change: { index: 0, ideal: 2 } })
+      const forged = await programmer.callTool({ name: 'apply_goal_change', arguments: { revision: fresh.revision, approval: change.proposal } })
+      expect(forged.isError).toBe(true)
+      expect(forged.structuredContent.code).toBe('approval-required')
+      expect((await review(A, { proposal: change.proposal, action: 'preview' })).status).toBe(403)
+      const shown = await (await review(HQ, { proposal: change.proposal, action: 'preview' })).json()
+      expect(shown.after.ideal).toBe(2)
+      const connector = (await makeToken(HQ, { fitness: 'view', fitnessProgram: 'apply' })).token
+      expect((await review(HQ, { proposal: change.proposal, action: 'approve', reviewId: shown.reviewId }, {
+        Authorization: 'Bearer ' + connector, 'Content-Type': 'application/json',
+      })).status).toBe(401)
+      expect((await review(HQ, { proposal: change.proposal, action: 'approve', reviewId: 'wrong' })).status).toBe(400)
+      const approval = await (await review(HQ, { proposal: change.proposal, action: 'approve', reviewId: shown.reviewId })).json()
+      const recovery = await call(logger, 'log_recovery', { ...atFresh, requestId: 'checkin-1',
+        observation: { at: now, pain: 3, swelling: 'more' } })
+      expect(recovery.action).toBe('recovery')
+      const staleApply = await programmer.callTool({ name: 'apply_goal_change', arguments: { revision: fresh.revision, approval: approval.approval } })
+      expect(staleApply.structuredContent.code).toBe('stale-revision')
+      const current = await call(reader, 'fitness_summary')
+      expect(current.goals[0].ideal).toBe(1)
+      expect(current.recovery.observation.swelling).toBe('more')
+      const next = await call(programmer, 'propose_goal_change', {
+        revision: current.revision, wid: current.wid, change: { index: 0, ideal: 2 },
+      })
+      const shownNext = await (await review(HQ, { proposal: next.proposal, action: 'preview' })).json()
+      const approved = await (await review(HQ, { proposal: next.proposal, action: 'approve', reviewId: shownNext.reviewId })).json()
+      const args = { revision: current.revision, approval: approved.approval }
+      expect(await call(programmer, 'apply_goal_change', args)).toMatchObject({ action: 'apply', replayed: false })
+      expect(await call(programmer, 'apply_goal_change', args)).toMatchObject({ action: 'apply', replayed: true })
+      const final = await call(reader, 'fitness_summary')
+      expect(final.goals[0].ideal).toBe(2)
+      expect(final.restrictions.exercises['0025'].response.swelling).toBe('more')
+      expect((await call(reader, 'recommend_workout', plan)).workout.entries).toEqual([])
+      const completed = { date: new Date(now - 86400000).toISOString().slice(0, 10),
+        name: 'Synthetic completed session', exercises: [{ exercise: '0025', sets: [{ reps: 5, weight: 20 }] }] }
+      expect(await call(exerciseLogger, 'log_workout', completed)).toMatchObject({ logged: true })
+      expect(await call(exerciseLogger, 'log_workout', completed)).toMatchObject({ duplicate: true })
+      expect((await call(reader, 'fitness_summary')).recentTraining.completedWorkouts).toBe(1)
+    } finally {
+      for (const client of [reader, logger, programmer, foreign, exerciseLogger]) await client.close()
+    }
+  })
 
   test('no token, a junk one or a paired session: 401 with a Bearer challenge', async () => {
     for (const h of [{}, { Authorization: 'Bearer ogt_nope' }, { Authorization: 'Bearer ' + session(A) }, { Authorization: 'Bearer ogt_' + 'a'.repeat(43) }]) {

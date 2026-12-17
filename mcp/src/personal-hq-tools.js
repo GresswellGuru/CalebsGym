@@ -1,0 +1,116 @@
+import { z } from 'zod'
+import { apiConfig, apiFetch } from './api-client.js'
+import { withCustomsIndexed, isoDate } from './tools.js'
+import { ACTIVITY_EFFORTS, SPORTS } from '../../frontend/src/lib/activities.js'
+import { exOr } from '../../frontend/src/lib/exercises.ts'
+import { profileUnit } from '../../frontend/src/lib/ex-unit.js'
+import { activityContext } from '../../frontend/src/lib/fitness-coach/activity.ts'
+import { goalProgress, planFromProfile, currentLimits } from '../../frontend/src/lib/fitness-coach/plan.js'
+
+const path = '/api/token/personal-hq'
+const revision = z.number().int().nonnegative().describe('Profile revision supplied by fitness_summary or the most recent write receipt.')
+const wid = z.string().max(128).nullable().describe('Write ID supplied with that revision. Pass null when the profile has no write ID.')
+const requestId = z.string().regex(/^[\w-]{1,80}$/).describe('Stable ID for this report. Reuse it and the identical report on retry.')
+const timestamp = z.number().int().positive().describe('Unix epoch milliseconds.')
+const capability = z.string().min(1).max(4096)
+const read = { fitness: 'view' }
+const log = { fitness: 'apply' }
+const program = { fitness: 'view', fitnessProgram: 'apply' }
+
+async function request(action, params) {
+  const opts = { returnStatuses: [400, 403] }
+  const result = await apiFetch(apiConfig(), path, action ? { ...opts, method: 'POST', body: { action, ...params } } : opts)
+  if (result.status !== 200) return { error: true, data: result.body || { code: 'api-error', error: 'CalebsGym rejected the request.' } }
+  return { data: result.body }
+}
+
+async function fromSnapshot(calculate) {
+  const response = await request()
+  if (response.error) return response
+  const { state, serverTime, ...snapshot } = response.data
+  return { data: { ...snapshot, serverTime, ...withCustomsIndexed(state, () => calculate(state, serverTime)) } }
+}
+
+function write(name, action, needs, description, schema, idempotent) {
+  return {
+    name, description, needs, schema: z.strictObject(schema),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent, openWorldHint: false },
+    handler: params => request(action, params),
+  }
+}
+
+export const PERSONAL_HQ_TOOLS = [
+  {
+    name: 'fitness_summary',
+    description: 'Get the last synced fitness snapshot, including rolling goal progress, recent training and activity, recovery observations, clinician restrictions and revision. Devices may have newer unsynced data.',
+    needs: read, schema: z.strictObject({}),
+    handler: () => fromSnapshot((state, now) => {
+      const { goals, recovery, conflicts, prescription, prescriptionRevisions, exercises } = currentLimits(state, now)
+      const context = activityContext(state, now)
+      const weekAgo = now - 7 * 86400000
+      const completed = (state.workouts || []).filter(w => w.start >= weekAgo && w.end >= w.start && w.end <= now)
+      return {
+        goals: goalProgress(state, goals, prescription, now),
+        recovery: { ...recovery, holdProgressionForActivity: context.holdProgression },
+        conflicts,
+        restrictions: {
+          validUntil: prescription?.validUntil ?? null, exercises: prescription?.exercises ?? {},
+          eligibleExerciseIds: Object.keys(exercises), prescriptionRevisions,
+        },
+        recentTraining: {
+          completedWorkouts: completed.length,
+          latest: completed.slice().sort((a, b) => b.end - a.end).slice(0, 10).map(({ id, d, start, end }) => ({ id, d, start, end })),
+          activities: context.completed.filter(({ end }) => end >= weekAgo).sort((a, b) => b.end - a.end).slice(0, 20)
+            .map(({ activity: { id, d, sport, min, effort, src, capturedVia }, end }) => ({ id, d, sport, min, effort, src, capturedVia, end })),
+        },
+        limitations: ['Snapshot includes only synced data. Device-local edits and workouts in progress may be newer.'],
+      }
+    }),
+  },
+  {
+    name: 'recommend_workout',
+    description: 'Run the deterministic CalebsGym planner on the synced snapshot for the user’s local date and available training minutes. Returns planned rows, goal coverage, restrictions and reasons. This tool does not start or log a workout.',
+    needs: read,
+    schema: z.strictObject({
+      day: isoDate().describe('Current local date YYYY-MM-DD in the user’s time zone.'),
+      minutes: z.number().int().min(1).max(1440).describe('Available minutes after accounting for the user’s scheduling constraints.'),
+    }),
+    handler: params => fromSnapshot((state, now) => {
+      const workout = planFromProfile(state, { ...params, now })
+      const { goals, prescription } = currentLimits(state, now)
+      return {
+        unit: profileUnit(state),
+        workout: { ...workout, entries: workout.entries.map(entry => ({ ...entry, name: exOr(entry.id).n })) },
+        goals: goalProgress(state, goals, prescription, now),
+        rationale: workout.reason || (workout.rehab?.some(dose => dose.planned) ? 'due-prescribed-work' : 'outstanding-goal-coverage'),
+        availableMinutes: params.minutes,
+      }
+    }),
+  },
+  write('log_activity', 'activity', log, 'Record completed sport or incidental activity. Omit unknown duration or effort. Never log planned activity as completed.', {
+    revision, wid, requestId,
+    activity: z.strictObject({
+      d: isoDate(), sport: z.enum(SPORTS), min: z.number().int().min(1).max(1440).nullable().optional(),
+      at: timestamp.optional().describe('Actual start time, if known. Timed reports support deduplication with imports.'),
+      effort: z.enum(ACTIVITY_EFFORTS).optional(), note: z.string().max(2000).optional(), km: z.number().min(0.01).max(999.99).optional(),
+    }),
+  }, true),
+  write('log_recovery', 'recovery', log, 'Record a user-reported recovery observation. Preserve unknown pain and swelling. This is a check-in, not medical clearance.', {
+    revision, wid, requestId,
+    observation: z.strictObject({
+      at: timestamp, pain: z.number().int().min(0).max(10).nullable(),
+      swelling: z.enum(['less', 'same', 'more', 'unknown']).describe('Compared with the user’s baseline.'),
+    }),
+  }, true),
+  write('propose_goal_change', 'propose', program, 'Validate one existing goal’s priority or target change. Show the exact result and direct the user to signed-in CalebsGym for approval. Clinical prescriptions and scheduled rehabilitation goals are protected.', {
+    revision, wid,
+    change: z.strictObject({
+      index: z.number().int().nonnegative().describe('Zero-based index from fitness_summary.'),
+      priority: z.number().positive().max(1000).optional(), minimum: z.number().min(0).max(1e9).optional(),
+      ideal: z.number().positive().max(1e9).optional(),
+    }),
+  }, false),
+  write('apply_goal_change', 'apply', program, 'Apply an exact, unexpired goal change using the approval receipt issued in signed-in CalebsGym. Keep the original revision. If it is stale, propose and obtain fresh approval.', {
+    revision, approval: capability.describe('Opaque approval receipt from the CalebsGym owner review page.'),
+  }, true),
+]

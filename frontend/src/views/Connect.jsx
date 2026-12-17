@@ -31,7 +31,7 @@ export default function Connect() {
   }, [id])
 
   const answer = async yes => {
-    if (yes && TOKEN_CATEGORIES.every(c => scopes[c.id] === 'off')) { setProblem(t('Pick at least one thing it may see.')); return }
+    if (yes && TOKEN_CATEGORIES.every(c => !scopes[c.id] || scopes[c.id] === 'off')) { setProblem(t('Pick at least one thing it may see.')); return }
     setBusy(true); setProblem(null)
     try {
       const r = await api(yes ? '/api/oauth/approve' : '/api/oauth/deny', { method: 'POST', body: JSON.stringify(yes ? { id, scopes, days } : { id }) })
@@ -56,7 +56,7 @@ export default function Connect() {
     <Section title={t('It can')} footer={t('See reads. Change directly also writes, over the exact version it read.')}>
       {TOKEN_CATEGORIES.map(c => {
         const opts = c.max === 'apply' ? ['off', 'view', 'apply'] : ['off', 'view']
-        return <SelectRow key={c.id} icon={ICON[c.id]} iconTint={TINT[c.id]} title={categoryLabel(c.id)} value={scopes[c.id]}
+        return <SelectRow key={c.id} icon={ICON[c.id]} iconTint={TINT[c.id]} title={categoryLabel(c.id)} value={scopes[c.id] || 'off'}
           options={opts.map(lv => ({ value: lv, label: levelLabel(lv) }))} onChange={v => { setScopes(s => ({ ...s, [c.id]: v })); setProblem(null) }} />
       })}
     </Section>

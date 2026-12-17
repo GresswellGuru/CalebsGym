@@ -30,6 +30,8 @@ export const TOKEN_CATEGORIES = [
   { id: 'bodyweight', max: 'apply' },
   { id: 'measurements', max: 'apply' },
   { id: 'notes', max: 'view' },
+  { id: 'fitness', max: 'apply' },
+  { id: 'fitnessProgram', max: 'apply' },
 ];
 export const TOKEN_CATEGORY_IDS = TOKEN_CATEGORIES.map(c => c.id);
 export const TOKENS_MAX = 10;
@@ -59,7 +61,7 @@ export const KEY_CATEGORY = {
 // Your own sounds (`sounds`, v1.4.5) are recordings of yours like the photos. A gym check-in
 // card (`gymCards`, and `lastGymCardId` naming the one last shown) holds the code that opens the
 // turnstile: no category, and no setting either.
-const NEVER = new Set(['dayPhotos', 'exMedia', 'dayForm', 'avatar', 'sounds', 'gymCards', 'lastGymCardId', 'active', 'coach', 'integrations', '_unstamped', '_prior', 'deleted', 'edited', 'undone']);
+const NEVER = new Set(['dayPhotos', 'exMedia', 'dayForm', 'avatar', 'sounds', 'gymCards', 'lastGymCardId', 'active', 'coach', 'integrations', '_unstamped', '_prior', 'fitnessCoachEvents', 'deleted', 'edited', 'undone']);
 const NEVER_RE = /photo|avatar|video|secret|token|password|integration/i;
 // What the server keeps itself and the token reads along with the document, never writes.
 const BOOK = new Set(['_rev', '_wid', '_wids', '_ts']);
@@ -194,10 +196,14 @@ function keyClass(k) {
   // Own keys only: `constructor` or `__proto__` sent in a document names no category.
   return Object.hasOwn(KEY_CATEGORY, k) ? KEY_CATEGORY[k] : null;
 }
+const LEGACY_CATEGORIES = ['workouts', 'plans', 'bodyweight', 'measurements', 'notes'];
 const readable = (k, scopes) => {
   const c = keyClass(k);
   if (c === false) return false;
-  if (c === 'book' || c === null) return TOKEN_CATEGORY_IDS.some(id => allows(scopes, id, 'view'));
+  if (c === 'book') return TOKEN_CATEGORY_IDS.some(id => allows(scopes, id, 'view'));
+  // Personal HQ alone reads through its explicit planning projection, so it cannot see
+  // unclassified settings through the legacy token data endpoint.
+  if (c === null) return LEGACY_CATEGORIES.some(id => allows(scopes, id, 'view'));
   return c.some(id => allows(scopes, id, 'view'));
 };
 const writable = (k, scopes) => {

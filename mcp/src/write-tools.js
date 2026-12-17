@@ -221,10 +221,8 @@ export const logWorkout = {
       if (put.status !== 409) {
         invalidate()
         saves.push(now)
-        // The operator's trail (stderr, as the profile guard's): which workout went in, for what
-        // day and at which revision. Never the token, and nothing the model sees.
-        const sets = added.workout.entries.reduce((n, e) => n + e.sets.length, 0)
-        console.error(`[opengym-mcp] log_workout saved ${added.workout.id} for ${added.workout.d} (${added.workout.entries.length} exercises, ${sets} sets), rev ${put.body?.rev ?? '?'}`)
+        // Keep workout details in the response and profile. The operator log records the operation.
+        console.error(`[opengym-mcp] log_workout saved, rev ${put.body?.rev ?? '?'}`)
         return { logged: true, ...viewOf(added.workout, S, built, su), revision: put.body?.rev ?? null }
       }
       // Another device wrote in between: the server sent its current document back with the 409,

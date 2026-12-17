@@ -1248,6 +1248,70 @@ paths:
         '403': { description: 'A key outside what the token may change (`scope`).' }
         '409': { description: 'The revision moved (body has `state` and `rev`), or the profile never synced (`not-synced`).' }
         '429': { description: Too many writes with this token this hour. }
+  /api/token/personal-hq:
+    get:
+      tags: [tokens]
+      operationId: personalHqSnapshot
+      summary: Read the Personal HQ planning snapshot
+      description: Requires fitness view. Returns scoped profile inputs for the deterministic planner and the current revision and write ID.
+      security: [{ tokenAuth: [] }]
+      responses:
+        '200': { description: 'Planning inputs, revision, write ID and server clock.' }
+        '401': { description: 'Token missing, invalid, expired or revoked.' }
+        '403': { description: 'Fitness read scope required.' }
+        '409': { description: 'Profile has not synced.' }
+    post:
+      tags: [tokens]
+      operationId: personalHqAction
+      summary: Capture activity or recovery, propose a goal change, or apply a signed approval
+      description: See docs/fitness-coach/personal-hq.md for action fields and examples. Activity and recovery require fitness apply. Proposal and apply require fitness view and fitnessProgram apply. An apply also needs owner approval.
+      security: [{ tokenAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [activity, recovery, propose, apply] }
+                revision: { type: integer, minimum: 0 }
+                wid: { type: string, nullable: true }
+                requestId: { type: string, maxLength: 80 }
+                activity: { type: object }
+                observation: { type: object }
+                change: { type: object }
+                approval: { type: string }
+      responses:
+        '200': { description: 'Mutation receipt or validated proposal.' }
+        '400': { description: 'Invalid action or action fields.' }
+        '401': { description: 'Token missing, invalid, expired or revoked.' }
+        '403': { description: 'Required scope or valid approval missing.' }
+        '409': { description: 'Revision, idempotency, observation or clinical conflict.' }
+  /api/personal-hq/review:
+    post:
+      tags: [tokens]
+      operationId: personalHqReview
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Review or approve a Personal HQ proposal from an owner session
+      description: Preview returns the exact before and after and a review ID. Approve requires the review ID and returns a signed approval bound to the proposal. API and MCP connector credentials cannot authorize this action.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, proposal]
+              properties:
+                action: { type: string, enum: [preview, approve] }
+                proposal: { type: string }
+                reviewId: { type: string }
+      responses:
+        '200': { description: 'Proposal preview or signed approval.' }
+        '400': { description: 'Invalid review action or review ID.' }
+        '401': { description: 'Owner session required.' }
+        '403': { description: 'Proposal invalid, expired or for another profile.' }
+        '409': { description: 'Revision or clinical conflict.' }
   /api/token/data/rev:
     get:
       tags: [tokens]
@@ -6287,6 +6351,8 @@ components:
         bodyweight: { type: string, enum: [off, view, apply] }
         measurements: { type: string, enum: [off, view, apply] }
         notes: { type: string, enum: [off, view] }
+        fitness: { type: string, enum: [off, view, apply] }
+        fitnessProgram: { type: string, enum: [off, view, apply] }
     CalendarFeed:
       type: object
       properties:

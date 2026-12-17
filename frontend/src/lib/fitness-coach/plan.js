@@ -30,6 +30,36 @@ function goalCoverage(state, goal, now, active, configured) {
     && workoutCredit(active.entries, goal, state.unit, configured) > 0 }
 }
 
+function validGoal(goal, target) {
+  return Array.isArray(goal?.exerciseIds) && Array.isArray(goal.muscles)
+    && metricNames.includes(goal.metric ?? 'sessions')
+    && (goal.qualifyingMetric == null || metricNames.includes(goal.qualifyingMetric))
+    && (goal.qualifyingDose == null || (Number.isFinite(goal.qualifyingDose) && goal.qualifyingDose > 0))
+    && [goal.windowDays, target, goal.priority].every(value => Number.isFinite(value) && value > 0)
+    && Number.isFinite(goal.minimum ?? 0) && (goal.minimum ?? 0) >= 0 && (goal.minimum ?? 0) <= target
+}
+
+function coverageOf(state, goal, now, active, configured, activity) {
+  const { coverage, credited } = goalCoverage(state, goal, now, active, configured)
+  return {
+    coverage: combineCredit(goal.metric ?? 'sessions', coverage, activity),
+    credited,
+  }
+}
+
+export function goalProgress(state, goals, prescription, now) {
+  const activities = activityContext(state, now)
+  return (Array.isArray(goals) ? goals : []).map((goal, index) => {
+    if (!validGoal(goal, goal?.ideal)) return { index, invalid: true }
+    const { coverage } = coverageOf(state, goal, now, null, prescription?.exercises ?? {}, activityCredit(activities, goal, now))
+    return {
+      ...goal, index, coverage,
+      minimumRemaining: Math.max(0, (goal.minimum ?? 0) - coverage),
+      idealRemaining: Math.max(0, (goal.ideal ?? 0) - coverage),
+    }
+  })
+}
+
 function coachConfig(ex, cfg, limits, state) {
   const mode = limits.mode ?? (isCardio(ex) ? 'cardio' : isDistanceEx(ex) ? 'distance' : cfg.mode)
   const base = mode === cfg.mode ? cfg : { ...defaultConfig(ex.id, mode, state), id: ex.id, mode }
@@ -164,16 +194,9 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
   const outstanding = []
   let deferredMinimums = 0
   for (const [index, goal] of goals.entries()) {
-    if (!Array.isArray(goal?.exerciseIds) || !Array.isArray(goal.muscles)
-      || !metricNames.includes(goal.metric ?? 'sessions')
-      || (goal.qualifyingMetric != null && !metricNames.includes(goal.qualifyingMetric))
-      || (goal.qualifyingDose != null && !(Number.isFinite(goal.qualifyingDose) && goal.qualifyingDose > 0))
-      || ![goal.windowDays, goal.target, goal.priority].every(x => Number.isFinite(x) && x > 0))
-      return empty('invalid-request')
+    if (!validGoal(goal, goal?.target)) return empty('invalid-request')
     const minimum = goal.minimum ?? 0
-    if (!Number.isFinite(minimum) || minimum < 0 || minimum > goal.target) return empty('invalid-request')
-    const { coverage: workout, credited } = goalCoverage(state, goal, now, active, configured)
-    const coverage = combineCredit(goal.metric ?? 'sessions', workout, activityCredits[index])
+    const { coverage, credited } = coverageOf(state, goal, now, active, configured, activityCredits[index])
     if (credited) {
       if (minimum > coverage) deferredMinimums++
       continue

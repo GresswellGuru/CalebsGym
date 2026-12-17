@@ -274,15 +274,15 @@ describe('limits and the trail a write leaves', () => {
     expect((await call(day(3))).logged).toBe(true)
   })
 
-  test('every saved workout leaves one line on stderr for the operator: what, when, which revision, never the token', async () => {
+  test('a saved workout logs the revision without workout details or credentials', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const r = await call(CURLS)
       await call({ ...CURLS, dry_run: true })
       const lines = spy.mock.calls.map(c => c.join(' ')).filter(l => l.includes('log_workout'))
       expect(lines).toHaveLength(1)
-      expect(lines[0]).toContain(r.workout_id)
-      expect(lines[0]).toContain(r.date)
+      expect(lines[0]).not.toContain(r.workout_id)
+      expect(lines[0]).not.toContain(r.date)
       expect(lines[0]).toContain('rev 8')
       expect(lines[0]).not.toContain(TOKEN)
     } finally { spy.mockRestore() }

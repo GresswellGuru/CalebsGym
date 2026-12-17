@@ -14,8 +14,8 @@ import { Section, Row, SelectRow, Button, TextField } from '../components/ui.jsx
    server keeps only a hash, so a new token is shown once. */
 
 export const MCP_REMOTE_DOCS = 'https://github.com/DuarteSantos8/openGym/blob/main/docs/MCP_REMOTE.md'
-export const ICON = { workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', notes: 'pencil' }
-export const TINT = { workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', notes: 'var(--yellow)' }
+export const ICON = { workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', notes: 'pencil', fitness: 'dumbbell', fitnessProgram: 'check' }
+export const TINT = { workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', notes: 'var(--yellow)', fitness: 'var(--green)', fitnessProgram: 'var(--orange)' }
 const sheet = render => useUI.getState().openSheet(render)
 const errText = e => e?.message || t('Something went wrong')
 
@@ -45,6 +45,10 @@ export default function ApiTokensPage() {
         onClick={async () => { if (await copyText(address)) toast(t('Copied')) }} value={t('Copy')} />
       <Row icon="chat" iconTint="var(--acc)" title={t('Step by step for Claude, ChatGPT and Gemini')} accessory="chevron" onClick={() => { window.location.hash = '#/assistants' }} />
     </Section>}
+    <Section>
+      <Row icon="check" title={t('Review a Personal HQ goal change')} accessory="chevron"
+        onClick={() => { window.location.hash = '#/personal-hq/review' }} />
+    </Section>
     <Section title={t('Your tokens')} footer={tokens.length ? null : t('No tokens yet. Make one for each program, so you can revoke them one by one.')}>
       {tokens.map(tok => <Row key={tok.id} icon="key" iconTint="var(--purple)" title={tok.name} accessory="chevron" onClick={() => open(tok)}
         subtitle={[tokenLine(tok.scopes), tok.used ? t('Used {0}', fmtAgo(tok.used)) : t('Never used')].join(' · ')} />)}
@@ -88,7 +92,7 @@ function NewToken({ close, defaultDays, onMade }) {
   const [token, setToken] = useState(null)
   const nameRef = useRef(null)
   const make = async () => {
-    if (TOKEN_CATEGORIES.every(c => scopes[c.id] === 'off')) { setProblem(t('Pick at least one thing it may see.')); return }
+    if (TOKEN_CATEGORIES.every(c => !scopes[c.id] || scopes[c.id] === 'off')) { setProblem(t('Pick at least one thing it may see.')); return }
     setBusy(true); setProblem(null)
     try {
       const d = await createToken({ name: name.trim() || t('API token'), scopes, days })
@@ -116,7 +120,7 @@ function NewToken({ close, defaultDays, onMade }) {
     <Section title={t('It can')} footer={t('See reads. Change directly also writes, over the exact version it read.')}>
       {TOKEN_CATEGORIES.map(c => {
         const opts = c.max === 'apply' ? ['off', 'view', 'apply'] : ['off', 'view']
-        return <SelectRow key={c.id} icon={ICON[c.id]} iconTint={TINT[c.id]} title={categoryLabel(c.id)} value={scopes[c.id]}
+        return <SelectRow key={c.id} icon={ICON[c.id]} iconTint={TINT[c.id]} title={categoryLabel(c.id)} value={scopes[c.id] || 'off'}
           options={opts.map(lv => ({ value: lv, label: levelLabel(lv) }))} onChange={v => { setScopes(s => ({ ...s, [c.id]: v })); setProblem(null) }} />
       })}
     </Section>

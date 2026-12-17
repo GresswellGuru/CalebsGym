@@ -102,9 +102,18 @@ Activity credit supports sessions, duration in seconds, distance in metres, best
 
 ### Personal HQ capture contract
 
-`captureManualActivity(state, { id, at, activity, via })` is the local write entry point inside the normal profile update. Supply a stable request ID and capture timestamp `at`, and an activity with its local date `d` and sport code. Optional fields include start time `activity.at` in epoch milliseconds, `min`, `effort` and `note`. `via` records the caller, such as `sheet` or `personal-hq`. The same ID is a no-op on replay, including after removal. The next slice should connect this entry point to a private authenticated Personal HQ flow, carry the same idempotency key across retries, and exercise stale revisions and attribution using synthetic conversational writes before adding calendar coordination.
+`captureManualActivity(state, { id, at, activity, via })` is the local write entry point inside the normal profile update. Supply a stable request ID and capture timestamp `at`, and an activity with its local date `d` and sport code. Optional fields include start time `activity.at` in epoch milliseconds, `min`, `effort` and `note`. `via` records the caller, such as `sheet` or `personal-hq`. The same ID is a no-op on replay, including after removal. The authenticated Personal HQ integration now uses this same entry point.
 
 
 ### Activity slice verification
 
 Node 26 passed 641 focused frontend tests and 37 focused API tests, plus type checking, locale audits and the production build. The simulated Capacitor filesystem restored a duration-less activity after an offline restart. An opted-in synthetic Android bridge replay retained origin, client ID and timestamps with one visible session. Synthetic sync cases covered late reports after correction and deletion. Chromium at 430 pixels blocked API requests and verified capture with a blank duration, recovery feedback and native workout launch in light and dark themes. The Android build and physical Health Connect readback remain unverified in Cloud.
+
+
+## Authenticated Personal HQ
+
+The [integration contract and Project instructions](personal-hq.md) describe the tools, scopes, approval review and laptop trial. The regular user session reviews a signed proposal in CalebsGym and the scoped connector presents the signed approval at the revision the owner saw. Approved changes update existing adaptive goal priorities and targets. Clinical constraints stay in the versioned prescription and scheduled rehabilitation goals require their own clinical review. Activity and recovery share the native sync records with the offline application. Exercise actuals reuse the native MCP logger and its separate Workouts grant.
+
+The real MCP SDK and API exercise a synthetic snapshot, activity capture and retry, a recommendation changed by the captured data, recovery capture, rejected forged approval, a protected goal, revision conflicts, owner-approved apply and replay, same-profile scoped exercise logging and two-profile isolation. The SDK OAuth test exercises scope discovery and refresh. The native Home and simulated Capacitor tests exercise planning and durable local capture while offline. Node 26 verification passed 219 MCP tests, 78 focused API tests and 110 focused frontend tests. The bare-Node MCP import check, frontend type check, locale audit and production build passed. New review strings use English fallback.
+
+Live OAuth and tool use in the Personal HQ Project, actual subscription rights, calendar and scheduled automation behavior, and the laptop/device checks remain open. No public endpoint was created. Use the synthetic dataset for the first private laptop trial.
