@@ -16,3 +16,7 @@ The [specification](specification.md) defines phase acceptance. The first two sy
 | 5b | ChatGPT Project and calendar | Verify live OAuth, tool discovery and read/write in ordinary chat and the existing Personal HQ Project. Check subscription access, dictation, calendar-derived budgets and material-only weekly review. Assess the private Drive fallback if the custom app cannot run in the Project. |
 | 6 | Reliability and usability | Check sleep, reconnect, time zones, migration, rollback and restore including extension records. Measure added daily overhead against one minute. Confirm least privilege, licensing and no required paid services. |
 | 7 | Real program | Agree real priorities, goals, exercises and limits conversationally. Confirm clinician restrictions and approvals before activating the program. |
+
+### Release gate
+
+The [release-readiness review](release-readiness.md) tracks current regression evidence, residual risks and the Android decision. Use the verified sideload build for synthetic Android acceptance. Exercise the supported modes and complete the physical and deployment gates before production or real program setup.

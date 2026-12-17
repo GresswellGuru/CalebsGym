@@ -43,7 +43,7 @@ Due scheduled exercises and their explicitly required prerequisites rank before 
 
 Use the goal and prescription fields below to configure native exercise tracking and see [activity capture and goal qualification](#activity-capture-and-goal-qualification) for credit from outside the gym.
 
-Persistence slice verification on Node 26 passed 398 focused frontend tests, 29 focused API tests, the frontend type check and production build. The full upstream suites were last run during onboarding.
+Persistence slice verification on Node 26 passed 398 focused frontend tests, 29 focused API tests, the frontend type check and production build. These counts describe the persistence slice. See the release review for full-suite results.
 
 Home slice verification passed 354 focused frontend tests, a 26-test rerun after adding the prescription review disclosure, the type check, source-string audit and production build. Chromium renders used a 430-pixel viewport and synthetic data. The offline workflow test disables fetch. Physical device and laptop acceptance remains deferred.
 
@@ -125,6 +125,10 @@ Live OAuth and tool use in the Personal HQ Project, actual subscription rights, 
 - Add `measurement: "jumpHeightCm"` or `"rangeOfMotionDeg"` to a coached exercise. Record actuals in the native set menu. Use `bestJumpHeight` or `bestRangeOfMotion` goals for measured progress. Add `progressionMinimum` in the same units and opt into progression to qualify measured work for the native policy. Blank measurements remain absent. This slice covers plain rows, with per-limb measurement UI and dedicated charts deferred.
 - The activity edit sheet shows possible imported matches for a manual date-only report. Choose the pair if known. Provenance is retained and uncertain aggregate reports stay out of workload calculation.
 - The Personal HQ history lookup and atomic batch support backdated actuals, reported rehab and scoped corrections. Routine logging and clear corrections use the connector without another owner review. Native deletion and significant history rewrites require confirmation. Historical rehab reports describe completion status and leave measured work unavailable. Version gaps and conflicts must be reviewed. See the [integration guide](personal-hq.md#retrospective-logging-and-corrections).
-- Full security and regression audits, live ChatGPT, device testing, backups and production deployment remain separate acceptance gates. Candidate matching across different imported providers is heuristic; date-only activities with no evidence of a match remain separate. Retrospective batches use fixed UTC offsets, so split periods containing time-zone transitions.
+- The release review tracks full regression and security verification. Live ChatGPT, device testing, backups and production deployment remain separate acceptance gates. Candidate matching across different imported providers is heuristic; date-only activities with no evidence of a match remain separate. Retrospective batches use fixed UTC offsets, so split periods containing time-zone transitions.
 
 Verification on Node 26 passed 219 MCP tests, 72 focused API tests and 227 frontend tests, including offline durability. The frontend type check, production build and plain-Node MCP import check passed. New UI copy uses the English fallback.
+
+## Release review
+
+Use the [release-readiness assessment](release-readiness.md) for the current Android decision, verification results and outstanding device gates. The historical API regression covers two prescription and goal versions, atomic rejection, same-mode corrections and concurrent retries. The dependency fixes are in the three application lockfiles. Keep production data and credentials out of browser seeds, support logs and ChatGPT trials.

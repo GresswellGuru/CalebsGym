@@ -106,6 +106,8 @@ function rehabReports(state, operation, now) {
 
 const rowRanges = { r: [1, 1000], w: [0, 3000], sec: [0.1, 86400], m: [0.01, 100000], min: [0.01, 1440], speed: [0, 100], km: [0.01, 1000] };
 const actualFields = [...Object.keys(rowRanges), ...measurementFields];
+const trackingModes = { r: 'reps', sec: 'time', m: 'distance', min: 'cardio' };
+const trackingFields = Object.keys(trackingModes);
 
 function validActual(field, value) {
   if (measurementFields.includes(field)) return validMeasurement(field, value);
@@ -135,12 +137,12 @@ function nativeHistoricalWorkout(state, op, id, now) {
     const sets = [];
     const modes = new Set();
     for (const row of entry.sets) {
-      if (!only(row, actualFields) || !['r', 'sec', 'm', 'min', ...measurementFields].some(field => Object.hasOwn(row, field))
+      if (!only(row, actualFields) || ![...trackingFields, ...measurementFields].some(field => Object.hasOwn(row, field))
         || !Object.entries(row).every(([field, value]) => validActual(field, value))
         || (row.w != null && !op.unit)) return null;
-      const fields = ['r', 'sec', 'm', 'min'].filter(field => Object.hasOwn(row, field));
+      const fields = trackingFields.filter(field => Object.hasOwn(row, field));
       if (fields.length > 1 || ((row.speed != null || row.km != null) && row.min == null)) return null;
-      if (fields.length) modes.add({ r: 'reps', sec: 'time', m: 'distance', min: 'cardio' }[fields[0]]);
+      if (fields.length) modes.add(trackingModes[fields[0]]);
       sets.push({ ...row, ...(row.w != null ? { w: row.w * factor } : {}), done: true });
     }
     if (modes.size > 1) return null;
@@ -160,8 +162,13 @@ function correctWorkout(state, op) {
     || !only(op.changes, fields) || !Object.keys(op.changes).length
     || !Object.entries(op.changes).every(([field, value]) => validActual(field, value)))
     return invalid('Choose a completed set and provide a valid correction. Use profile units for load.');
+  const corrected = { ...row, ...op.changes };
+  if (workout.reported === true && (trackingFields.some(field => Object.hasOwn(op.changes, field)
+    && trackingModes[field] !== entry.target?.mode)
+    || ((Object.hasOwn(op.changes, 'speed') || Object.hasOwn(op.changes, 'km')) && corrected.min == null)))
+    return invalid('Corrections must use the recorded tracking mode. Cardio speed and distance require duration.');
   const entries = workout.entries.map((item, i) => i !== op.entry ? item : { ...item, noProg: true,
-    sets: item.sets.map((set, j) => j === op.row ? { ...set, ...op.changes } : set) });
+    sets: item.sets.map((set, j) => j === op.row ? corrected : set) });
   state.workouts = state.workouts.map((item, i) => i === index ? { ...item, entries } : item);
   return null;
 }

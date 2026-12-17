@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
 
@@ -32,18 +33,24 @@ const STATE = uid => ({
   gymCards: [{ id: 'g1', label: 'My gym', value: 'MEMBER-0001234', fmt: 'code128' }], lastGymCardId: 'g1'
 });
 
-async function startServer(t, env = {}) {
+async function startServer(t, env = {}, clock = false) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-tokens-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS, creds: [], subs: [], invites: [] }));
   for (const u of USERS) fs.writeFileSync(path.join(dataDir, `state-${u.id}.json`), JSON.stringify(STATE(u.id)));
-  const child = spawn(process.execPath, ['server.js'], {
-    cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawn(process.execPath, [...(clock ? ['--import', './test/fake-clock.mjs'] : []), 'server.js'], {
+    cwd: API, stdio: ['ignore', 'pipe', 'pipe', ...(clock ? ['ipc'] : [])],
     env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', ADMIN_UIDS: 'u_t_1', ...env }
   });
   const h = { log: '', dataDir };
   child.stdout.on('data', d => h.log += d);
   child.stderr.on('data', d => h.log += d);
+  if (clock) h.setTime = async now => {
+    const ack = once(child, 'message');
+    child.send({ now });
+    const [message] = await ack;
+    assert.equal(message.now, now);
+  };
   t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
   h.api = `http://127.0.0.1:${await boundPort(child, () => h.log)}`;
   h.call = async (method, p, { headers = {}, body } = {}) => {
@@ -233,7 +240,44 @@ test('Personal HQ scope captures an activity once without granting arbitrary pro
   } })).status, 403);
 });
 
-test('retrospective week uses historical rehab, preserves uncertain activity, and commits once', async t => {
+test('an expired owner approval cannot apply a goal change', async t => {
+  const h = await startServer(t, {}, true);
+  const now = Date.now();
+  await h.setTime(now);
+  const owner = page('u_t_1');
+  const initial = (await h.call('GET', '/api/data', { headers: owner })).body.state;
+  initial.fitnessCoachEvents = [{ id: 'synthetic-goals', kind: 'goals', at: now - 1000, epoch: 0, parents: [],
+    value: [{ exerciseIds: ['0025'], muscles: ['chest'], windowDays: 7, minimum: 1, ideal: 2, priority: 1 }] }];
+  assert.equal((await h.call('PUT', '/api/data', { headers: owner, body: { state: initial, baseRev: initial._rev } })).status, 200);
+  const made = await h.call('POST', '/api/tokens', { headers: owner, body: {
+    name: 'Synthetic HQ goals', scopes: { fitness: 'view', fitnessProgram: 'apply' },
+  } });
+  assert.equal(made.status, 200);
+  const headers = bearer(made.body.token);
+  const endpoint = '/api/token/personal-hq';
+  const snapshot = (await h.call('GET', endpoint, { headers })).body;
+  const { revision, wid } = snapshot;
+  const proposed = await h.call('POST', endpoint, { headers, body: {
+    action: 'propose', revision, wid, change: { index: 0, ideal: 3 },
+  } });
+  assert.equal(proposed.status, 200);
+  const { proposal, expiresAt } = proposed.body;
+  const review = (action, reviewId) => h.call('POST', '/api/personal-hq/review', { headers: owner, body: { action, proposal, reviewId } });
+  const preview = await review('preview');
+  const approved = await review('approve', preview.body.reviewId);
+  assert.equal(approved.status, 200);
+
+  await h.setTime(expiresAt);
+  assert.equal((await review('preview')).status, 403);
+  const applied = await h.call('POST', endpoint, { headers, body: { action: 'apply', revision, approval: approved.body.approval } });
+  assert.equal(applied.status, 403);
+  assert.equal(applied.body.code, 'approval-expired');
+  const current = (await h.call('GET', endpoint, { headers })).body;
+  assert.equal(current.revision, revision);
+  assert.equal(current.state.fitnessCoachEvents[0].value[0].ideal, 2);
+});
+
+test('retrospective weeks use historical rehab, preserve uncertain activity, and commit once', async t => {
   const h = await startServer(t);
   const owner = page('u_t_1');
   const start = Date.parse('2026-11-01T00:00:00Z');
@@ -247,6 +291,10 @@ test('retrospective week uses historical rehab, preserves uncertain activity, an
   initial.fitnessCoachEvents = [
     { kind: 'prescription', id: 'original', epoch: 0, at: start - day, parents: [], value: makeRule('0025') },
     { kind: 'prescription', id: 'replacement', epoch: 0, at: start + 8 * day, parents: ['original'], value: makeRule('0289') },
+    { kind: 'goals', id: 'first-goal', epoch: 0, at: start - day, parents: [],
+      value: [{ exerciseIds: ['0025'], windowDays: 7, minimum: 1, ideal: 2, priority: 1 }] },
+    { kind: 'goals', id: 'next-goal', epoch: 0, at: start + 8 * day, parents: ['first-goal'],
+      value: [{ exerciseIds: ['0289'], windowDays: 7, minimum: 2, ideal: 3, priority: 1 }] },
   ];
   assert.equal((await h.call('PUT', '/api/data', { headers: owner, body: { state: initial, baseRev: initial._rev } })).status, 200);
   const token = async scopes => bearer((await h.call('POST', '/api/tokens', { headers: owner, body: { name: 'Synthetic HQ', scopes } })).body.token);
@@ -272,6 +320,7 @@ test('retrospective week uses historical rehab, preserves uncertain activity, an
     ] },
     { kind: 'activity-range', from, to, sport: 'other', count: 2 },
     { kind: 'workout', d: '2026-11-06', entries: [{ id: '0025', sets: [{ jumpHeightCm: 28, rangeOfMotionDeg: 81 }] }] },
+    { kind: 'workout', d: '2026-11-07', entries: [{ id: '0025', sets: [{ r: 6 }] }] },
     { kind: 'activity', activity: { d: '2026-11-05', sport: 'ride', min: 30 } },
     { kind: 'activity', activity: { d: '2026-11-05', sport: 'ride', min: 40 } },
   ] };
@@ -296,9 +345,37 @@ test('retrospective week uses historical rehab, preserves uncertain activity, an
       { kind: 'correct-workout', id: reported.id, entry: 0, row: 0, changes: { rangeOfMotionDeg: 85 } }] };
   assert.equal((await post(write, correction)).status, 403);
   assert.equal((await post(correct, { ...correction, revision })).body.code, 'stale-revision');
+  const repWorkout = history.workouts.find(workout => workout.reported && workout.d === to);
+  const correctReps = { kind: 'correct-workout', id: repWorkout.id, entry: 0, row: 0 };
+  assert.equal((await post(correct, { ...correction, operations: [
+    correction.operations[0], { ...correctReps, changes: { sec: 20 } },
+  ] })).status, 400);
+  const afterRejection = (await post(read, { action: 'history', from, to })).body;
+  assert.equal(afterRejection.revision, saved.body.revision);
+  assert.deepEqual(afterRejection.activities, history.activities);
+  assert.deepEqual(afterRejection.workouts, history.workouts);
+  correction.operations.push({ ...correctReps, changes: { r: 8 } });
   assert.equal((await post(correct, correction)).status, 200);
   const revised = (await post(read, { action: 'history', from, to })).body;
   assert.equal(revised.activities.find(activity => activity.id === history.activities[0].id).min, 35);
   assert.equal(revised.workouts.length, history.workouts.length);
   assert.equal(revised.workouts.find(workout => workout.id === reported.id).entries[0].sets[0].rangeOfMotionDeg, 85);
+  assert.deepEqual(revised.workouts.find(workout => workout.id === repWorkout.id).entries[0].sets[0], { r: 8, done: true });
+
+  const secondWeek = { from: '2026-11-09', to: '2026-11-15' };
+  const later = (await post(read, { action: 'history', ...secondWeek })).body;
+  assert.equal(later.schedule.length, 7);
+  assert.ok(later.schedule.every(slot => slot.exerciseId === '0289' && slot.prescriptionId === 'replacement'));
+  assert.equal(later.versions[0].goals[0].minimum, 2);
+  assert.equal(revised.versions[0].goals[0].minimum, 1);
+  const retry = { action: 'history-batch', revision: later.revision, wid: later.wid, requestId: 'next-synthetic-week',
+    operations: [{ kind: 'rehab', ...secondWeek, status: 'missed', exceptions: [
+      { exerciseId: '0289', opensAt: start + 8 * day, status: 'complete' },
+    ] }] };
+  const attempts = await Promise.all([post(write, retry), post(write, retry)]);
+  assert.deepEqual(attempts.map(result => result.status), [200, 200]);
+  assert.deepEqual(attempts.map(result => result.body.replayed).sort(), [false, true]);
+  const postRetry = (await post(read, { action: 'history', ...secondWeek })).body;
+  assert.equal(postRetry.rehabReports.filter(report => report.status === 'missed').length, 6);
+  assert.ok(postRetry.rehabReports.every(report => report.prescriptionId === 'replacement'));
 });
