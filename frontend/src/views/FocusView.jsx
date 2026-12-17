@@ -268,10 +268,10 @@ export default function FocusView({
     titleClass: exerciseNameClass(exOr(entry.id)),
     sections: [
       { items: [
-        { icon: 'plus', label: t('Add set'), onClick: addRow(onAddSet) },
-        { icon: 'sunrise', label: t('Add warm-up set'), onClick: addRow(onAddWarmup) },
+        onAddSet && { icon: 'plus', label: t('Add set'), onClick: addRow(onAddSet) },
+        onAddWarmup && { icon: 'sunrise', label: t('Add warm-up set'), onClick: addRow(onAddWarmup) },
         { icon: 'note', label: entry.note ? t('Edit note') : t('Add note'), onClick: () => exerciseNoteSheet(entryIdx) },
-        { icon: 'swap', label: t('Swap exercise'), onClick: onSwap, disabled: busy },
+        onSwap && { icon: 'swap', label: t('Swap exercise'), onClick: onSwap, disabled: busy },
         { icon: 'history', label: t('History'), onClick: () => exerciseHistorySheet(entry.id) },
       ] },
       { more: [
@@ -289,7 +289,7 @@ export default function FocusView({
         ] },
       ] },
       { items: [
-        { icon: 'trash', label: t('Remove exercise'), onClick: onRemoveExercise, danger: true, disabled: busy },
+        onRemoveExercise && { icon: 'trash', label: t('Remove exercise'), onClick: onRemoveExercise, danger: true, disabled: busy },
       ] },
     ],
   })
@@ -302,17 +302,17 @@ export default function FocusView({
     title: t('Set {0}', setIdx + 1),
     sections: [
       { items: [
-        !isWarmupRow(set) && mode !== 'cardio' && { icon: 'gauge', label: t('Taken to failure'), sub: t('Nothing left in the tank'), on: isFailureSet(set), onClick: () => onMutateSet(setIdx, toggleFailure) },
+        onMutateSet && !isWarmupRow(set) && mode !== 'cardio' && { icon: 'gauge', label: t('Taken to failure'), sub: t('Nothing left in the tank'), on: isFailureSet(set), onClick: () => onMutateSet(setIdx, toggleFailure) },
         // Cardio rates in RPE from here, as in the list's set menu (Workout.jsx): no column to spare.
         !isWarmupRow(set) && mode === 'cardio' && { icon: 'gauge', label: t('How hard it felt'), sub: set.rpe != null ? t(EFFORT.rpe.hd) + ' ' + fmtNum(set.rpe) : t('Not rated yet'), onClick: () => effortPickerSheet('rpe', set.rpe ?? null, value => onField(setIdx, 'rpe', value), { cardio: true }) },
-        { icon: 'arrowDown', label: t('Add drop set'), onClick: () => onMutateSet(setIdx, row => addDropTo(row, entry.target)) },
-        { icon: 'bolt', label: t('Add burst'), onClick: () => onMutateSet(setIdx, row => addBurstTo(row, ['restpause', 'cluster'].includes(entry.target?.intensifier?.type) ? entry.target.intensifier.restSec : (S.restPauseSec || 15))) },
+        onMutateSet && { icon: 'arrowDown', label: t('Add drop set'), onClick: () => onMutateSet(setIdx, row => addDropTo(row, entry.target)) },
+        onMutateSet && { icon: 'bolt', label: t('Add burst'), onClick: () => onMutateSet(setIdx, row => addBurstTo(row, ['restpause', 'cluster'].includes(entry.target?.intensifier?.type) ? entry.target.intensifier.restSec : (S.restPauseSec || 15))) },
       ] },
       { more: [{ items: [
-        { icon: 'flame', label: isWarmupRow(set) ? t('Mark as work set') : t('Mark as warm-up'), onClick: () => onMutateSet(setIdx, toggleWarmup) },
+        onMutateSet && { icon: 'flame', label: isWarmupRow(set) ? t('Mark as work set') : t('Mark as warm-up'), onClick: () => onMutateSet(setIdx, toggleWarmup) },
       ] }] },
       { items: [
-        { icon: 'trash', label: t('Delete set'), danger: true, disabled: sets.length <= 1, onClick: () => onRemoveSetAt(setIdx, onProgress) },
+        onRemoveSetAt && { icon: 'trash', label: t('Delete set'), danger: true, disabled: sets.length <= 1, onClick: () => onRemoveSetAt(setIdx, onProgress) },
       ] },
     ],
   })
@@ -424,10 +424,10 @@ export default function FocusView({
           <button className="focus-skip" aria-label={t('Skip set')} disabled={setIdx >= sets.length - 1} onClick={() => selectSet(setIdx + 1)}>
             <Icon name="play" />{t('Skip')}
           </button>
-          <button className="iconbtn" aria-label={t('Set menu')} onClick={openSetMenu}><Icon name="more" /></button>
+          <button className="iconbtn" aria-label={t('Set menu')} disabled={!onMutateSet && mode !== 'cardio'} onClick={openSetMenu}><Icon name="more" /></button>
         </div>
       </> : <EmptyState className="in-sect" text={tn('{0} set', '{0} sets', 0)}>
-        <Button variant="primary" icon="plus" onClick={addRow(onAddSet)}>{t('Add set')}</Button>
+        {onAddSet && <Button variant="primary" icon="plus" onClick={addRow(onAddSet)}>{t('Add set')}</Button>}
       </EmptyState>}
     </div>
 

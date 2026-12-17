@@ -123,6 +123,7 @@ import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet
 import { useAutoMore } from './lib/use-auto-more.js'
 import { isFav, toggleFav, sortFavouritesFirst, sortYoursFirst } from './lib/favourites.js'
 import { buildSessionEntries, buildPlannedEntry, buildSessionEntry, plannedConfigOf, startsFromLast } from './lib/session-start.js'
+import { coachedWorkoutForHistory } from './lib/fitness-coach/adapt.ts'
 import { planFromProfile } from './lib/fitness-coach/plan.js'
 import { finishCompare, finishCardio } from './lib/finish-compare.js'
 import { workoutFit, fitFileName } from './lib/fit-export.js'
@@ -4463,7 +4464,7 @@ export function startCoachedSession({ minutes, preview }, { close, onBlocked } =
       return []
     }
     return proposal.entries
-  }, { coached: true })
+  }, { coached: { minutes } })
 }
 
 function startOneOffSession(name, close, prepare, { coached = false } = {}) {
@@ -4480,6 +4481,7 @@ function startOneOffSession(name, close, prepare, { coached = false } = {}) {
         id: uid(), d: day, start: now, tz: deviceZone(), routineIds: [],
         name: name || t('Freestyle'), bw: bw || null, cur: 0, entries,
         workoutView: s.workoutView || 'cards',
+        ...(coached ? { coach: { ...coached, at: now, plannedIds: entries.map(entry => entry.id) } } : {}),
       }
     })
     useUI.getState().stopRest()
@@ -5259,7 +5261,7 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
   // Finish had been tapped here at that moment, never before its last set.
   const lastTick = Math.max(0, ...(A.entries || []).flatMap(e => e.sets || []).map(x => (x && x.done && Number.isFinite(x.at) ? x.at : 0)))
   const tappedAt = !past && !auto && Number(endAt) > 0 ? Math.max(Number(A.start) || 0, lastTick, Math.min(Date.now(), Number(endAt))) : null
-  const w = buildCompletedWorkout(A, {
+  const w = buildCompletedWorkout(coachedWorkoutForHistory(st, Date.now()), {
     end: past ? backfillEnd(A) : autoEnd || (tappedAt ? sessionEnd(A, tappedAt) : sessionEnd(A)),
     prs,
     snapshotFor: e => isCustomEx(EXIDX[e.id]) ? exerciseMuscleSnapshot(EXIDX[e.id]) : null,

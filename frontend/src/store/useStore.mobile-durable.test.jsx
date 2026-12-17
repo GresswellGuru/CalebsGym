@@ -263,3 +263,54 @@ it('restores coach inputs offline, then launches and records through the native 
     fetch.mockRestore()
   }
 })
+
+
+it('persists a reviewed adaptation and completed actuals through an offline native restart', { timeout: 30000 }, async () => {
+  await localPhone()
+  const store = await freshStore()
+  await store.getState().boot()
+  const { recordCoachEvent } = await import('../lib/fitness-coach/profile.js')
+  const { previewWorkoutAdaptation } = await import('../lib/fitness-coach/adapt.ts')
+  const { startCoachedSession } = await import('../sheets.jsx')
+  const now = Date.now()
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'))
+  try {
+    store.getState().update(s => {
+      s.active = null
+      recordCoachEvent(s, { id: 'goal', kind: 'goals', at: now, value: [
+        { exerciseIds: ['0025'], muscles: ['chest'], windowDays: 7, ideal: 1, minimum: 1, priority: 1 },
+      ] })
+      recordCoachEvent(s, { id: 'approval', kind: 'prescription', at: now, value: {
+        validUntil: now + 60000, maxCheckInAgeMs: 60000,
+        exercises: { '0025': { maxRows: 8, maxKg: 100, maxReps: 20,
+          response: { swelling: 'more', action: 'exclude' } } },
+      } })
+      recordCoachEvent(s, { id: 'check', kind: 'checkIn', at: now, value: { pain: 2, swelling: 'same' } })
+    })
+    startCoachedSession({ minutes: 45 })
+    const id = store.getState().S.active.id
+    const request = { minutes: 15, checkIn: { id: 'new-check', at: Math.max(Date.now(), now + 1), value: { pain: 6, swelling: 'more' } } }
+    const beforeLogging = previewWorkoutAdaptation(store.getState().S, { ...request, now: Date.now() })
+    const actual = { r: 6, w: 20, done: true, rir: 2, note: 'synthetic' }
+    store.getState().update(s => Object.assign(s.active.entries[0].sets[0], actual))
+    expect(store.getState().adaptCoachedWorkout(request, beforeLogging)).toBe(false)
+    expect(store.getState().S.fitnessCoachEvents.some(event => event.id === 'new-check')).toBe(false)
+    const review = previewWorkoutAdaptation(store.getState().S, { ...request, now: Date.now() })
+    expect(store.getState().adaptCoachedWorkout(request, review)).toBe(true)
+    await store.getState().saveNow()
+    localStorage.clear()
+
+    const restarted = await freshStore()
+    await restarted.getState().boot()
+    expect(restarted.getState().S.active).toMatchObject({ id, coach: { minutes: 15 },
+      entries: [{ id: '0025', noProg: true, sets: [actual] }] })
+    expect(restarted.getState().S.fitnessCoachEvents.some(event => event.id === 'new-check')).toBe(true)
+    const { finishWorkoutNow: finishAfterRestart } = await import('../sheets.jsx')
+    finishAfterRestart()
+    expect(restarted.getState().S.workouts.filter(workout => workout.id === id))
+      .toMatchObject([{ entries: [{ sets: [actual] }] }])
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    fetch.mockRestore()
+  }
+})

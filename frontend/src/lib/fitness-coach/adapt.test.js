@@ -1,0 +1,129 @@
+import { expect, it } from 'vitest'
+import { previewWorkoutAdaptation } from './adapt.ts'
+import { recordCoachEvent } from './profile.js'
+
+const now = Date.parse('2026-11-06T12:00:00Z')
+const day = '2026-11-06'
+const chest = '0025', other = '0289'
+const limits = { maxKg: 200, maxReps: 20, maxRows: 8 }
+const actual = { r: 7, w: 24, done: true, at: now - 5000, rir: 2, note: 'synthetic actual' }
+
+function setup() {
+  const state = {
+    unit: 'kg', workouts: [], routines: [], customEx: [], bodyweight: [], startFrom: 'plan',
+    active: { id: 'session', coach: { minutes: 45 }, d: day, start: now - 60000, cur: 0,
+      entries: [{ id: chest, sets: [actual, { r: 8, w: 25, done: false }] }] },
+  }
+  recordCoachEvent(state, { kind: 'goals', id: 'goal', at: now - 60000, value: [
+    { exerciseIds: [chest], muscles: ['chest'], windowDays: 7, minimum: 1, ideal: 1, priority: 3 },
+    { exerciseIds: [other], muscles: ['chest'], windowDays: 7, minimum: 1, ideal: 1, priority: 1 },
+  ] })
+  recordCoachEvent(state, { kind: 'prescription', id: 'approval', at: now - 60000, value: {
+    validUntil: now + 60000, maxCheckInAgeMs: 60000, exercises: { [chest]: limits, [other]: limits },
+  } })
+  return state
+}
+
+it('cuts a 45-minute workout to 15 remaining minutes and uses its actuals to prioritise unmet goals', () => {
+  const state = setup()
+  const proposal = previewWorkoutAdaptation(state, { now, minutes: 15 })
+  expect(proposal.active).toMatchObject({ id: 'session', start: now - 60000, d: day, cur: 1 })
+  expect(proposal.active.entries.map(e => e.id)).toEqual([chest, other])
+  expect(proposal.active.entries[0].sets).toEqual([actual])
+  expect(proposal.minutes).toBeLessThan(15)
+  expect(state.active.entries[0].sets).toHaveLength(2)
+})
+
+function approve(state, exercises) {
+  recordCoachEvent(state, { kind: 'prescription', id: 'updated', at: now - 1000, value: {
+    validUntil: now + 60000, maxCheckInAgeMs: 60000, exercises,
+  } })
+}
+
+it('replaces unavailable kit with an independently approved exercise and keeps skips on extension', () => {
+  const state = setup()
+  state.active.entries[0].sets = [{ r: 8, w: 25, done: false }]
+  const short = previewWorkoutAdaptation(state, { now, minutes: 3, unavailable: ['barbell'] })
+  expect(short.active.entries.map(e => e.id)).toEqual([other])
+  expect(short.active.entries[0].sets).toHaveLength(1)
+  expect(short.minutes).toBeLessThanOrEqual(3)
+  const extended = previewWorkoutAdaptation({ ...state, active: short.active }, { now, minutes: 30 })
+  expect(extended.active.entries.map(e => e.id)).toEqual([other])
+  expect(extended.active.entries[0].sets).toHaveLength(3)
+  const skipped = previewWorkoutAdaptation({ ...state, active: extended.active }, { now, minutes: 30, skip: other })
+  expect(skipped.active.entries).toEqual([])
+  expect(previewWorkoutAdaptation({ ...state, active: skipped.active }, { now, minutes: 60 }).active.entries).toEqual([])
+})
+
+it('keeps historical actuals and checks reduced work and warmups against the latest symptom rule', () => {
+  const state = setup()
+  state.warmupAuto = 'all'
+  approve(state, {
+    [chest]: { ...limits, response: { action: 'exclude', swelling: 'more' } },
+    [other]: { ...limits, allowProgression: true, response: { action: 'reduce', minPain: 4, maxKg: 20 } },
+  })
+  state.workouts.push({ id: 'past', d: '2026-10-06', start: now - 31 * 86400000, end: now - 30 * 86400000,
+    entries: [{ id: other, target: { mode: 'reps', sets: 3, reps: 8 },
+      sets: Array.from({ length: 3 }, () => ({ r: 8, w: 60, done: true })) }] })
+  const checkIn = { id: 'symptoms', at: now, value: { pain: 6, swelling: 'more' } }
+  const result = previewWorkoutAdaptation(state, { now, minutes: 30, checkIn })
+  expect(result.active.entries[0].sets).toEqual([actual])
+  expect(result.reduced).toBe(true)
+  const replacement = result.active.entries[1]
+  expect(replacement).toMatchObject({ id: other, noProg: true })
+  expect(replacement.sets.some(row => row.phase === 'warmup')).toBe(true)
+  expect(replacement.sets.every(row => (row.w || 0) <= 20 && row.r <= 20 && !row.done)).toBe(true)
+  expect(result.checkInEvents.some(event => event.id === 'symptoms')).toBe(true)
+  expect(state.fitnessCoachEvents.some(event => event.id === 'symptoms')).toBe(false)
+
+  const expired = previewWorkoutAdaptation(state, { now: now + 60000, minutes: 30 })
+  expect(expired.reason).toBe('approval-unavailable')
+  expect(expired.active.entries.map(entry => entry.sets)).toEqual([[actual]])
+})
+
+it('reports an infeasible prescribed minimum and never fills surplus time with extra sets', () => {
+  const state = setup()
+  state.active.entries[0].sets = [actual]
+  approve(state, { [chest]: limits, [other]: { ...limits, minWorkRows: 3 } })
+  const infeasible = previewWorkoutAdaptation(state, { now, minutes: 3 })
+  expect(infeasible.minimumShortfalls).toBe(1)
+  expect(infeasible.active.entries.map(entry => entry.sets)).toEqual([[actual]])
+  const long = [15, 30, 45, 60].map(minutes => previewWorkoutAdaptation(state, { now, minutes }))
+  for (const result of long) {
+    expect(result.active.entries[1].sets).toHaveLength(3)
+    expect(result.minutes).toBe(long[0].minutes)
+  }
+  expect(long[0].minutes).toBeLessThan(15)
+})
+
+it('does not chase a second weekly session inside the same workout after credit is earned', () => {
+  const state = setup()
+  const oldGoals = state.fitnessCoachEvents.find(event => event.kind === 'goals').value
+  recordCoachEvent(state, { kind: 'goals', id: 'week', at: now - 1000,
+    value: [{ ...oldGoals[0], exerciseIds: [chest, other], minimum: 2, ideal: 3 }] })
+  const proposal = previewWorkoutAdaptation(state, { now, minutes: 60 })
+  expect(proposal.active.entries.map(entry => entry.sets)).toEqual([[actual]])
+  expect(proposal.minutes).toBe(0)
+  expect(proposal.minimumShortfalls).toBe(1)
+})
+
+it('rejects progression beyond the approved load and counts logged warmups against the row cap', () => {
+  const state = setup()
+  state.active.entries = [{ id: other, sets: [{...actual, phase: 'warmup', w: 50, r: 5 }] }]
+  state.warmupAuto = 'all'
+  state.workouts.push({ id: 'past', d: '2026-10-06', start: now - 31 * 86400000, end: now - 30 * 86400000,
+    entries: [{ id: other, target: { mode: 'reps', sets: 3, reps: 8 },
+      sets: Array.from({ length: 3 }, () => ({ r: 8, w: 60, done: true })) }] })
+  approve(state, { [other]: { ...limits, maxKg: 60, allowProgression: true } })
+  const result = previewWorkoutAdaptation(state, { now, minutes: 60 })
+  expect(result.active.entries).toEqual(state.active.entries)
+  expect(result.reason).toBe('no-safe-session')
+
+  recordCoachEvent(state, { kind: 'prescription', id: 'row-cap', at: now, value: {
+    validUntil: now + 1000, maxCheckInAgeMs: 60000,
+    exercises: { [other]: { ...limits, maxRows: 1, allowProgression: true } },
+  } })
+  const capped = previewWorkoutAdaptation(state, { now, minutes: 60 })
+  expect(capped.active.entries).toEqual(state.active.entries)
+  expect(capped.reason).toBe('no-safe-session')
+})

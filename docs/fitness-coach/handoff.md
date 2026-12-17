@@ -4,7 +4,7 @@ The [original v1.0](specification.md) is stored unchanged. See the [traceability
 
 The first slice launched and logged a validated synthetic workout. The second slice stores goal minimums and ideals, exercise approvals, and recovery check-ins in the native profile. The coached launch reads only persisted inputs. The real store and simulated Capacitor filesystem restore both coaching data and a completed workout while networking is disabled. Authenticated API tests verify stale revision rejection and event retention across retry and legacy omission.
 
-Use normal profile updates to append events. Competing clinical revisions block coached launch until their heads are explicitly reviewed. An uncertain symptom rule leaves its affected exercise out, while configured reductions rebuild with progression off and check all realized rows. The first two slices use straight rep prescriptions and session-count goals. The third slice brings check-in, time presets and custom duration, preview and guarded native launch to Home. It remembers only the duration preference on the device. The fresh-check-in path is three button taps from Home using remembered time, or four with a different preset. A new check-in adds two field selections. New coaching copy is currently English. Richer goal metrics, scheduled rehabilitation dose and policy-aware mid-session changes remain open.
+Use normal profile updates to append events. Competing clinical revisions block coached launch until their heads are explicitly reviewed. An uncertain symptom rule leaves its affected exercise out, while configured reductions rebuild with progression off and check all realized rows. The first two slices use straight rep prescriptions and session-count goals. The third slice brings check-in, time presets and custom duration, preview and guarded native launch to Home. It remembers only the duration preference on the device. The fresh-check-in path is three button taps from Home using remembered time, or four with a different preset. A new check-in adds two field selections. New coaching copy is currently English. Richer goal metrics and scheduled rehabilitation remain open.
 
 The pinned upstream baseline had two reproducible StreakCalendar failures at a month boundary. Calendar code remains outside these changes. See the first-slice commit and onboarding history for full baseline checks.
 
@@ -21,8 +21,20 @@ Deferred until the physical Android phone and private laptop are available.
 - [ ] Verify Health Connect permissions, activity readback and deduplication for the required sports.
 - [ ] Verify 15/30/45/60-minute launches, native workout interactions, touch accessibility, dark mode and under-one-minute daily overhead.
 
-Next add protected changes to the uncompleted portion of an adaptive workout. Reuse native workout controls, validate all replacement rows and preserve completed work in the same session. Extend tracking coverage in subsequent slices.
+## Mid-session adaptation
+
+From the native workout menu, choose **Adapt remaining workout**, enter the minutes left and optionally skip an exercise, mark equipment unavailable or make a recovery check-in. Review the remaining sets and apply. Zero minutes leaves only logged work. Exercise skips and equipment exclusions belong to the active workout. Equipment availability can be edited again in the same sheet.
+
+The local planner credits work already recorded in this session, ranks outstanding goals, and uses the native progression, equipment and warmup builders. Every proposed row is checked against the current approval and symptom response. The optional minWorkRows field sets a minimum for that exercise's work sets in the session. Completed rows share its maxRows cap, which includes warmups. Explicit minimum doses already planned in the session can remain eligible after goal credit, and the review flags a missed dose. Rebuilt partial prescriptions stay out of progression. A stale review applies neither the prescription nor its check-in. The native workout keeps its ID, clock, logged rows and rest countdown. Finishing still uses native history.
+
+### Time utilisation
+
+The synthetic 15-, 30-, 45- and 60-minute cases with one uncovered goal and one approved exercise produce the same bounded three-set prescription. A shortened session can remove whole exercises or trim working sets, preserving warmups and any configured minimum that fits. Longer budgets can restore a trimmed dose up to its normal prescription, or make meaningful approved exercises feasible. Extra time stays unallocated when further work would earn no session credit or the approved pool, equipment, fatigue, row caps and minimum doses constrain selection. The estimate includes setup, native rest and warmups. Compare estimates to measured durations once device validation resumes.
+
+Next implement prescribed rehabilitation timing, required exercise dependencies and the review/rescheduling path for missed doses. This slice uses straight reps and session-count goals. Workload qualification by duration, distance, unilateral work and performance stays in the tracking backlog.
 
 Persistence slice verification on Node 26 passed 398 focused frontend tests, 29 focused API tests, the frontend type check and production build. The full upstream suites were last run during onboarding.
 
 Home slice verification passed 354 focused frontend tests, a 26-test rerun after adding the prescription review disclosure, the type check, source-string audit and production build. Chromium renders used a 430-pixel viewport and synthetic data. The offline workflow test disables fetch. Physical device and laptop acceptance remains deferred.
+
+Mid-session verification on Node 26 passed 879 focused frontend tests across 50 files, including the active-store guard and simulated native restart. The frontend type check and production build passed. A synthetic Chromium smoke test at 430 pixels opened the native Workout menu, previewed a substitution after equipment loss and applied it under the same workout ID in light and dark themes. Physical Android and laptop validation remains deferred.

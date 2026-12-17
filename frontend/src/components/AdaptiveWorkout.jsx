@@ -8,6 +8,7 @@ import { isWarmupRow } from '../lib/workout-model.ts'
 import { planFromProfile } from '../lib/fitness-coach/plan.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
+import { CoachRecoveryFields, swellingLabels } from './CoachRecoveryFields.jsx'
 import { Thumb } from './Media.jsx'
 import { Button, Segmented } from './ui.jsx'
 
@@ -47,7 +48,6 @@ function blockedMessage(reason) {
   }
 }
 
-const swellingLabels = { unknown: 'Unknown', less: 'Less', same: 'Same', more: 'More' }
 const recoveryLabels = {
   missing: 'No recovery check-in yet.', unknown: 'Some recovery information is unknown.',
   stale: 'The previous check-in is out of date.', conflict: 'Check-ins disagree. Record a new observation.',
@@ -91,23 +91,9 @@ function AdaptiveWorkout({ close }) {
 
   return <div className="sb" data-adaptive-workout>
     <h3>Adaptive workout</h3>
-    {draft ? <fieldset style={{ display: 'grid', border: 0, padding: 0, margin: 0, gap: 8 }}>
-      <legend>Recovery check-in</legend>
+    {draft ? <CoachRecoveryFields value={draft} onChange={value => change(() => setDraft(value))}>
       {recovery.status !== 'fresh' && <p className="small muted" style={{ margin: 0 }}>{t(recoveryLabels[recovery.status])}</p>}
-      <label className="row between">Pain (0–10)
-        <select className="field" style={inputWidth} aria-label="Pain (0–10)" value={draft.pain}
-          onChange={e => change(() => setDraft({ ...draft, pain: e.target.value }))}>
-          <option value="">Unknown</option>
-          {Array.from({ length: 11 }, (_, i) => <option key={i} value={i}>{i}</option>)}
-        </select>
-      </label>
-      <label className="row between">Swelling
-        <select className="field" style={inputWidth} aria-label="Swelling" value={draft.swelling}
-          onChange={e => change(() => setDraft({ ...draft, swelling: e.target.value }))}>
-          {Object.entries(swellingLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
-        </select>
-      </label>
-    </fieldset> : <div className="row between">
+    </CoachRecoveryFields> : <div className="row between">
       <span className="small muted">{recovery.status === 'fresh'
         ? 'Pain ' + recovery.observation.pain + '/10 · Swelling: ' + t(swellingLabels[recovery.observation.swelling])
         : t(recoveryLabels[recovery.status])}</span>

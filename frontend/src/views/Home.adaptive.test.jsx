@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import Home from './Home.jsx'
+import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { recordCoachEvent } from '../lib/fitness-coach/profile.js'
@@ -11,17 +12,18 @@ import { setNav } from '../lib/nav.js'
 import { finishWorkoutNow } from '../sheets.jsx'
 
 let root, host
-function Shell() {
+function Shell({ showWorkout }) {
   const sheets = useUI(s => s.sheets)
-  return <MemoryRouter><Home />{sheets.map(sheet => <div key={sheet.id}>
+  const active = useStore(s => s.S.active)
+  return <MemoryRouter>{showWorkout && active ? <Workout /> : <Home />}{sheets.map(sheet => <div key={sheet.id}>
     {sheet.render(() => useUI.getState().closeSheet(sheet.id))}
   </div>)}</MemoryRouter>
 }
-function mount() {
+function mount(showWorkout = false) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
-  act(() => root.render(<Shell />))
+  act(() => root.render(<Shell showWorkout={showWorkout} />))
 }
 afterEach(() => {
   act(() => root?.unmount())
@@ -186,4 +188,59 @@ it('previews and launches the same reduced working loads from a new check-in', (
   const [entry] = useStore.getState().S.active.entries
   expect(entry.noProg).toBe(true)
   expect(entry.sets.map(set => set.w)).toEqual([25, 25, 25])
+})
+
+it('opens a local adaptation from native Workout and finishes under the original workout ID', () => {
+  seed()
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  mount(true)
+  click('Adaptive workout')
+  click('Generate workout')
+  click('Start workout')
+  const id = useStore.getState().S.active.id
+  act(() => useStore.getState().update(s => {
+    Object.assign(s.active.entries[0].sets[0], { r: 6, w: 20, done: true, rir: 2 })
+  }))
+  const logged = useStore.getState().S.active.entries[0].sets[0]
+  act(() => host.querySelector('[aria-label="Workout options"]').click())
+  act(() => [...host.querySelectorAll('.menu-item')].find(item => item.textContent === 'Adapt remaining workout').click())
+  click('Review changes')
+  click('Apply changes')
+  expect(useStore.getState().S.active.entries[0].sets).toEqual([logged])
+  act(() => finishWorkoutNow())
+  expect(useStore.getState().S.workouts).toHaveLength(1)
+  expect(useStore.getState().S.workouts[0]).toMatchObject({ id, entries: [{ sets: [logged] }] })
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('blocks native prescription edits past the cap and keeps an actual outside it out of progression', () => {
+  seed()
+  useStore.getState().update(s => {
+    const at = Date.now()
+    const p = s.fitnessCoachEvents.find(event => event.kind === 'prescription').value
+    recordCoachEvent(s, { kind: 'prescription', id: 'cap', at, value: {
+      ...p, exercises: Object.fromEntries(Object.entries(p.exercises)
+        .map(([id, limits]) => [id, { ...limits, allowProgression: true, maxKg: 25 }])),
+    } })
+  })
+  mount(true)
+  click('Adaptive workout')
+  click('Generate workout')
+  click('Start workout')
+  const store = useStore.getState()
+  const original = store.S.active.entries[0].sets
+  act(() => {
+    expect(store.update(s => { s.active.entries[0].sets[0].w = 40 })).toBe(false)
+    expect(store.update(s => { s.active.entries[0].sets.push({ r: 8, w: 20 }) })).toBe(false)
+    expect(store.update(s => { s.active.entries[0].sets[0].failure = true })).toBe(false)
+  })
+  expect(useStore.getState().S.active.entries[0].sets).toEqual(original)
+  act(() => {
+    store.update(s => { s.active.entries[0].sets[0].done = true })
+    store.update(s => { s.active.entries[0].sets[0].w = 40 })
+    finishWorkoutNow()
+  })
+  expect(useStore.getState().S.workouts[0].entries[0]).toMatchObject({
+    noProg: true, sets: [{ ...original[0], w: 40, done: true }, ...original.slice(1)],
+  })
 })

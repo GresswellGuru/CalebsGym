@@ -180,7 +180,7 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
       && (selection ? p.main.some(mm => open.includes(mm)) : p.main.includes(m)))
     if (!c) { hits[m] = cap(m); continue }
     const cfg = pickConfig(S, c.e, c.compound)
-    const assessed = selection?.assess(cfg)
+    const assessed = selection?.assess(cfg, minutes - time(), picks)
     if (selection && (!assessed || time() + assessed.minutes > minutes)) {
       taken.add(c.e.id)
       continue

@@ -27,6 +27,7 @@ import { loadRemote, chooseLocal, forgetRemote, connect, connectWithProvider, no
 import { takeOidcReturn } from '../lib/oidc.js'
 import { loadCfAccess, reloadCfAccess } from '../lib/cf-access.js'
 import { loadCoachDevice, saveCoachDevice, coachDeviceSettings } from '../lib/coach-device.js'
+import { coachedEditAllowed, previewWorkoutAdaptation } from '../lib/fitness-coach/adapt.ts'
 import { initCoachSchedule } from '../lib/coach-schedule.js'
 import { RTL_LANGS } from '../lib/i18n-core.ts'
 import { DEFAULT_TEMPLATE_ID } from '../lib/structuralBalanceTemplates.js'
@@ -36,6 +37,7 @@ import { sanitizeAccent, NEW_ACCENT } from '../lib/accent.js'
 import { registerExerciseAliases } from '../lib/exercise-aliases.js'
 import { pushSupported, disablePush } from '../lib/push.js'
 
+const coachedAdaptation = Symbol()
 const KEY = 'gym_state_v1'
 // Where the saved copy stands with the server: the revision it descends from, and its own `_ts`
 // at that moment. `rev` goes back to the server as `baseRev` on every push, so a write over a
@@ -401,8 +403,9 @@ export function restoredStateFor(local, remote, dirty = false) {
 }
 
 // What moves a running workout (persist): it starts or ends, an exercise or a set comes or goes, a
-// set or one side of it is ticked. Weights, reps and the rest of what is typed are left out.
-const workoutShape = a => a ? JSON.stringify([a.id, a.start, (a.entries || []).map(e => [e.id,
+// set or one side of it is ticked, or a reviewed coached prescription is applied.
+// Weights, reps and the rest of what is typed are left out.
+const workoutShape = a => a ? JSON.stringify([a.id, a.start, a.coach?.at, (a.entries || []).map(e => [e.id,
   (e.sets || []).map(x => [!!x.done, !!x.sides?.L?.done, !!x.sides?.R?.done])])]) : null
 
 export const useStore = create((set, get) => {
@@ -1619,7 +1622,17 @@ export const useStore = create((set, get) => {
     saveNow() {
       return MOBILE ? nativePersist(true) : Promise.resolve()
     },
-    update(mut, push = true) {
+    adaptCoachedWorkout(request, reviewed) {
+      const state = get().S
+      const fresh = previewWorkoutAdaptation(state, { ...request, now: Date.now() })
+      if (!fresh || !reviewed || JSON.stringify(fresh) !== JSON.stringify(reviewed)) return false
+      get().update(s => {
+        s.active = { ...fresh.active, coach: { ...fresh.active.coach, at: Date.now() } }
+        if (fresh.checkInEvents) s.fitnessCoachEvents = fresh.checkInEvents
+      }, !!fresh.checkInEvents, coachedAdaptation)
+      return true
+    },
+    update(mut, push = true, source) {
       const prev = get().S
       // Under test, every change proves it left the previous state as it was: the draft shares
       // whatever the producer did not touch, so a write into one of those would change history.
@@ -1627,6 +1640,7 @@ export const useStore = create((set, get) => {
       const draft = draftOf(prev)
       mut(draft.S)
       const S = draft.done()
+      if (source !== coachedAdaptation && !coachedEditAllowed(prev, S, Date.now())) return false
       // The stamps below write the change's records into these two maps in place (stampDeletions,
       // stampEdits); a draft that never touched them still shares them with the previous state.
       for (const k of ['deleted', 'edited']) if (S[k] && typeof S[k] === 'object' && S[k] === prev[k]) S[k] = clone(S[k])
