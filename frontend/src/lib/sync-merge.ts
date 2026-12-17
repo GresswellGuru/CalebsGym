@@ -1,3 +1,5 @@
+import { mergeFitnessEvents } from '../../../api/coach/core/fitness-events.js'
+
 /* Two copies of the account state, one merged copy.
  *
  * The server refuses a push over a document the device never saw (PUT /api/data with a stale
@@ -864,6 +866,9 @@ export function mergeStates(a0: SyncDoc | null | undefined, b0: SyncDoc | null |
   const n = side === 'a' ? a : b
   const o = n === a ? b : a
   const out = clone(n)
+  if (Array.isArray(a0.fitnessCoachEvents) || Array.isArray(b0.fitnessCoachEvents)) {
+    out.fitnessCoachEvents = mergeFitnessEvents(Math.max(ra, rb), a0.fitnessCoachEvents, b0.fitnessCoachEvents)
+  }
   // The unit is the lead's by now; so is the record of choosing it.
   const unitBy = lead || (unitStamp(a) >= unitStamp(b) ? a : b)
   if (unitBy.unitSet) out.unitSet = clone(unitBy.unitSet)
@@ -1037,6 +1042,9 @@ export function keepReset<T extends SyncDoc | null | undefined>(cur: SyncDoc | n
     if (cur!.resetIds) next.resetIds = clone(cur!.resetIds); else delete next.resetIds
   } else if (rc && rc === rn && (cur!.resetIds || next.resetIds)) {
     next.resetIds = mergeResetIds(cur!.resetIds, next.resetIds)
+  }
+  if (Array.isArray(cur?.fitnessCoachEvents) || Array.isArray(next.fitnessCoachEvents)) {
+    next.fitnessCoachEvents = mergeFitnessEvents(Math.max(rc, rn), cur?.fitnessCoachEvents, next.fitnessCoachEvents)
   }
   return next
 }

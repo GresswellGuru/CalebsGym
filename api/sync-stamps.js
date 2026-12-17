@@ -1,3 +1,5 @@
+import { mergeFitnessEvents } from './coach/core/fitness-events.js';
+
 // The server's half of the sync stamps. Hand-copied (not imported) from
 // frontend/src/lib/sync-merge.js, like queue.js: the same rules on both sides, kept as a small
 // standalone module so it can be unit-tested without booting the server, and checked against the
@@ -592,6 +594,12 @@ export function stampPut(cur, next, { overRead = false, stamped = false, now = D
   if (!next || typeof next !== 'object') return next;
   const t = Math.max(Number(now) || 0, highestStamp(cur) + 1, highestStamp(next) + 1);
   const reset = (Number(next.resetAt) || 0) > (Number(cur?.resetAt) || 0);
+  if (Array.isArray(cur?.fitnessCoachEvents) || Array.isArray(next.fitnessCoachEvents)) {
+    const events = mergeFitnessEvents(Math.max(Number(cur?.resetAt) || 0, Number(next.resetAt) || 0),
+      cur?.fitnessCoachEvents, next.fitnessCoachEvents);
+    if (report && !same(next.fitnessCoachEvents, events)) report.changed = true;
+    next.fitnessCoachEvents = events;
+  }
   const sent = isMap(next.edited) ? { ...next.edited } : null;
   // The note of what the server stamped for an older app outlives the writes in between (an updated
   // app's, or one not over the revision it read), for as long as each stamp is still the stored one:

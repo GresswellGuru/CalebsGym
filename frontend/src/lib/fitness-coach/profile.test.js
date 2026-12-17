@@ -1,0 +1,98 @@
+import { expect, it } from 'vitest'
+import { stampPut } from '../../../../api/sync-stamps.js'
+import { mergeStates } from '../sync-merge.ts'
+import { recordCoachEvent, readCoachProfile } from './profile.js'
+import { planFromProfile } from './plan.js'
+
+const now = Date.parse('2026-11-06T12:00:00Z')
+const limits = { maxKg: 200, maxReps: 20, maxRows: 8, allowProgression: true }
+const prescription = { validUntil: now + 60000, maxCheckInAgeMs: 3600000, exercises: {
+  '0025': { ...limits, response: { minPain: 4, action: 'reduce', maxKg: 25 } },
+  '0289': { ...limits, response: { swelling: 'more', action: 'exclude' } },
+} }
+const goals = [
+  { exerciseIds: ['0025'], muscles: ['chest'], windowDays: 7, minimum: 1, ideal: 2, priority: 2 },
+  { exerciseIds: ['0289'], muscles: ['chest'], windowDays: 7, minimum: 1, ideal: 2, priority: 1 },
+]
+function add(state, kind, value, id, at = now - 1000) {
+  recordCoachEvent(state, { kind, value, id, at })
+  return state
+}
+const base = () => add(add({ unit: 'kg', workouts: [], routines: [] }, 'goals', goals, 'g'), 'prescription', prescription, 'p')
+const plan = state => planFromProfile(state, { now, day: '2026-11-06', minutes: 8 })
+
+it('plans from persisted minimums, priorities and completed history', () => {
+  const state = add(base(), 'checkIn', { pain: 2, swelling: 'same' }, 's')
+  expect(plan(state).entries[0].id).toBe('0025')
+  state.workouts.push({ id: 'w', d: '2026-11-05', start: now - 86400000, end: now - 86300000,
+    entries: [{ id: '0025', sets: [{ done: true, w: 30, r: 8 }] }] })
+  expect(plan(state).entries[0].id).toBe('0289')
+})
+
+it('applies clinical responses and distinguishes missing, unknown and stale observations', () => {
+  const state = base()
+  expect(readCoachProfile(state, now).recovery.status).toBe('missing')
+  expect(plan(state).entries).toEqual([])
+  add(state, 'checkIn', { pain: null, swelling: 'unknown' }, 'unknown', now - 7200000)
+  expect(readCoachProfile(state, now).recovery.status).toBe('stale')
+  add(state, 'checkIn', { pain: null, swelling: 'unknown' }, 'fresh')
+  expect(readCoachProfile(state, now).recovery.status).toBe('unknown')
+  expect(plan(state).entries).toEqual([])
+  add(state, 'checkIn', { pain: 5, swelling: 'more' }, 'reported', now - 500)
+  state.workouts.push({ id: 'old', d: '2026-10-20', start: now - 17 * 86400000, end: now - 16 * 86400000,
+    entries: [{ id: '0025', target: { mode: 'reps', sets: 3, reps: 8 },
+      sets: Array.from({ length: 3 }, () => ({ r: 8, w: 60, done: true })) }] })
+  const normal = add(base(), 'checkIn', { pain: 1, swelling: 'same' }, 'normal')
+  normal.workouts = state.workouts
+  expect(Math.max(...plan(normal).entries[0].sets.map(row => row.w))).toBeGreaterThan(60)
+  const entries = plan(state).entries
+  expect(entries.map(e => e.id)).toEqual(['0025'])
+  expect(entries[0].sets.every(row => row.w <= 25)).toBe(true)
+  expect(entries[0].noProg).toBe(true)
+})
+
+it('retains competing edits through client merge and server PUT, then blocks planning', () => {
+  const original = base()
+  const left = add(structuredClone(original), 'prescription', { ...prescription, exercises: {} }, 'left')
+  const right = add(structuredClone(original), 'prescription', prescription, 'right')
+  const merged = mergeStates(left, right)
+  expect(merged.fitnessCoachEvents).toEqual(mergeStates(right, left).fitnessCoachEvents)
+  expect(merged.fitnessCoachEvents.map(event => event.id)).toEqual(['g', 'left', 'p', 'right'])
+  expect(plan(merged).reason).toBe('prescription-conflict')
+  expect(() => add(merged, 'prescription', prescription, 'unreviewed')).toThrow()
+  recordCoachEvent(merged, { kind: 'prescription', value: prescription, id: 'reviewed', at: now, resolves: ['left', 'right'] })
+  expect(readCoachProfile(merged, now).prescription).toEqual(prescription)
+  const report = {}
+  const stored = stampPut(left, structuredClone(right), { stamped: true, report })
+  expect(stored.fitnessCoachEvents).toEqual(mergeStates(left, right).fitnessCoachEvents)
+  expect(report.changed).toBe(true)
+  expect(stampPut(stored, { workouts: [] }, { stamped: true }).fitnessCoachEvents).toEqual(stored.fitnessCoachEvents)
+})
+
+it('keeps distinct concurrent reports and disallows old prescriptions after a reset', () => {
+  const original = base()
+  const left = add(structuredClone(original), 'checkIn', { pain: 1, swelling: 'same' }, 'left')
+  const right = add(structuredClone(original), 'checkIn', { pain: 7, swelling: 'more' }, 'right', now - 500)
+  const merged = mergeStates(left, right)
+  expect(readCoachProfile(merged, now).recovery.status).toBe('conflict')
+  expect(merged.fitnessCoachEvents.filter(event => event.kind === 'checkIn')).toHaveLength(2)
+  expect(plan(merged).entries).toEqual([])
+  const reset = { unit: 'kg', resetAt: now, workouts: [] }
+  expect(plan(mergeStates(merged, reset)).reason).toBe('approval-unavailable')
+  expect(stampPut(merged, structuredClone(reset), { stamped: true }).fitnessCoachEvents).toEqual([])
+  expect(stampPut(reset, structuredClone(merged), { stamped: true }).fitnessCoachEvents).toEqual([])
+})
+
+it('credits one completed workout to every linked goal once, even with repeated sets', () => {
+  const state = add({ unit: 'kg', routines: [], workouts: [{
+    id: 'shared', d: '2026-11-05', start: now - 86400000, end: now - 86300000,
+    entries: [{ id: '0025', sets: Array.from({ length: 3 }, () => ({ done: true, w: 30, r: 8 })) }],
+  }] }, 'goals', [
+    { ...goals[0], ideal: 1 },
+    { ...goals[1], exerciseIds: ['0025', '0289'], minimum: 2, ideal: 2 },
+  ], 'g')
+  add(state, 'prescription', prescription, 'p')
+  add(state, 'checkIn', { pain: null, swelling: 'same' }, 'partial')
+  expect(readCoachProfile(state, now).recovery.status).toBe('unknown')
+  expect(plan(state).entries.map(entry => entry.id)).toEqual(['0289'])
+})

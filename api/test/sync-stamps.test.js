@@ -461,3 +461,34 @@ test('highestStamp reads bodyweight and measurements entry timestamps', () => {
   assert.equal(highestStamp({ bodyweight: [{ d: '2026-10-01', w: 80, t: 15 }] }), 15);
   assert.equal(highestStamp({ measurements: [{ d: '2026-10-02', waist: 80, t: 22 }] }), 22);
 });
+
+test('PUT /api/data preserves concurrent fitness events and rejects stale revisions', async t => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-fitness-events-'));
+  fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [{ id: 'u1', name: 'One' }], creds: [], subs: [], invites: [] }));
+  const child = spawn(process.execPath, ['server.js'], { cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' } });
+  let log = '';
+  child.stdout.on('data', d => log += d); child.stderr.on('data', d => log += d);
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  const url = `http://127.0.0.1:${await boundPort(child, () => log)}/api/data`;
+  const headers = { Cookie: `gymsid=${mintSession('u1')}`, 'Content-Type': 'application/json' };
+  const put = async body => {
+    const res = await fetch(url, { method: 'PUT', headers, body: JSON.stringify({ stamped: true, ...body }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const doc = events => ({ workouts: [], fitnessCoachEvents: events });
+  const left = { at: NOW, epoch: 0, id: 'left', kind: 'checkIn', parents: [], value: { pain: 2, swelling: 'same' } };
+  const right = { ...left, id: 'right', value: { pain: 5, swelling: 'more' } };
+  const first = await put({ state: doc([left]), baseRev: 0 });
+  assert.equal(first.status, 200);
+  const conflict = await put({ state: doc([right]), baseRev: 0 });
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(conflict.body.state.fitnessCoachEvents, [left]);
+  const retry = await put({ state: doc([right]), baseRev: conflict.body.rev });
+  assert.equal(retry.status, 200);
+  const omitted = await put({ state: { workouts: [] } });
+  assert.equal(omitted.status, 200);
+  const persisted = await (await fetch(url, { headers })).json();
+  assert.deepEqual(persisted.state.fitnessCoachEvents, [left, right]);
+});

@@ -123,7 +123,7 @@ import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet
 import { useAutoMore } from './lib/use-auto-more.js'
 import { isFav, toggleFav, sortFavouritesFirst, sortYoursFirst } from './lib/favourites.js'
 import { buildSessionEntries, buildPlannedEntry, buildSessionEntry, plannedConfigOf, startsFromLast } from './lib/session-start.js'
-import { planWorkout } from './lib/fitness-coach/plan.js'
+import { planFromProfile } from './lib/fitness-coach/plan.js'
 import { finishCompare, finishCardio } from './lib/finish-compare.js'
 import { workoutFit, fitFileName } from './lib/fit-export.js'
 import { joinSessionNoProg } from './lib/session-noprog.js'
@@ -4454,9 +4454,9 @@ export function startBuiltSession(cfgs, name, close) {
   startOneOffSession(name, close, state => cfgs.map(c => ({ id: c.id, ...buildSessionEntry(state, c.id, c, null) })))
 }
 
-export function startCoachedSession(request, { close, onBlocked } = {}) {
+export function startCoachedSession({ minutes }, { close, onBlocked } = {}) {
   startOneOffSession(null, close, (state, now, day) => {
-    const proposal = planWorkout(state, { ...request, now, day })
+    const proposal = planFromProfile(state, { minutes, now, day })
     if (!proposal.entries.length) onBlocked?.(proposal.reason)
     return proposal.entries
   }, { coached: true })

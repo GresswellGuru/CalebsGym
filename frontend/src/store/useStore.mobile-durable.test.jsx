@@ -202,35 +202,53 @@ describe('a phone with no server', { timeout: 30000 }, () => {
   })
 })
 
-it('launches and records a coached one-off workout, then restores it with no network', { timeout: 30000 }, async () => {
+it('restores coach inputs offline, then launches and records through the native flow', { timeout: 30000 }, async () => {
   await localPhone()
-  const store = await freshStore()
-  await store.getState().boot()
-  const { startCoachedSession, finishWorkoutNow } = await import('../sheets.jsx')
-  const { setNav } = await import('../lib/nav.js')
-  const navigate = vi.fn()
-  setNav(navigate)
-  store.getState().update(s => { s.active = null; s.weighIn = false })
+  const initial = await freshStore()
+  await initial.getState().boot()
+  const { recordCoachEvent } = await import('../lib/fitness-coach/profile.js')
+  const at = Date.now()
+  const goals = [{ exerciseIds: ['0025'], muscles: ['chest'], windowDays: 7, minimum: 1, ideal: 2, priority: 1 }]
+  const prescription = { validUntil: at + 60000, maxCheckInAgeMs: 60000, exercises: {
+    '0025': { maxKg: 200, maxReps: 20, maxRows: 8, response: { minPain: 4, action: 'reduce', maxKg: 20 } },
+  } }
+  const value = { pain: 5, swelling: 'more' }
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'))
   try {
-    const request = {
-      minutes: 15,
-      goals: [{ exerciseIds: ['0025'], muscles: ['chest'], windowDays: 7, target: 1, priority: 1 }],
-      prescription: { validUntil: Date.now() + 60000, exercises: { '0025': { maxKg: 200, maxReps: 20, maxRows: 8 } } },
-    }
+    initial.getState().update(s => {
+      s.active = null
+      s.weighIn = false
+      recordCoachEvent(s, { kind: 'goals', value: goals, id: 'g', at })
+      recordCoachEvent(s, { kind: 'prescription', value: prescription, id: 'p', at })
+      recordCoachEvent(s, { kind: 'checkIn', value, id: 'c', at })
+    })
+    await initial.getState().saveNow()
+    localStorage.clear()
+    const store = await freshStore()
+    await store.getState().boot()
+    const { readCoachProfile } = await import('../lib/fitness-coach/profile.js')
+    const { startCoachedSession, finishWorkoutNow } = await import('../sheets.jsx')
+    const { setNav } = await import('../lib/nav.js')
+    const navigate = vi.fn()
+    setNav(navigate)
+    const profile = readCoachProfile(store.getState().S, Date.now())
+    expect(profile).toMatchObject({ goals, prescription, recovery: { status: 'fresh', at, observation: value } })
+
     const onBlocked = vi.fn()
-    startCoachedSession({ ...request, minutes: 1 }, { onBlocked })
+    startCoachedSession({ minutes: 1 }, { onBlocked })
     expect(onBlocked).toHaveBeenCalledWith('no-safe-session')
     expect(store.getState().S.active).toBeNull()
-    startCoachedSession(request)
+    startCoachedSession({ minutes: 15 })
     const active = store.getState().S.active
     expect(active.entries.map(e => e.id)).toEqual(['0025'])
+    expect(active.entries[0].noProg).toBe(true)
     expect(active.routineIds).toEqual([])
     expect(navigate).toHaveBeenCalledWith('/workout')
     expect(active.entries[0].sets.every(set => !set.done)).toBe(true)
     store.getState().update(s => { s.active.entries[0].sets[0].done = true })
     finishWorkoutNow()
     await store.getState().saveNow()
+    setNav(() => {})
     localStorage.clear()
     const restarted = await freshStore()
     await restarted.getState().boot()
@@ -239,9 +257,9 @@ it('launches and records a coached one-off workout, then restores it with no net
     expect(S.workouts.filter(w => w.id === active.id)).toHaveLength(1)
     expect(S.workouts.find(w => w.id === active.id).entries[0].sets.map(set => !!set.done)).toEqual([true, false, false])
     expect(S.routines).toEqual([])
+    expect(readCoachProfile(S, Date.now())).toEqual(profile)
     expect(fetch).not.toHaveBeenCalled()
   } finally {
     fetch.mockRestore()
-    setNav(() => {})
   }
 })
