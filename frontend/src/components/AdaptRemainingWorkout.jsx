@@ -7,6 +7,7 @@ import { fmtWeight, uid } from '../lib/format.ts'
 import { hasCompletedWork, isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment, previewWorkoutAdaptation } from '../lib/fitness-coach/adapt.ts'
 import { CoachRecoveryFields } from './CoachRecoveryFields.jsx'
+import { PrescribedWorkStatus } from './PrescribedWorkStatus.jsx'
 import { Button } from './ui.jsx'
 
 const exerciseName = id => exerciseNameFor(exOr(id))
@@ -86,6 +87,7 @@ function AdaptRemainingWorkout({ activeId, close, onApplied }) {
     {checkIn ? <CoachRecoveryFields value={checkIn} onChange={value => change(() => setCheckIn(value))} />
       : <Button size="sm" variant="ghost" onClick={() => change(() => setCheckIn({ pain: '', swelling: 'unknown' }))}>Update check-in</Button>}
     {message && <p role="status">{message}</p>}
+    <PrescribedWorkStatus slots={proposed?.rehab} />
     {proposed && <div className="sb-note small" role="status"><div>
       {remaining.length > 0
         ? <p>Estimated {Math.ceil(proposed.minutes)} min with rest and setup. {Math.max(0, Number(minutes) - Math.ceil(proposed.minutes))} min unallocated.</p>
@@ -94,6 +96,7 @@ function AdaptRemainingWorkout({ activeId, close, onApplied }) {
       {proposed.missedDoses.length > 0 && <p>Prescribed sets still due for {proposed.missedDoses.map(exerciseName).join(', ')}. Review the shortfall with your clinician.</p>}
       {(proposed.minimumShortfalls ?? 0) > 0 && <p>Some training minimums cannot be covered in this session.</p>}
       {proposed.reason === 'prescription-conflict' && <p>Prescriptions disagree. Ask your clinician to review them.</p>}
+      {proposed.reason === 'invalid-rehab-prescription' && <p>Ask your clinician to review the rehabilitation timing or dependencies.</p>}
       {proposed.reason === 'approval-unavailable' && <p>A current prescription is required for further coached work.</p>}
       {proposed.reason === 'recovery-needed' && <p>Update your recovery check-in to review eligible exercises.</p>}
       {proposed.reason === 'symptoms-restricted' && <p>Your check-in rules exclude the available exercises.</p>}

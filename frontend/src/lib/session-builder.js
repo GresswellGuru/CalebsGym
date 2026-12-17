@@ -141,7 +141,7 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
     const custom = isCustomEx(e)
     const n = count[e.id] || 0
     const name = e.n || ''
-    if (!custom && (!OK_CAT.has(e.cat) || NOT_A_LIFT.test(name) || /female/i.test(name))) continue
+    if (!custom && !selection?.prescribed?.(e.id) && (!OK_CAT.has(e.cat) || NOT_A_LIFT.test(name) || /female/i.test(name))) continue
     if (!custom && !n && !hasBall && NEEDS_BALL.test(name)) continue
     // Dips need bars, which no profile can tick yet (the pull-up bar's tower usually has them):
     // without one, only the bench, chair and floor kinds. Your own logged dips always stay.
@@ -176,7 +176,9 @@ export function buildSession (S, { terms = [], minutes = 40, seed = 1, now = Dat
     const open = fresh.filter(m => hits[m] < cap(m))
     if (!open.length) break
     const m = [...open].sort((a, b) => hits[a] - hits[b] || fresh.indexOf(a) - fresh.indexOf(b))[0]
-    const c = pool.find(p => !taken.has(p.e.id) && !moves.has(movementOf(p.e))
+    const c = pool.find(p => !taken.has(p.e.id)
+      && (!moves.has(movementOf(p.e)) || selection?.prescribed?.(p.e.id))
+      && (!selection?.ready || selection.ready(p.e.id, picks))
       && (selection ? p.main.some(mm => open.includes(mm)) : p.main.includes(m)))
     if (!c) { hits[m] = cap(m); continue }
     const cfg = pickConfig(S, c.e, c.compound)

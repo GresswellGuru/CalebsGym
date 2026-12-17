@@ -2425,7 +2425,7 @@ function ActiveWorkout() {
     const m = modeAt(idx)
     const cardioEntry = m === 'cardio'
     let exJustDone = false, workoutDone = false, checked = false
-    update(s => {
+    const saved = update(s => {
       const e = s.active.entries[idx]
       // A per-side tick flips just that side; the row's own `done` (both sides) is then
       // recomputed by toggleSide, so every completion check below still reads a single boolean.
@@ -2455,6 +2455,10 @@ function ActiveWorkout() {
         }
       }
     }, true)
+    if (saved === false) {
+      useUI.getState().toast('Complete the prescribed prerequisites or review the remaining workout.')
+      return
+    }
     if (editing) return
     if (checked && !quiet) cheerRecord(idx, i)
     if (workoutDone) workoutCompleteSheet()

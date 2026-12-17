@@ -3,7 +3,8 @@ import type { Exercise } from '../../types/library.ts'
 import { allExercises, exOr } from '../exercises.ts'
 import { accessoriesOf, exAvailable, kitOf } from '../equipment.js'
 import { hasCompletedWork, isWarmupRow } from '../workout-model.ts'
-import { currentLimits, planFromProfile, withinRowBounds } from './plan.js'
+import { currentLimits, planFromProfile } from './plan.js'
+import { prerequisiteDone, readRehabRules, rehabProgress, withinRowBounds } from './rehab.js'
 import { readCoachProfile, recordCoachEvent } from './profile.js'
 
 type Swelling = 'unknown' | 'less' | 'same' | 'more'
@@ -79,16 +80,12 @@ export function previewWorkoutAdaptation(state: SessionProfile,
   // Zero minutes still evaluates restrictions and goals for the feedback, with no time to fit a row.
   const proposal = planFromProfile(nextState, { now, day: active.d, minutes: minutes || Number.EPSILON,
     remaining: { exclude, minimums, leadingRestSec } })
-  const entries = kept.slice()
   const plannedEntries: Entry[] = proposal.entries
+  const entries = kept.filter(entry => !plannedEntries.some(planned => planned.id === entry.id))
   for (const planned of plannedEntries) {
     plannedIds.add(planned.id)
-    const index = entries.findIndex(entry => entry.id === planned.id)
-    if (index < 0) entries.push(planned)
-    else {
-      const entry = entries[index]!
-      entries[index] = { ...entry, ...planned, sets: [...entry.sets, ...planned.sets], noProg: true }
-    }
+    const logged = kept.find(entry => entry.id === planned.id)
+    entries.push(logged ? { ...logged, ...planned, sets: [...logged.sets, ...planned.sets], noProg: true } : planned)
   }
   const unfinished = entries.findIndex(entry => entry.sets.some(row => !hasCompletedWork(row) && !isWarmupRow(row)))
   return {
@@ -97,6 +94,8 @@ export function previewWorkoutAdaptation(state: SessionProfile,
       coach: { minutes, skipped, unavailable, plannedIds: [...plannedIds] },
     },
     minutes: proposal.minutes,
+    rehab: 'rehab' in proposal ? proposal.rehab : undefined,
+    prescriptionRevisions: 'prescriptionRevisions' in proposal ? proposal.prescriptionRevisions : undefined,
     reason: proposal.reason,
     minimumShortfalls: 'minimumShortfalls' in proposal ? proposal.minimumShortfalls : undefined,
     reduced: 'reduced' in proposal && proposal.reduced,
@@ -115,22 +114,41 @@ export function coachedEditAllowed(previous: SessionProfile, state: SessionProfi
   const after = state.active
   if (!before?.coach || after?.id !== before.id || before === after) return true
   if (!after.coach || !same(before.coach, after.coach) || before.entries.length !== after.entries.length) return false
-  let limits: ReturnType<typeof currentLimits>['exercises'] | undefined
+  let clinical: ReturnType<typeof currentLimits> | undefined
+  const policy = () => clinical ??= currentLimits(state, now)
+  let rules: ReturnType<typeof readRehabRules> | undefined
+  const rehabRules = () => {
+    const { prescription } = policy()
+    if (rules === undefined) rules = prescription ? readRehabRules(prescription) : null
+    return rules
+  }
   return before.entries.every((entry, i) => {
     const next = after.entries[i]
     if (!next || entry.id !== next.id || entry.sg !== next.sg || (entry.noProg && !next.noProg)
       || !same(entry.target, next.target) || !same(entry.planned, next.planned) || !same(entry.plan, next.plan)
       || entry.sets.length !== next.sets.length) return false
-    let openEdit = false
+    let openEdit = false, newCompletion = false
     const sameShape = entry.sets.every((row, j) => {
       const changed = next.sets[j]
       if (!changed || !same(rowShape(row), rowShape(changed))) return false
+      if (!hasCompletedWork(row) && hasCompletedWork(changed)) newCompletion = true
       if (!hasCompletedWork(changed) && (hasCompletedWork(row) || row.r !== changed.r || row.w !== changed.w)) openEdit = true
       return true
     })
-    if (!sameShape || !openEdit) return sameShape
-    limits ??= currentLimits(state, now).exercises
-    return openRowsWithinLimits(state, after, next, limits)
+    if (!sameShape || (!openEdit && !newCompletion)) return sameShape
+    const rules = rehabRules()
+    const { exercises, prescription } = policy()
+    if (newCompletion) {
+      if (!rules || !openRowsWithinLimits(state, before, entry, exercises)) return false
+      if (!(rules.dependencies.get(entry.id) || []).every(id => prerequisiteDone(before, id, rules, prescription.exercises, state.unit))) return false
+    }
+    if (rules?.timing.has(entry.id)) {
+      // An undone row rejoins the open prescription and must still be eligible.
+      const snapshot = newCompletion ? before : after
+      const { available } = rehabProgress(state, rules, now, snapshot)
+      if (!openDoseAllowed(newCompletion ? entry : next, available.get(entry.id))) return false
+    }
+    return !openEdit || openRowsWithinLimits(state, after, next, exercises)
   })
 }
 
@@ -153,11 +171,28 @@ function openRowsWithinLimits(state: SessionProfile, active: Active, entry: Entr
     && open.every(row => withinRowBounds(row, allowed, state.unit))
 }
 
+function openDoseAllowed(entry: Entry, dose: { minimum: number; count: number; reps: number } | undefined) {
+  const open = entry.sets.filter(row => !hasCompletedWork(row))
+  if (!open.length) return true
+  const work = open.filter(row => !isWarmupRow(row))
+  return !!dose && work.length === dose.minimum - dose.count && work.every(row => (row.r ?? 0) >= dose.reps)
+}
+
 export function coachedWorkNeedsReview(state: SessionProfile, now: number) {
   const active = state.active
   if (!active?.coach) return false
-  const { exercises } = currentLimits(state, now)
-  return active.entries.some(entry => !openRowsWithinLimits(state, active, entry, exercises))
+  const { exercises, prescription } = currentLimits(state, now)
+  const rules = prescription ? readRehabRules(prescription) : null
+  if (!rules) return active.entries.some(entry => entry.sets.some(row => !hasCompletedWork(row)))
+  const { available } = rehabProgress(state, rules, now, active)
+  const earlier: Entry[] = []
+  return active.entries.some(entry => {
+    const open = entry.sets.some(row => !hasCompletedWork(row))
+    const orderingOK = (rules.dependencies.get(entry.id) || []).every(id => earlier.some(previous => previous.id === id))
+    earlier.push(entry)
+    return open && (!orderingOK || !openRowsWithinLimits(state, active, entry, exercises)
+      || (rules.timing.has(entry.id) && !openDoseAllowed(entry, available.get(entry.id))))
+  })
 }
 
 export function coachedWorkoutForHistory(state: SessionProfile, now: number) {

@@ -45,3 +45,75 @@ it('checks the realized linear increase and the warmup rows against the prescrip
   expect(plan({ maxRows: 3 }).entries).toEqual([])
   expect(plan({ allowProgression: false }).entries[0].plan.kind).toBe('off')
 })
+
+const hour = 3600000
+const scheduled = {
+  ...limits, minWorkRows: 2,
+  rehab: { startsAt: now - 3 * hour, intervalHours: 24, windowHours: 6, recoveryHours: 20, reps: 8 },
+}
+const rehabPlan = (input = state, options = {}, exercises = { [chest]: limits, [alternate]: scheduled }) =>
+  planWorkout(input, { ...request, ...options, prescription: { ...request.prescription, validUntil: (options.now ?? now) + hour, exercises } })
+
+it('prioritises due rehab without a goal and flags a dose that cannot fit', () => {
+  const proposal = rehabPlan(state, { goals: request.goals.slice(0, 1), minutes: 7 })
+  expect(proposal.entries.map(e => e.id)).toEqual([alternate])
+  expect(proposal.entries[0].sets.map(row => row.r)).toEqual([8, 8])
+  expect(rehabPlan(state, { minutes: 2 }).rehab).toContainEqual(expect.objectContaining({
+    id: alternate, status: 'deferred', planned: false,
+  }))
+})
+
+it('uses only the current window and never makes up missed or partially completed doses', () => {
+  const options = { goals: [], now: now + 48 * hour, minutes: 60 }
+  const next = rehabPlan(state, options)
+  expect(next.entries[0].sets).toHaveLength(2)
+  expect(next.rehab.map(slot => slot.status)).toEqual(['missed', 'due'])
+  for (const minutes of [15, 30, 45, 60]) {
+    const proposal = rehabPlan(state, { ...options, minutes })
+    expect(proposal.entries).toEqual(next.entries)
+    expect(proposal.minutes).toBe(next.minutes)
+  }
+  const start = options.now - hour
+  const log = sets => ({ ...state, workouts: [{ id: 'actual', d: '2026-11-08', start, end: start + 60000,
+    entries: [{ id: alternate, sets }] }] })
+  const actual = { r: 8, w: 0, done: true }
+  const partial = rehabPlan(log([actual, { ...actual, r: 7 }, { ...actual, done: false }]), options)
+  expect(partial.entries).toEqual([])
+  expect(partial.rehab.at(-1)).toMatchObject({ status: 'partial', completedRows: 1, planned: false })
+  const completed = rehabPlan(log([actual, actual]), options)
+  expect(completed.entries).toEqual([])
+  expect(completed.rehab.at(-1)).toMatchObject({ status: 'completed', completedRows: 2 })
+  expect(rehabPlan(state, { ...options, now: now + 4 * hour }).rehab.at(-1).status).toBe('missed')
+})
+
+it('defers an open window until recovery from earlier work is complete', () => {
+  const start = now - 4 * hour
+  const workouts = [{ id: 'outside', start, end: start + 60000,
+    entries: [{ id: alternate, sets: [{ r: 1, done: true }] }] }]
+  expect(rehabPlan({ ...state, workouts }, { goals: [] }).rehab.at(-1)).toMatchObject({
+    status: 'deferred', planned: false,
+  })
+  expect(rehabPlan(state, { now: now + 3 * hour - 60000, goals: [] }).entries).toEqual([])
+})
+
+it('requires every approved member of an explicitly referenced block before the dependent', () => {
+  const prescription = { ...request.prescription, validUntil: now + hour,
+    exercises: { [chest]: limits, [alternate]: { ...scheduled, afterBlocks: ['primer'] } },
+    blocks: { primer: { exercises: [chest] } },
+  }
+  const input = { ...request, goals: [], minutes: 30, prescription }
+  expect(planWorkout(state, input).entries.map(entry => entry.id)).toEqual([chest, alternate])
+  const invalid = { ...prescription, blocks: { primer: { exercises: [alternate] } } }
+  expect(planWorkout(state, { ...input, prescription: invalid })).toMatchObject({
+    reason: 'invalid-rehab-prescription', entries: [],
+  })
+})
+
+it('applies a named block dependency to every exercise in the dependent block', () => {
+  const prescription = { ...request.prescription, validUntil: now + hour,
+    exercises: { [chest]: limits, [alternate]: scheduled },
+    blocks: { primer: { exercises: [chest] }, rehab: { exercises: [alternate], after: ['primer'] } },
+  }
+  const proposal = planWorkout(state, { ...request, goals: [], minutes: 30, prescription })
+  expect(proposal.entries.map(entry => entry.id)).toEqual([chest, alternate])
+})

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { previewWorkoutAdaptation } from './adapt.ts'
+import { coachedEditAllowed, previewWorkoutAdaptation } from './adapt.ts'
 import { recordCoachEvent } from './profile.js'
 
 const now = Date.parse('2026-11-06T12:00:00Z')
@@ -34,9 +34,9 @@ it('cuts a 45-minute workout to 15 remaining minutes and uses its actuals to pri
   expect(state.active.entries[0].sets).toHaveLength(2)
 })
 
-function approve(state, exercises) {
+function approve(state, exercises, validUntil = now + 3600000) {
   recordCoachEvent(state, { kind: 'prescription', id: 'updated', at: now - 1000, value: {
-    validUntil: now + 60000, maxCheckInAgeMs: 60000, exercises,
+    validUntil, maxCheckInAgeMs: 60000, exercises,
   } })
 }
 
@@ -76,7 +76,7 @@ it('keeps historical actuals and checks reduced work and warmups against the lat
   expect(result.checkInEvents.some(event => event.id === 'symptoms')).toBe(true)
   expect(state.fitnessCoachEvents.some(event => event.id === 'symptoms')).toBe(false)
 
-  const expired = previewWorkoutAdaptation(state, { now: now + 60000, minutes: 30 })
+  const expired = previewWorkoutAdaptation(state, { now: now + 3600000, minutes: 30 })
   expect(expired.reason).toBe('approval-unavailable')
   expect(expired.active.entries.map(entry => entry.sets)).toEqual([[actual]])
 })
@@ -126,4 +126,49 @@ it('rejects progression beyond the approved load and counts logged warmups again
   const capped = previewWorkoutAdaptation(state, { now, minutes: 60 })
   expect(capped.active.entries).toEqual(state.active.entries)
   expect(capped.reason).toBe('no-safe-session')
+})
+
+it('preserves a partial rehabilitation dose and defers the rest after a skip or time cut', () => {
+  const state = setup()
+  approve(state, { [chest]: { ...limits, minWorkRows: 2,
+    rehab: { startsAt: now - 3600000, intervalHours: 24, windowHours: 4, reps: 7 } },
+  [other]: { ...limits, after: [chest] } })
+  const short = previewWorkoutAdaptation(state, { now, minutes: 0 })
+  expect(short.active.entries[0].sets).toEqual([actual])
+  expect(short.rehab).toEqual([expect.objectContaining({ id: chest, status: 'partial', planned: false })])
+  expect(previewWorkoutAdaptation(state, { now, minutes: 30, skip: chest }).active.entries.map(e => e.id))
+    .toEqual([chest])
+  const resumed = previewWorkoutAdaptation(state, { now, minutes: 30 })
+  expect(resumed.active.entries.map(e => e.id)).toEqual([chest, other])
+  expect(resumed.active.entries[0].sets).toEqual([actual, expect.objectContaining({ r: 7, done: false })])
+  expect(resumed.rehab[0]).toMatchObject({ status: 'partial', planned: true })
+})
+
+it('rejects out-of-order ticks and edits that reduce the scheduled rep dose', () => {
+  const state = setup()
+  approve(state, { [chest]: { ...limits, minWorkRows: 2,
+    rehab: { startsAt: now - 3600000, intervalHours: 24, windowHours: 4, reps: 7 } },
+  [other]: { ...limits, after: [chest] } }, now + 5 * 3600000)
+  state.active = previewWorkoutAdaptation(state, { now, minutes: 30 }).active
+  const complete = (source, entry, index, changes) => {
+    const next = structuredClone(source)
+    Object.assign(next.active.entries[entry].sets[index], changes)
+    return next
+  }
+  expect(coachedEditAllowed(state, complete(state, 1, 0, { done: true }), now)).toBe(false)
+  expect(coachedEditAllowed(state, complete(state, 0, 1, { r: 6 }), now)).toBe(false)
+  const prerequisiteDone = complete(state, 0, 1, { done: true })
+  expect(coachedEditAllowed(state, prerequisiteDone, now)).toBe(true)
+  expect(coachedEditAllowed(prerequisiteDone, complete(prerequisiteDone, 1, 0, { done: true }), now)).toBe(true)
+  expect(coachedEditAllowed(state, prerequisiteDone, now + 4 * 3600000)).toBe(false)
+})
+
+it('can add a newly due exercise to an active workout that has yet to attempt it', () => {
+  const state = setup()
+  approve(state, { [chest]: limits, [other]: { ...limits, minWorkRows: 2,
+    rehab: { startsAt: now - 500, intervalHours: 24, windowHours: 4, reps: 8 } } })
+  const proposal = previewWorkoutAdaptation(state, { now, minutes: 30 })
+  expect(proposal.active.entries.map(entry => entry.id)).toEqual([chest, other])
+  expect(proposal.active.entries[1].sets).toHaveLength(2)
+  expect(proposal.rehab).toEqual([expect.objectContaining({ id: other, status: 'due', planned: true })])
 })

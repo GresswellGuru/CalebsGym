@@ -9,6 +9,7 @@ import { planFromProfile } from '../lib/fitness-coach/plan.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
 import { CoachRecoveryFields, swellingLabels } from './CoachRecoveryFields.jsx'
+import { PrescribedWorkStatus } from './PrescribedWorkStatus.jsx'
 import { Thumb } from './Media.jsx'
 import { Button, Segmented } from './ui.jsx'
 
@@ -41,6 +42,7 @@ function blockedMessage(reason) {
     case 'goals-unavailable': return 'Set training goals in your coaching setup first.'
     case 'recovery-needed': return 'Recovery information is missing, uncertain, or out of date. Update your check-in to try again.'
     case 'symptoms-restricted': return 'Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.'
+    case 'invalid-rehab-prescription': return 'Ask your clinician to review the rehabilitation timing or dependencies.'
     case 'preview-changed': return 'The prescription or workout inputs changed. Generate a new preview before starting.'
     case 'no-approved-deficit': return 'No approved exercise matches an outstanding goal.'
     case 'check-in-time': return 'A newer check-in is already recorded. Check the device time and reopen this sheet.'
@@ -62,7 +64,8 @@ function AdaptiveWorkout({ close }) {
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
   const [preview, setPreview] = useState(null)
   const [blocked, setBlocked] = useState(null)
-  const change = fn => { fn(); setPreview(null); setBlocked(null) }
+  const [rehab, setRehab] = useState(null)
+  const change = fn => { fn(); setPreview(null); setBlocked(null); setRehab(null) }
   const edit = () => change(() => setDraft({ pain: '', swelling: 'unknown' }))
 
   const generate = () => {
@@ -77,6 +80,7 @@ function AdaptiveWorkout({ close }) {
       } catch {
         setPreview(null)
         setBlocked('check-in-time')
+        setRehab(null)
         return
       }
       setDraft(null)
@@ -87,6 +91,7 @@ function AdaptiveWorkout({ close }) {
     const proposal = planFromProfile(useStore.getState().S, { minutes: Number(minutes), now, day })
     setPreview(proposal.entries.length ? { ...proposal, day, unit: useStore.getState().S.unit } : null)
     setBlocked(proposal.reason)
+    setRehab(proposal.rehab)
   }
 
   return <div className="sb" data-adaptive-workout>
@@ -117,10 +122,12 @@ function AdaptiveWorkout({ close }) {
       <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>
       <ul>{[...new Set(prescriptionRevisions)].map(id => <li key={id}>{id}</li>)}</ul>
     </details>}
+    <PrescribedWorkStatus slots={rehab} />
     {preview && <div data-adaptive-preview>
       <div className="small muted sb-total" role="status">{t('About {0} min, {1}.', Math.ceil(preview.minutes),
         tn('{0} exercise', '{0} exercises', preview.entries.length))}</div>
-      <p className="small muted">{preview.minimum ? 'Prioritises goals below their training minimum.'
+      <p className="small muted">{preview.rehab?.some(slot => slot.planned) ? 'Prioritises rehabilitation due in this window.'
+        : preview.minimum ? 'Prioritises goals below their training minimum.'
         : 'Prioritises outstanding training goals.'}{preview.reduced && ' Load reduced for this check-in.'}</p>
       <div className="list sb-list">{preview.entries.map(entry => {
         const ex = exOr(entry.id)
@@ -138,7 +145,7 @@ function AdaptiveWorkout({ close }) {
     </div>}
     <div className="sb-actions">
       {preview ? <Button variant="primary" icon="play" onClick={() => startCoachedSession({ minutes: Number(minutes), preview }, {
-        close, onBlocked: reason => { setPreview(null); setBlocked(reason) },
+        close, onBlocked: (reason, slots) => { setPreview(null); setBlocked(reason); setRehab(slots) },
       })}>{t('Start workout')}</Button>
         : <Button variant="primary" disabled={!validMinutes(Number(minutes))} onClick={generate}>Generate workout</Button>}
     </div>

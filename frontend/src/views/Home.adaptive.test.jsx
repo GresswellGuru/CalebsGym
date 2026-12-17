@@ -244,3 +244,45 @@ it('blocks native prescription edits past the cap and keeps an actual outside it
     noProg: true, sets: [{ ...original[0], w: 40, done: true }, ...original.slice(1)],
   })
 })
+
+it('shows due and deferred rehabilitation in native previews and retains a partial dose offline', () => {
+  seed()
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  useStore.getState().update(s => {
+    const at = Date.now()
+    const { value } = s.fitnessCoachEvents.find(event => event.id === 'p')
+    recordCoachEvent(s, { kind: 'prescription', id: 'synthetic-schedule', at, value: {
+      ...value, validUntil: at + 3600000,
+      exercises: { ...value.exercises, '0025': { ...value.exercises['0025'], minWorkRows: 2,
+        rehab: { startsAt: at - 3600000, intervalHours: 24, windowHours: 3, reps: 8 } } },
+    } })
+  })
+  mount(true)
+  click('Adaptive workout')
+  click('Custom')
+  const input = host.querySelector('[data-adaptive-workout] input')
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '1')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  click('Generate workout')
+  expect(host.textContent).toContain('Due dose deferred')
+  expect(button('Start workout')).toBeUndefined()
+  click('15 min')
+  click('Generate workout')
+  expect(host.textContent).toContain('Due dose planned')
+  click('Start workout')
+  act(() => {
+    useStore.getState().update(s => {
+      s.active.entries[0].sets[0].done = true
+      s.active.entries[0].sets[0].at = Date.now()
+    })
+    finishWorkoutNow()
+    useUI.getState().closeAll()
+  })
+  click('Adaptive workout')
+  click('Generate workout')
+  expect(host.textContent).toContain('Partially completed (1/2 work sets)')
+  expect(host.textContent).toContain('with your clinician before rescheduling')
+  expect(fetch).not.toHaveBeenCalled()
+})

@@ -1,5 +1,7 @@
+import { readRehabRules, rehabProgress, prerequisiteDone, withinRowBounds } from './rehab.js'
+import { musclesOf } from '../muscles.ts'
 import { readCoachProfile } from './profile.js'
-import { isAssisted, isDistanceEx } from '../exercises.ts'
+import { allExercises, isAssisted, isDistanceEx } from '../exercises.ts'
 import { buildSession } from '../session-builder.js'
 import { buildPlannedEntry } from '../session-start.js'
 import { hasCompletedWork, isWarmupRow } from '../workout-model.ts'
@@ -20,22 +22,12 @@ function sessionCoverage(workouts, goal, now, active) {
   return { coverage: sessions.size, credited }
 }
 
-// This slice supports straight reps rows. Bounds apply to all rows, including warmups.
-// The cap is on recorded external load, using the profile unit and the exercise's load convention.
-export function withinRowBounds(row, limits, unit) {
-  if (!row || !limits || !['kg', 'lb'].includes(unit)) return false
-  const capKg = Math.min(limits.maxKg, limits.reducedKg ?? limits.maxKg)
-  return Number.isFinite(capKg) && !row.side && !row.sides && !row.drops?.length && !row.clusters?.length
-    && !row.max && !row.failure && Number.isInteger(limits.maxReps) && Number.isInteger(row.r) && row.r >= 1 && row.r <= limits.maxReps
-    && (row.w == null || (Number.isFinite(row.w) && row.w >= 0
-      && row.w * (unit === 'lb' ? LB_TO_KG : 1) <= capKg))
-}
-
-function assessEntry(state, cfg, limits, day, remaining) {
+function assessEntry(state, cfg, limits, day, remaining, dose) {
   if (cfg.mode !== 'reps' || isAssisted(cfg.id) || isDistanceEx(cfg.id) || !limits || !['kg', 'lb'].includes(state.unit)) return null
   const { maxKg, maxReps, maxRows, minWorkRows = 1 } = limits
   if (!Number.isFinite(maxKg) || maxKg < 0
     || ![maxReps, maxRows, minWorkRows].every(x => Number.isInteger(x) && x >= 1)) return null
+  if (dose) cfg = { ...cfg, sets: dose.minimum, reps: dose.targetReps ?? cfg.reps }
   const kg = state.unit === 'lb' ? LB_TO_KG : 1
   const snapshot = { ...state, active: { d: day } }
   let noProg = limits.allowProgression !== true
@@ -67,8 +59,8 @@ function assessEntry(state, cfg, limits, day, remaining) {
   }
   if (!sets.length || (!remaining && sets.length > maxRows)
     || sets.some(row => !withinRowBounds(row, limits, state.unit))) return null
-  const workRest = remaining ? restSecFor([built], [0], state.restSec) : cfg.restSec
-  const transition = remaining ? transitionRestFor([built], [0], state.nextRestSec) ?? workRest : 0
+  const workRest = remaining || dose ? restSecFor([built], [0], state.restSec) : cfg.restSec
+  const transition = remaining || dose ? transitionRestFor([built], [0], state.nextRestSec) ?? workRest : 0
   const setup = Math.max(90, transition, remaining?.leadingRestSec ?? 0)
   const minutesFor = rows => (rows.reduce((total, row) => total + Math.max(35, row.r * 4), 0)
     + rows.slice(0, -1).reduce((total, row, index) => total + (ownSetRest(row)
@@ -85,15 +77,28 @@ function assessEntry(state, cfg, limits, day, remaining) {
     // a progression baseline for the rebuilt target.
     if (completed.length || remaining.previous?.noProg) noProg = true
   }
-  if (sets.filter(row => !isWarmupRow(row)).length < Math.max(1, minWorkRows - qualifyingWork)) return null
+  const remainingWork = sets.filter(row => !isWarmupRow(row))
+  if (dose && (remainingWork.length !== dose.minimum - dose.count
+    || remainingWork.some(row => row.r < dose.reps))) return null
+  if (remainingWork.length < Math.max(1, minWorkRows - qualifyingWork)) return null
   return { entry: { id: cfg.id, ...built, sets, ...(noProg || deload ? { noProg: true } : {}) }, minutes }
 }
 
-export function planWorkout(state, { now, day, minutes, goals, prescription, remaining }) {
+export function planWorkout(state, { now, day, minutes, goals, prescription, remaining, prescribedExercises }) {
   if (!Number.isFinite(now) || !Array.isArray(goals) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || !Number.isFinite(minutes) || minutes <= 0)
     return empty('invalid-request')
-  if (!Number.isFinite(prescription?.validUntil) || now >= prescription.validUntil || !prescription.exercises)
-    return empty('approval-unavailable')
+  if (!prescription?.exercises) return empty('approval-unavailable')
+  const configured = prescribedExercises || prescription.exercises
+  const rules = readRehabRules({ ...prescription, exercises: configured })
+  if (!rules) return empty('invalid-rehab-prescription')
+  const active = remaining ? state.active : null
+  const rehab = rehabProgress(state, rules, now, active)
+  const report = picks => rehab.slots.length ? { rehab: rehab.slots.map(slot => {
+    const planned = slot.due && picks.some(pick => pick.id === slot.id)
+    return { ...slot, planned, status: planned && slot.status === 'deferred' ? 'due' : slot.status }
+  }) } : {}
+  if (!Number.isFinite(prescription.validUntil) || now >= prescription.validUntil)
+    return { ...empty('approval-unavailable'), ...report([]) }
   const priorities = new Map()
   const terms = new Set()
   const outstanding = []
@@ -114,7 +119,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     outstanding.push({ goal, minimum: minimum > coverage })
     for (const term of goal.muscles) terms.add(term)
     for (const id of new Set(goal.exerciseIds)) {
-      if (!Object.hasOwn(prescription.exercises, id)) continue
+      if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id)) continue
       const score = priorities.get(id) || { minimum: 0, ideal: 0 }
       if (minimum > coverage) score.minimum += goal.priority * ((minimum - coverage) / minimum)
       score.ideal += goal.priority * (deficit / goal.target)
@@ -122,17 +127,56 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     }
   }
   if (remaining) for (const [id, minimum] of remaining.minimums) {
-    if (!Object.hasOwn(prescription.exercises, id)) continue
+    if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id)) continue
     for (const goal of goals) {
       if (goal.exerciseIds.includes(id)) goal.muscles.forEach(term => terms.add(term))
     }
     priorities.set(id, { ...priorities.get(id), required: minimum })
   }
-  if (!terms.size || !priorities.size) return { ...empty('no-approved-deficit'),
+  const explicit = new Set(), required = new Set()
+  const finished = id => prerequisiteDone(active, id, rules, configured, state.unit)
+  const eligible = id => Object.hasOwn(prescription.exercises, id)
+    && !remaining?.exclude?.includes(id) && (!rules.timing.has(id) || rehab.available.has(id))
+  function collectPrerequisites(id, needed) {
+    if (!eligible(id)) return false
+    for (const prerequisite of rules.dependencies.get(id) || []) {
+      if (finished(prerequisite) || needed.has(prerequisite)) continue
+      if (!collectPrerequisites(prerequisite, needed)) return false
+      needed.add(prerequisite)
+    }
+    return true
+  }
+  function comparePriority(a, b) {
+    return Number(!!b.rehab) - Number(!!a.rehab)
+      || (a.rehab && b.rehab ? a.deadline - b.deadline : 0) || Number(!!b.required) - Number(!!a.required)
+      || (b.minimum || 0) - (a.minimum || 0) || (b.ideal || 0) - (a.ideal || 0)
+  }
+  for (const [id, dose] of rehab.available) {
+    priorities.set(id, { rehab: true, deadline: dose.end })
+    explicit.add(id)
+    required.add(id)
+  }
+  for (const [id, score] of [...priorities].sort(([, a], [, b]) => comparePriority(a, b))) {
+    const needed = new Set()
+    if (!collectPrerequisites(id, needed)) {
+      priorities.delete(id)
+      continue
+    }
+    for (const prerequisite of needed) {
+      const existing = priorities.get(prerequisite)
+      if (!existing || comparePriority(score, existing) < 0) priorities.set(prerequisite, score)
+      explicit.add(prerequisite)
+      required.add(prerequisite)
+    }
+    if (rules.dependencies.has(id)) explicit.add(id)
+  }
+  if (explicit.size) for (const ex of allExercises(state)) {
+    if (!explicit.has(ex.id) || !priorities.has(ex.id)) continue
+    for (const [muscle, weight] of Object.entries(musclesOf(ex))) if (weight >= 1) terms.add(muscle)
+  }
+  if (!terms.size || !priorities.size) return { ...empty('no-approved-deficit'), ...report([]),
     ...(remaining ? { minimumShortfalls: deferredMinimums + outstanding.filter(x => x.minimum).length } : {}) }
   const previous = new Map(remaining ? state.active.entries.map(entry => [entry.id, entry]) : [])
-  const comparePriority = (a, b) => Number(!!b.required) - Number(!!a.required)
-    || (b.minimum || 0) - (a.minimum || 0) || (b.ideal || 0) - (a.ideal || 0)
   const ranked = [...priorities.entries()].sort(([, a], [, b]) => comparePriority(a, b))
   const ranks = new Map()
   let rank = ranked.length
@@ -145,21 +189,29 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     now, today: day, minutes, terms: [...terms], exclude: remaining?.exclude,
     selection: {
       priority: id => (ranks.get(id) || 0) * 2 + (ranks.has(id) && previous.has(id) ? 1 : 0),
+      prescribed: id => explicit.has(id),
+      ready: (id, picks) => (rules.dependencies.get(id) || [])
+        .every(prerequisite => finished(prerequisite) || picks.some(pick => pick.id === prerequisite)),
       assess: (cfg, budget, picks) => {
-        if (!remaining) return assessEntry(state, cfg, prescription.exercises[cfg.id], day)
-        if (!priorities.get(cfg.id)?.required && !outstanding.some(({ goal }) => goal.exerciseIds.includes(cfg.id)
-          && !picks.some(pick => goal.exerciseIds.includes(pick.id)))) return null
+        const dose = rehab.available.get(cfg.id)
+        if (remaining && !required.has(cfg.id) && !priorities.get(cfg.id)?.required
+          && !outstanding.some(({ goal }) => goal.exerciseIds.includes(cfg.id)
+            && !picks.some(pick => goal.exerciseIds.includes(pick.id)))) return null
         const entry = previous.get(cfg.id)
-        return assessEntry(state, cfg, prescription.exercises[cfg.id], day, {
-          budget, leadingRestSec: picks.length ? 0 : remaining.leadingRestSec, previous: entry, completed: (entry?.sets || []).filter(hasCompletedWork),
-        })
+        const assessed = assessEntry(state, cfg, prescription.exercises[cfg.id], day, remaining && {
+          budget, leadingRestSec: picks.length ? 0 : remaining.leadingRestSec, previous: entry,
+          completed: (entry?.sets || []).filter(hasCompletedWork),
+        }, dose)
+        if (dose && assessed && now + (minutes - budget + assessed.minutes) * 60000 >= Math.min(dose.end, prescription.validUntil)) return null
+        return assessed
       },
     },
   })
   const minimumShortfalls = deferredMinimums + outstanding.filter(({ goal, minimum }) => minimum
     && !session.picks.some(pick => goal.exerciseIds.includes(pick.id))).length
-  if (!session.picks.length) return { ...empty('no-safe-session'), ...(remaining ? { minimumShortfalls } : {}) }
+  if (!session.picks.length) return { ...empty('no-safe-session'), ...report([]), ...(remaining ? { minimumShortfalls } : {}) }
   return {
+    ...report(session.picks),
     entries: session.picks.map(pick => pick.assessed.entry),
     minutes: session.minutes,
     reason: null,
@@ -203,14 +255,15 @@ export function currentLimits(state, now) {
 }
 
 export function planFromProfile(state, options) {
-  const { goals, prescription, conflicts, recovery, exercises } = currentLimits(state, options.now)
+  const { goals, prescription, conflicts, recovery, exercises, prescriptionRevisions } = currentLimits(state, options.now)
   if (conflicts.includes('prescription')) return empty('prescription-conflict')
   if (conflicts.includes('goals')) return empty('goals-conflict')
   if (!prescription) return empty('approval-unavailable')
-  if (!goals) return empty('goals-unavailable')
+  if (!goals && !Object.values(prescription.exercises || {}).some(bounds => bounds?.rehab !== undefined))
+    return empty('goals-unavailable')
   const configured = Object.entries(prescription.exercises || {})
   const proposal = planWorkout(state, {
-    ...options, goals: goals.map(goal => ({ ...goal, target: goal?.ideal })),
+    ...options, prescribedExercises: prescription.exercises, goals: (goals || []).map(goal => ({ ...goal, target: goal?.ideal })),
     prescription: { ...prescription, exercises },
   })
   const uncertainRecovery = recovery.status !== 'fresh'
@@ -220,5 +273,5 @@ export function planFromProfile(state, options) {
   if (recovery.status === 'fresh' && proposal.reason === 'no-approved-deficit'
     && configured.some(([id, bounds]) => bounds?.response && !exercises[id]))
     return { ...proposal, reason: 'symptoms-restricted' }
-  return { ...proposal, reduced: proposal.entries.some(entry => exercises[entry.id]?.reducedKg != null) }
+  return { ...proposal, prescriptionRevisions, reduced: proposal.entries.some(entry => exercises[entry.id]?.reducedKg != null) }
 }

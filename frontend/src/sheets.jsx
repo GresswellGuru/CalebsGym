@@ -4458,8 +4458,13 @@ export function startBuiltSession(cfgs, name, close) {
 export function startCoachedSession({ minutes, preview }, { close, onBlocked } = {}) {
   startOneOffSession(null, close, (state, now, day) => {
     const proposal = planFromProfile(state, { minutes, now, day })
-    if (!proposal.entries.length) onBlocked?.(proposal.reason)
-    else if (preview && (preview.day !== day || preview.unit !== state.unit || JSON.stringify(preview.entries) !== JSON.stringify(proposal.entries))) {
+    if (!proposal.entries.length) {
+      if (proposal.rehab) onBlocked?.(proposal.reason, proposal.rehab)
+      else onBlocked?.(proposal.reason)
+    } else if (preview && (preview.day !== day || preview.unit !== state.unit
+      || JSON.stringify(preview.entries) !== JSON.stringify(proposal.entries)
+      || (preview.prescriptionRevisions && JSON.stringify(preview.prescriptionRevisions) !== JSON.stringify(proposal.prescriptionRevisions))
+      || JSON.stringify(preview.rehab) !== JSON.stringify(proposal.rehab))) {
       onBlocked?.('preview-changed')
       return []
     }
