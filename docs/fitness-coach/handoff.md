@@ -10,7 +10,7 @@ The pinned upstream baseline had two reproducible StreakCalendar failures at a m
 
 ## Device and deployment acceptance
 
-Deferred until the physical Android phone and private laptop are available.
+Start with the [phone-only Android checklist](android-acceptance.md). Its local checks can run on the Galaxy S22 during travel. The connected checks below need the private laptop or Personal HQ.
 
 - [ ] Start the upstream laptop deployment with a persistent data directory, verify private access, pair the phone and validate authentication.
 - [ ] Record a stock workout in airplane mode, force-stop and reopen the app, then check set flags, history and the workout ID.
@@ -132,3 +132,9 @@ Verification on Node 26 passed 219 MCP tests, 72 focused API tests and 227 front
 ## Release review
 
 Use the [release-readiness assessment](release-readiness.md) for the current Android decision, verification results and outstanding device gates. The historical API regression covers two prescription and goal versions, atomic rejection, same-mode corrections and concurrent retries. The dependency fixes are in the three application lockfiles. Keep production data and credentials out of browser seeds, support logs and ChatGPT trials.
+
+## Android sideload acceptance kit
+
+The [Galaxy S22 checklist](android-acceptance.md) records the exact source revision, signer and SHA-256 for the fresh 1.4.7 sideload debug build. Use **Use on this device** and a single [synthetic backup import](android-acceptance-backup.json) to enable adaptive Home. The fixture keeps coaching data in the native profile and deliberately begins without a recovery observation. The backup import, calm and restrictive previews, and offline launch are covered by the Home regression. No runtime source change was needed.
+
+Use the P0 offline checklist first. Health Connect import requires an isolated synthetic source and can remain blocked while the local checklist runs. Pairing, durable upgrades, offline-to-server reconciliation and live Personal HQ remain separate tests. Retain the test signing key privately when an in-place test update is needed.

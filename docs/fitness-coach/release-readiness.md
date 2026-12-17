@@ -70,6 +70,8 @@ Home, mid-session adaptation and MCP share the deterministic planner. OpenGym st
 
 ## Physical and deployment gates
 
+Use the [phone-only Android checklist](android-acceptance.md) and its synthetic backup to run the local checks before pairing.
+
 - Build an installable Android artifact and verify native upgrade from existing records, offline launch, airplane-mode recording, force-stop and reopen, and retry after laptop sleep. Check both sides for duplicate records and verify a concurrent clinical conflict is visible.
 - Pair to a private laptop instance using upstream authentication. Check access scope, expiry and revocation, signed approval round-trips, backups, restore, rollback and handling of an interrupted write.
 - Exercise Health Connect permissions, sport mapping, local time and duplicate reconciliation with synthetic manual records. Check denied and revoked permissions.

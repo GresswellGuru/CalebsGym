@@ -1,0 +1,262 @@
+{
+  "unit": "kg",
+  "weighIn": false,
+  "theme": "light",
+  "workouts": [],
+  "routines": [],
+  "customEx": [
+    {
+      "id": "test-knee",
+      "n": "Synthetic knee extension",
+      "bp": "upper legs",
+      "eq": "body weight"
+    },
+    {
+      "id": "test-calf",
+      "n": "Synthetic calf raise",
+      "bp": "lower legs",
+      "eq": "body weight"
+    },
+    {
+      "id": "test-ankle",
+      "n": "Synthetic ankle mobility hold",
+      "bp": "lower legs",
+      "eq": "body weight"
+    },
+    {
+      "id": "test-hop",
+      "n": "Synthetic hop",
+      "bp": "upper legs",
+      "eq": "body weight"
+    },
+    {
+      "id": "test-jump-blocked",
+      "n": "Synthetic unapproved jump",
+      "bp": "upper legs",
+      "eq": "body weight"
+    },
+    {
+      "id": "test-bike",
+      "n": "Synthetic ride credit only",
+      "bp": "cardio",
+      "eq": "body weight"
+    }
+  ],
+  "fitnessCoachEvents": [
+    {
+      "kind": "goals",
+      "id": "android-acceptance-goals",
+      "at": 1735689600000,
+      "parents": [],
+      "epoch": 0,
+      "value": [
+        {
+          "exerciseIds": [
+            "test-knee"
+          ],
+          "muscles": [
+            "quadriceps"
+          ],
+          "stimulus": "rehab",
+          "windowDays": 7,
+          "minimum": 1,
+          "ideal": 2,
+          "priority": 8,
+          "qualifyingMetric": "sets",
+          "qualifyingDose": 2
+        },
+        {
+          "exerciseIds": [
+            "0025"
+          ],
+          "muscles": [
+            "chest"
+          ],
+          "stimulus": "strength",
+          "windowDays": 7,
+          "minimum": 1,
+          "ideal": 2,
+          "priority": 5
+        },
+        {
+          "exerciseIds": [
+            "0009"
+          ],
+          "muscles": [
+            "chest"
+          ],
+          "stimulus": "strength",
+          "windowDays": 7,
+          "minimum": 1,
+          "ideal": 2,
+          "priority": 4
+        },
+        {
+          "exerciseIds": [
+            "test-calf"
+          ],
+          "muscles": [
+            "calves"
+          ],
+          "stimulus": "conditioning",
+          "windowDays": 7,
+          "minimum": 8,
+          "ideal": 24,
+          "priority": 3,
+          "metric": "reps"
+        },
+        {
+          "exerciseIds": [
+            "test-ankle"
+          ],
+          "muscles": [
+            "calves"
+          ],
+          "stimulus": "mobility",
+          "windowDays": 7,
+          "minimum": 20,
+          "ideal": 60,
+          "priority": 2,
+          "metric": "duration"
+        },
+        {
+          "exerciseIds": [
+            "test-hop"
+          ],
+          "muscles": [
+            "quadriceps"
+          ],
+          "stimulus": "plyometric",
+          "windowDays": 7,
+          "minimum": 0,
+          "ideal": 20,
+          "priority": 1,
+          "metric": "bestJumpHeight"
+        },
+        {
+          "exerciseIds": [
+            "test-jump-blocked"
+          ],
+          "muscles": [
+            "quadriceps"
+          ],
+          "stimulus": "plyometric",
+          "windowDays": 7,
+          "minimum": 0,
+          "ideal": 2,
+          "priority": 1
+        },
+        {
+          "exerciseIds": [
+            "test-bike"
+          ],
+          "muscles": [
+            "quadriceps"
+          ],
+          "stimulus": "conditioning",
+          "windowDays": 7,
+          "minimum": 1,
+          "ideal": 2,
+          "priority": 1,
+          "activity": {
+            "sports": [
+              "ride"
+            ],
+            "minMinutes": 30,
+            "minEffort": "moderate"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "prescription",
+      "id": "android-acceptance-prescription",
+      "at": 1735689600000,
+      "parents": [],
+      "epoch": 0,
+      "value": {
+        "validUntil": 1893456000000,
+        "maxCheckInAgeMs": 28800000,
+        "exercises": {
+          "test-knee": {
+            "stimulus": "rehab",
+            "mode": "reps",
+            "side": false,
+            "maxKg": 0,
+            "maxRows": 4,
+            "maxReps": 6,
+            "reps": 6,
+            "minWorkRows": 2,
+            "rehab": {
+              "startsAt": 1735689600000,
+              "intervalHours": 24,
+              "windowHours": 24,
+              "reps": 6
+            },
+            "response": {
+              "swelling": "more",
+              "action": "exclude"
+            }
+          },
+          "0025": {
+            "stimulus": "strength",
+            "mode": "reps",
+            "side": false,
+            "maxKg": 40,
+            "maxRows": 4,
+            "maxReps": 8,
+            "reps": 8
+          },
+          "0009": {
+            "stimulus": "strength",
+            "mode": "reps",
+            "side": false,
+            "maxKg": 60,
+            "maxRows": 4,
+            "maxReps": 8,
+            "reps": 8,
+            "assistanceKg": 40,
+            "minAssistanceKg": 20
+          },
+          "test-calf": {
+            "stimulus": "conditioning",
+            "mode": "reps",
+            "side": false,
+            "maxKg": 0,
+            "maxRows": 4,
+            "maxReps": 8,
+            "reps": 8,
+            "response": {
+              "minPain": 4,
+              "action": "exclude"
+            }
+          },
+          "test-ankle": {
+            "stimulus": "mobility",
+            "mode": "time",
+            "side": false,
+            "maxKg": 0,
+            "maxRows": 4,
+            "maxSeconds": 25,
+            "sec": 20,
+            "measurement": "rangeOfMotionDeg"
+          },
+          "test-hop": {
+            "stimulus": "plyometric",
+            "mode": "reps",
+            "side": false,
+            "maxKg": 0,
+            "maxRows": 4,
+            "maxReps": 4,
+            "reps": 4,
+            "measurement": "jumpHeightCm",
+            "response": {
+              "swelling": "more",
+              "action": "exclude"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
