@@ -4,7 +4,7 @@ Use the synthetic backup and simulated entries throughout. Every value, exercise
 
 ## Install and initialise
 
-1. Download the revision-named APK and [synthetic JSON backup](android-acceptance-backup.json) from the acceptance handoff to **Downloads**. Keep both files available before turning on airplane mode. If you already have a trusted checksum tool, compare the APK's SHA-256 with the handoff. Android verifies its package signature during installation.
+1. Download the compact acceptance APK and [synthetic JSON backup](android-acceptance-backup.json) from the acceptance handoff to **Downloads**. Keep both files available before turning on airplane mode. If you already have a trusted checksum tool, compare the APK's SHA-256 with the handoff. Android verifies its package signature during installation.
 2. Open **My Files → Downloads** and tap the APK. If prompted, open **Settings** from the installer and enable **Allow from this source** for **My Files** (or for your browser if you opened the file there). Return to the installer and choose **Install**. On Samsung, **Settings → Security and privacy → Auto Blocker** can prevent sideloading. If it blocks this APK and you permit the temporary change, switch it off for installation and restore it afterward. Leave organisation-managed restrictions in place and report the message. Revoke **Allow from this source** after installation.
 3. Open **openGym Test** in airplane mode with Wi-Fi off. Choose **Use on this device** and skip optional permissions and introductory prompts. A blank profile starts with the stock Home screen.
 4. In **openGym Test**, open **Settings → Data & backup → Import backup**, choose the downloaded JSON, then confirm **Import**. This replaces data in the current test profile. If **openGym Test** already contains anything you want to keep, export its backup and stop before replacing it. Leave the regular **openGym** install alone.
@@ -16,16 +16,18 @@ The package `ch.duartesantos.opengym.test` has separate app storage from regular
 
 | Item | Value |
 | --- | --- |
-| Filename | `openGym-Test-b8600e4b5.apk` (248,607,831 bytes) |
+| Phone download | `openGym-Test-b8600e4b5-acceptance.apk` (83,251,747 bytes) |
+| Full catalogue build | `openGym-Test-b8600e4b5.apk` (248,607,831 bytes) |
 | Application source | `GresswellGuru/CalebsGym` on `personal-hq/fitness-coach-kickoff` at `b8600e4b5aeb58856b31944d5f8576f8f0dfead5` |
 | Variant and Android version | `sideloadDebug`, app 1.4.7 (20059), minimum API 24 (Android 7), target API 36 (Android 16) |
 | Native architectures included | `arm64-v8a` (Galaxy S22), `armeabi-v7a`, `x86`, `x86_64` |
-| APK SHA-256 | `f89e3e65a946ea397b50e524bb50391227e5c0a9ec4209e921e983f9c7d509b4` |
+| Phone APK SHA-256 | `56835cbdb9d0813769ce766f4561fca11bfbf1b729d50855407c64b9158b087a` |
+| Full APK SHA-256 | `f89e3e65a946ea397b50e524bb50391227e5c0a9ec4209e921e983f9c7d509b4` |
 | Signing | One Android Debug certificate, RSA 2048, APK Signature Scheme v2, verified with `apksigner` |
 | Signing certificate SHA-256 | `e801782c0be8d78850e48d4c97d2c7df81ec6a93e5f847c308ed78fa7d30323e` |
 | Synthetic backup SHA-256 | `0e5857121099599adfcce52ee0c06e908d9985ce05ee7c8312c4b5b2b873b91c` |
 
-The artifact is a fresh build of the verified source revision with the Cloud debug key. Its checksum and signer may differ from earlier review builds. The exact APK is delivered separately from Git. To reproduce the build, install the locked frontend dependencies with `npm ci` in `frontend`, run `npm run build:mobile`, then run `./gradlew :app:assembleSideloadDebug :app:testSideloadDebugUnitTest` from `frontend/android` using JDK 21 and Android SDK 36. Keep the same signing key for in-place upgrades of this test installation.
+Both APKs use the verified source revision and the same Cloud debug key. The phone download fits the private transfer limit by packaging all catalogue stills and only the bench-press and assisted-dip animations. Every retained APK entry is byte-identical to the full build. Other catalogue clips are unavailable offline in the phone download. For full offline media coverage use the full catalogue build retained in the Cloud workspace. The earlier review build may have a different signer. The APKs are stored separately from Git. To reproduce the full build, install the locked frontend dependencies with `npm ci` in `frontend`, run `npm run build:mobile`, then run `./gradlew :app:assembleSideloadDebug :app:testSideloadDebugUnitTest` from `frontend/android` using JDK 21 and Android SDK 36. Keep the same signing key for in-place upgrades of this test installation.
 
 Cloud checks passed for mobile build and Capacitor sync, APK signature, ZIP integrity and alignment, all 153 Android JVM tests, frontend types and 61 focused frontend tests. The backup was read through the normal backup parser, imported into the real profile store and used to preview and launch through Home with network calls blocked. Physical installation and acceptance remain open.
 
