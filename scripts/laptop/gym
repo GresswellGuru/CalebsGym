@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+die() { printf '%s\n' "$*" >&2; exit 1; }
+action=${1:-}
+[[ $action ]] || die 'Usage: gym install|seal|status|logs|restart|stop|backup-dir DIR|schedule-linux|backup|backup-due|verify FILE|restore FILE|update|rollback FILE'
+for tool in git docker flock curl openssl gpg tar sha256sum realpath; do
+  command -v "$tool" >/dev/null || die "Missing prerequisite: $tool. See the laptop quick-start."
+done
+state=$(realpath -m -- "${CALEBS_HOME:-$HOME/.local/share/calebsgym}")
+case "$state/" in "$root/"* | /) die 'Use a private instance directory outside the source checkout.';; esac
+mkdir -p -- "$state"
+[[ -O $state ]] || die 'The instance directory must belong to this user.'
+chmod 700 "$state"
+exec 9>"$state/operation.lock"
+flock -w 120 9 || die 'Another CalebsGym operation is in progress.'
+export CALEBS_STATE=$state CALEBS_DATA="$state/data"
+instance=$(printf '%s' "$state" | sha256sum)
+project="calebsgym-${instance:0:12}"
+if [[ -f $state/port ]]; then
+  [[ ! ${CALEBS_PORT:-} || $CALEBS_PORT == "$(cat "$state/port")" ]] || die 'This instance already has a different port.'
+  CALEBS_PORT=$(cat "$state/port")
+fi
+export CALEBS_PORT=${CALEBS_PORT:-8741}
+[[ $CALEBS_PORT =~ ^[1-9][0-9]{0,4}$ ]] && (( CALEBS_PORT <= 65535 )) || die 'Invalid port.'
+local_url="http://localhost:$CALEBS_PORT"
+key=${CALEBS_KEY:-$state/backup.key}
+current=$(git -C "$root" rev-parse HEAD)
+resume_api=no
+temporary=
+trap 'if [[ $resume_api == yes ]]; then compose start api >&2 || echo "Run gym restart to recover the service." >&2; fi
+      if [[ $temporary ]]; then rm -rf -- "$temporary"; fi' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+compose() {
+  docker compose --project-directory "$root" --project-name "$project" \
+    --env-file "$state/app.env" -f "$root/docker-compose.yml" -f "$root/scripts/laptop/compose.yml" "$@"
+}
+
+check_docker() {
+  docker info --format '{{.ServerVersion}}' >/dev/null || die 'Start Docker and check access to its Linux engine.'
+  local version
+  version=$(docker compose version --short)
+  [[ $version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+) ]] || die 'Docker Compose 2.24.4 or later is required.'
+  if (( BASH_REMATCH[1] < 2 ||
+        (BASH_REMATCH[1] == 2 && (BASH_REMATCH[2] < 24 ||
+        (BASH_REMATCH[2] == 24 && BASH_REMATCH[3] < 4))) )); then
+    die "Docker Compose 2.24.4 or later is required."
+  fi
+  # The config check also catches releases that predate the override tag.
+  if [[ -f $state/app.env ]]; then compose config --quiet; fi
+}
+
+select_release() {
+  [[ $1 =~ ^[0-9a-f]{40}$ ]] || die 'Invalid source commit in instance metadata.'
+  export CALEBS_RELEASE=$1
+}
+
+build() {
+  local services=(api web)
+  if grep -qx 'COMPOSE_PROFILES=mcp' "$state/app.env"; then services+=(mcp); fi
+  if ! ( for service in "${services[@]}"; do
+    docker image inspect "calebsgym-local/$service:$CALEBS_RELEASE" >/dev/null || exit 1
+  done ); then
+    if [[ $CALEBS_RELEASE != "$current" ]]; then
+      printf 'Check out %s to rebuild its images.\n' "$CALEBS_RELEASE" >&2
+      return 1
+    fi
+    if ! git -C "$root" diff --quiet HEAD --; then
+      printf 'Commit or stash source changes before building.\n' >&2
+      return 1
+    fi
+    compose build "${services[@]}" >&2
+  fi
+}
+
+start() {
+  compose up -d --no-build --pull never --wait --wait-timeout 180 >&2 &&
+    curl --fail-early --noproxy '*' -fsS --max-time 10 --output /dev/null "$local_url/" \
+      --output /dev/null "$local_url/api/health"
+}
+
+crypt() {
+  [[ -s $key ]] || die 'Supply the original backup key with CALEBS_KEY.'
+  mkdir -p "$state/gnupg"
+  gpg --homedir "$state/gnupg" --no-options --batch --yes --pinentry-mode loopback --no-symkey-cache --passphrase-file "$key" "$@"
+}
+
+unpack() {
+  crypt --decrypt "$1" | tar -xz -C "$temporary" -- app.env port release data.tar
+  [[ -s $temporary/app.env && -s $temporary/port && -s $temporary/release ]] &&
+    tar -tf "$temporary/data.tar" >/dev/null
+}
+
+snapshot() {
+  local dest prefix stamp active
+  dest=${CALEBS_BACKUPS:-$(cat "$state/backup-dir" 2>/dev/null || printf "%s" "$state/backups")}
+  [[ $dest = /* ]] || die 'CALEBS_BACKUPS must be an absolute path.'
+  if [[ $dest == "$state/backups" ]]; then mkdir -p "$dest"; fi
+  [[ -d $dest && -w $dest ]] || die 'Backup destination is missing or unwritable.'
+  dest=$(realpath -- "$dest")
+  case "$dest/" in "$root/"* | "$CALEBS_DATA/"*) die 'Keep backup files outside source and application data.';; esac
+  prefix="$project-"
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  temporary=$(mktemp -d "$state/staging.XXXXXXXX")
+  active=$(compose ps --all -q api)
+  if [[ $active ]]; then
+    case "$(docker inspect --format '{{.State.Status}}' "$active")" in
+      running|restarting) resume_api=yes ;;
+    esac
+    compose stop api >&2
+  else
+    compose create --no-build api >&2
+    active=$(compose ps --all -q api)
+  fi
+  docker cp "$active:/data/." - > "$temporary/data.tar"
+  if [[ $resume_api == yes ]]; then
+    compose start api >&2
+    resume_api=no
+  fi
+  cp -- "$state/app.env" "$state/port" "$state/release" "$temporary/"
+  local partial="$dest/.$prefix$stamp-$(basename "$temporary").partial"
+  local archive="$dest/$prefix$stamp-$(basename "$temporary").tar.gz.gpg"
+  if ! tar -cz -C "$temporary" app.env port release data.tar |
+    crypt --cipher-algo AES256 --compress-algo none --output "$partial" --symmetric ||
+    ! crypt --decrypt "$partial" | tar --compare --gzip -C "$temporary" -f -; then
+    rm -f -- "$partial"
+    die 'Backup verification failed.'
+  fi
+  mv -- "$partial" "$archive"
+  rm -rf -- "$temporary"
+  temporary=
+  date -u +%F > "$state/last-backup"
+  find "$dest" -maxdepth 1 -type f -name "$prefix*.tar.gz.gpg" -mtime +29 -delete
+  last_archive=$archive
+  printf '%s\n' "$archive"
+}
+
+restore() {
+  temporary=$(mktemp -d "$state/staging.XXXXXXXX")
+  unpack "$1" || die 'Backup is damaged or cannot be opened with this key.'
+  local restored saved="$state/before-restore-$(basename "$temporary")"
+  restored=$(cat "$temporary/release")
+  select_release "$restored"
+  [[ $(cat "$temporary/port") == "$CALEBS_PORT" ]] || die "Set CALEBS_PORT to $(cat "$temporary/port") before restoring."
+  if [[ $action == rollback ]]; then
+    select_release "$(cat "$state/release")"
+    compose down >&2
+    mkdir "$saved"
+    mv -- "$state/data" "$state/app.env" "$state/release" "$saved/"
+    select_release "$restored"
+  fi
+  mkdir "$state/data"
+  mv -- "$temporary/app.env" "$state/app.env"
+  # Use the archived web origin and local listening port for disk-loss recovery.
+  [[ -e $state/port ]] || printf '%s\n' "$CALEBS_PORT" > "$state/port"
+  if build && compose create --no-build api >&2 &&
+    docker cp - "$(compose ps --all -q api):/data" < "$temporary/data.tar" &&
+    start; then
+    printf '%s\n' "$restored" > "$state/release"
+    return
+  fi
+  compose down >&2 || true
+  if [[ -d $saved ]]; then
+    mkdir "$saved/rejected"
+    mv -- "$state/data" "$state/app.env" "$saved/rejected/"
+    mv -- "$saved/data" "$saved/app.env" "$saved/release" "$state/"
+    select_release "$(cat "$state/release")"
+    start || true
+  else
+    mkdir "$saved"
+    mv -- "$state/data" "$state/app.env" "$saved/"
+  fi
+  die "Restore failed. See $saved and the service diagnostics."
+}
+
+if [[ $action != verify && $action != backup-dir && $action != schedule-linux ]]; then
+  if [[ -f $state/release ]]; then select_release "$(cat "$state/release")"; else select_release "$current"; fi
+  check_docker
+fi
+
+case "$action" in
+  install)
+    if [[ ! -f $state/app.env ]]; then
+      [[ ! -e $state/data ]] || die 'Existing data requires recovery before installation.'
+      origin=${CALEBS_ORIGIN:-$local_url}
+      if [[ $origin == "$local_url" ]]; then rp=localhost
+      elif [[ $origin =~ ^https://([a-z0-9-]+\.)+[a-z0-9-]+$ ]]; then rp=${origin#https://}
+      else die 'Use localhost or an HTTPS DNS name without a path or port.'; fi
+      mkdir -p "$state/data"
+      cat "$root/scripts/laptop/app.env.example" > "$state/app.env"
+      printf 'ORIGIN=%s\nRP_ID=%s\n' "$origin" "$rp" >> "$state/app.env"
+      printf '%s\n' "$CALEBS_PORT" > "$state/port"
+    fi
+    if [[ ! -e $key && ! ${CALEBS_KEY:-} ]]; then openssl rand -hex 32 > "$key"; fi
+    build
+    start
+    printf '%s\n' "$CALEBS_RELEASE" > "$state/release"
+    grep '^ORIGIN=' "$state/app.env"
+    ;;
+  seal)
+    curl --noproxy '*' -fsS --max-time 10 "$local_url/api/health" | grep -Eq '"users":[1-9]' ||
+      die 'Create the owner account and confirm sign-in before sealing signup.'
+    sed -i 's/^INVITE_ONLY=0$/INVITE_ONLY=1/' "$state/app.env"
+    start
+    ;;
+  status)
+    compose ps
+    curl --noproxy '*' -fsS --max-time 10 "$local_url/api/health"
+    printf '\nLast verified backup: %s\n' "$(cat "$state/last-backup" 2>/dev/null || printf 'none')"
+    ;;
+  logs) compose logs --tail 80 ;;
+  restart) compose restart >&2; start ;;
+  stop) [[ ! -f $state/app.env ]] || compose down ;;
+  backup-dir)
+    destination=${2:?Specify a dedicated absolute backup directory}
+    [[ $destination = /* && -d $destination && -w $destination ]] || die 'Choose an existing writable absolute directory.'
+    printf '%s\n' "$destination" > "$state/backup-dir"
+    ;;
+  schedule-linux)
+    command -v systemctl >/dev/null || die 'Use the Windows Task Scheduler instructions if you are in WSL.'
+    [[ -f $state/release && -s $state/backup.key ]] || die 'Install with the default key before scheduling.'
+    units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+    mkdir -p "$units"
+    # Systemd expands percent specifiers even inside quotes.
+    escaped_state=${state//%/%%}
+    escaped_root=${root//%/%%}
+    [[ $escaped_root != *[\"\\]* && $escaped_state != *[\"\\]* &&
+       $escaped_root != *$'\n'* && $escaped_state != *$'\n'* ]] || die 'Unsupported quote, backslash or newline in scheduler paths.'
+    cat > "$units/$project.service" <<UNIT
+[Unit]
+Description=CalebsGym encrypted backup
+
+[Service]
+Type=oneshot
+Environment="CALEBS_HOME=$escaped_state"
+ExecStart="$escaped_root/scripts/laptop/gym" backup-due
+UNIT
+    cat > "$units/$project.timer" <<UNIT
+[Unit]
+Description=Check for a due CalebsGym backup
+
+[Timer]
+OnStartupSec=10min
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$project.timer"
+    ;;
+  backup|backup-due)
+    [[ -f $state/release ]] || die 'Install before backing up.'
+    if [[ $action == backup-due && $(cat "$state/last-backup" 2>/dev/null || true) == "$(date -u +%F)" ]]; then exit 0; fi
+    snapshot
+    ;;
+  verify)
+    temporary=$(mktemp -d "$state/staging.XXXXXXXX")
+    unpack "${2:?Specify the backup path}"
+    printf 'Backup decrypted and archive checked.\n'
+    ;;
+  restore)
+    [[ ! -e $state/app.env && ! -e $state/data ]] || die 'Restore requires a clean instance. Use a new CALEBS_HOME.'
+    restore "${2:?Specify the backup path}"
+    ;;
+  update)
+    [[ -f $state/release ]] || die 'Install before updating.'
+    previous=$CALEBS_RELEASE
+    [[ $current != "$previous" ]] || die 'This source commit is already installed.'
+    select_release "$current"
+    build
+    select_release "$previous"
+    snapshot >&2
+    pin=$last_archive
+    select_release "$current"
+    if ! start; then
+      action=rollback
+      restore "$pin"
+      die "Update failed and the pre-update snapshot was restored: $pin"
+    fi
+    printf '%s\n' "$current" > "$state/release"
+    printf 'Pre-update backup: %s\n' "$pin"
+    ;;
+  rollback)
+    [[ -f $state/release ]] || die 'Use restore for a clean instance.'
+    [[ -f ${2:-} ]] || die 'Specify the pre-update backup path.'
+    snapshot >&2
+    restore "$2"
+    ;;
+  *) die 'Unknown command. See the laptop quick-start.' ;;
+esac

@@ -41,3 +41,12 @@ The [original specification](specification.md) governs behavior. Source referenc
 ### Release review evidence
 
 The [release-readiness review](release-readiness.md#requirements-coverage) maps the full specification to current evidence. Targeted connector corrections preserve the recorded tracking mode and batch atomicity. The two-week API scenario checks historical goal and prescription attribution, missed windows, partial batch rejection and concurrent retries. Timed and per-limb assistance, side-specific measurements, dedicated charts and broad connector rewrites remain limited as described in the [scope table](release-readiness.md#accepted-scope-limits-for-a-synthetic-trial).
+
+## Laptop deployment traceability
+
+| Specification | Deployment evidence or acceptance |
+|---|---|
+| §2 and §4 laptop hosting | Reuse the upstream Compose images built from the selected fork commit and retain its file-backed data directory. The laptop launcher adds loopback binding, first-account sealing, diagnostics and commit-tagged installs. [Quick-start](laptop-quick-start.md) |
+| §4 offline and recovery | Keep native durable sync and use private HTTPS for Android. Encrypted snapshots include the complete server data directory, app configuration and version metadata. Phone-only writes require their own export or sync. [Maintenance](laptop-maintenance.md) |
+| F5 physical Health Connect | Owner confirms daily health retrieval. Suitable real sporting records, source mapping and deduplication remain deferred. |
+| F7 Personal HQ | Existing remote MCP scopes, OAuth and in-app goal approval remain the integration surface. Relay, subscription, Project availability, writes, calendar and the Drive fallback retain their own gates. [Connector preparation](personal-hq-connection.md) |

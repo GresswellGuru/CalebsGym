@@ -20,3 +20,7 @@ The [specification](specification.md) defines phase acceptance. The first two sy
 ### Release gate
 
 The [release-readiness review](release-readiness.md) tracks current regression evidence, residual risks and the Android decision. Use the verified sideload build for synthetic Android acceptance. Exercise the supported modes and complete the physical and deployment gates before production or real program setup.
+
+### Laptop deployment and connector gates
+
+Use the [laptop quick-start](laptop-quick-start.md) and [maintenance guide](laptop-maintenance.md) for the single Compose-based Windows/WSL and Linux path. Before entering personal data, complete the physical reboot, private Android reconciliation, independent recovery and version rollback checks in the quick-start. The owner provisionally accepted the Android core flow and confirmed physical Health Connect connectivity and daily reads. Real sport imports remain deferred until suitable records are available. Step 5b now has a [connector preparation runbook](personal-hq-connection.md) and still requires live account, OAuth, Project and permission acceptance.

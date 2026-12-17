@@ -1,0 +1,44 @@
+services:
+  api:
+    image: calebsgym-local/api:${CALEBS_RELEASE:?}
+    pull_policy: never
+    build:
+      target: default
+    env_file: !override
+      - ${CALEBS_STATE:?}/app.env
+    environment:
+      PORT: 3000
+      COACH_DISABLED: '1'
+    volumes: !override
+      - ${CALEBS_DATA:?}:/data
+    healthcheck:
+      test: [CMD, wget, -Y, 'off', --spider, -q, 'http://127.0.0.1:3000/api/health']
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  web:
+    image: calebsgym-local/web:${CALEBS_RELEASE:?}
+    pull_policy: never
+    build:
+      args:
+        APP_BUILD: ${CALEBS_RELEASE:?}
+    ports: !override
+      - '127.0.0.1:${CALEBS_PORT:-8741}:80'
+    environment:
+      PORT: 3000
+      NGINX_PORT: 80
+      BACKEND: api
+      BASE_PATH: ''
+    healthcheck:
+      test: [CMD, wget, -Y, 'off', --spider, -q, 'http://127.0.0.1/api/health']
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  mcp:
+    image: calebsgym-local/mcp:${CALEBS_RELEASE:?}
+    pull_policy: never
+    environment:
+      OPENGYM_API_URL: http://api:3000
+      BASE_PATH: ''
+    healthcheck:
+      test: [CMD-SHELL, 'wget -Y off --spider -q "http://127.0.0.1:$${MCP_PORT}/mcp/health"']
