@@ -1,0 +1,160 @@
+import { useId, useState } from 'react'
+import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
+import { todayISO, uid, fmtWeight } from '../lib/format.ts'
+import { exerciseNameFor, t, tn } from '../lib/i18n.js'
+import { exOr } from '../lib/exercises.ts'
+import { isWarmupRow } from '../lib/workout-model.ts'
+import { planFromProfile } from '../lib/fitness-coach/plan.js'
+import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
+import { startCoachedSession } from '../sheets.jsx'
+import { Thumb } from './Media.jsx'
+import { Button, Segmented } from './ui.jsx'
+
+const durationKey = 'gym_adaptive_minutes'
+const presets = [15, 30, 45, 60]
+const inputWidth = { width: '60%' }
+const validMinutes = n => Number.isInteger(n) && n >= 1 && n <= 180
+function rememberedMinutes() {
+  try {
+    const n = Number(localStorage.getItem(durationKey))
+    if (validMinutes(n)) return n
+  } catch { /* storage may be unavailable */ }
+  return 30
+}
+
+export function AdaptiveWorkoutDoor() {
+  const configured = useStore(s => s.S.fitnessCoachEvents?.some(event => event.kind === 'goals' || event.kind === 'prescription'))
+  if (!configured) return null
+  return <Button size="sm" variant="ghost" icon="figureStrength"
+    onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} />)}>
+    Adaptive workout
+  </Button>
+}
+
+function blockedMessage(reason) {
+  switch (reason) {
+    case 'prescription-conflict': return 'Prescriptions disagree. Ask your clinician to review the competing revisions before starting a coached workout.'
+    case 'goals-conflict': return 'Goal settings disagree. Review your goal revisions in your coaching setup.'
+    case 'approval-unavailable': return 'No current prescription is available. Ask your clinician to review or renew it.'
+    case 'goals-unavailable': return 'Set training goals in your coaching setup first.'
+    case 'recovery-needed': return 'Recovery information is missing, uncertain, or out of date. Update your check-in to try again.'
+    case 'symptoms-restricted': return 'Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.'
+    case 'preview-changed': return 'The prescription or workout inputs changed. Generate a new preview before starting.'
+    case 'no-approved-deficit': return 'No approved exercise matches an outstanding goal.'
+    case 'check-in-time': return 'A newer check-in is already recorded. Check the device time and reopen this sheet.'
+    default: return 'No eligible workout fits right now. Check your recovery, equipment, or available time.'
+  }
+}
+
+const swellingLabels = { unknown: 'Unknown', less: 'Less', same: 'Same', more: 'More' }
+const recoveryLabels = {
+  missing: 'No recovery check-in yet.', unknown: 'Some recovery information is unknown.',
+  stale: 'The previous check-in is out of date.', conflict: 'Check-ins disagree. Record a new observation.',
+}
+
+function AdaptiveWorkout({ close }) {
+  const timeLabel = useId()
+  const state = useStore(s => s.S)
+  const { recovery, prescriptionRevisions } = readCoachProfile(state, Date.now())
+  const [draft, setDraft] = useState(() => recovery.status === 'fresh' ? null : { pain: '', swelling: 'unknown' })
+  const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
+  const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
+  const [preview, setPreview] = useState(null)
+  const [blocked, setBlocked] = useState(null)
+  const change = fn => { fn(); setPreview(null); setBlocked(null) }
+  const edit = () => change(() => setDraft({ pain: '', swelling: 'unknown' }))
+
+  const generate = () => {
+    if (!validMinutes(Number(minutes))) return
+    const store = useStore.getState()
+    let now = Date.now()
+    if (draft) {
+      const at = now
+      const value = { pain: draft.pain === '' ? null : Number(draft.pain), swelling: draft.swelling }
+      try {
+        store.update(s => recordCoachEvent(s, { kind: 'checkIn', id: uid(), at, value }))
+      } catch {
+        setPreview(null)
+        setBlocked('check-in-time')
+        return
+      }
+      setDraft(null)
+      now = Date.now()
+    }
+    try { localStorage.setItem(durationKey, minutes) } catch { /* optional preference */ }
+    const day = todayISO()
+    const proposal = planFromProfile(useStore.getState().S, { minutes: Number(minutes), now, day })
+    setPreview(proposal.entries.length ? { ...proposal, day, unit: useStore.getState().S.unit } : null)
+    setBlocked(proposal.reason)
+  }
+
+  return <div className="sb" data-adaptive-workout>
+    <h3>Adaptive workout</h3>
+    {draft ? <fieldset style={{ display: 'grid', border: 0, padding: 0, margin: 0, gap: 8 }}>
+      <legend>Recovery check-in</legend>
+      {recovery.status !== 'fresh' && <p className="small muted" style={{ margin: 0 }}>{t(recoveryLabels[recovery.status])}</p>}
+      <label className="row between">Pain (0–10)
+        <select className="field" style={inputWidth} aria-label="Pain (0–10)" value={draft.pain}
+          onChange={e => change(() => setDraft({ ...draft, pain: e.target.value }))}>
+          <option value="">Unknown</option>
+          {Array.from({ length: 11 }, (_, i) => <option key={i} value={i}>{i}</option>)}
+        </select>
+      </label>
+      <label className="row between">Swelling
+        <select className="field" style={inputWidth} aria-label="Swelling" value={draft.swelling}
+          onChange={e => change(() => setDraft({ ...draft, swelling: e.target.value }))}>
+          {Object.entries(swellingLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+        </select>
+      </label>
+    </fieldset> : <div className="row between">
+      <span className="small muted">{recovery.status === 'fresh'
+        ? 'Pain ' + recovery.observation.pain + '/10 · Swelling: ' + t(swellingLabels[recovery.observation.swelling])
+        : t(recoveryLabels[recovery.status])}</span>
+      <Button size="sm" variant="ghost" onClick={edit}>Update check-in</Button>
+    </div>}
+    <div style={{ marginTop: 12 }}>
+      <div id={timeLabel} className="small muted" style={{ marginBottom: 4 }}>Available time</div>
+      <Segmented ariaLabelledby={timeLabel} value={custom ? 'custom' : minutes} onChange={value => change(() => {
+        setCustom(value === 'custom')
+        if (value !== 'custom') setMinutes(value)
+      })} options={[...presets.map(min => ({ value: String(min), label: t('{0} min', min) })),
+        { value: 'custom', label: t('Custom') }]} />
+      {custom && <label className="row between" style={{ marginTop: 8 }}>Available minutes
+        <input className="field" style={inputWidth} type="number" inputMode="numeric" min="1" max="180" step="1"
+          value={minutes} onChange={e => change(() => setMinutes(e.target.value))} />
+      </label>}
+    </div>
+    {blocked && <div className="sb-note small" role="status">{blockedMessage(blocked)}</div>}
+    {blocked === 'prescription-conflict' && <details className="small" style={{ marginTop: 8 }}>
+      <summary>Review prescription revisions</summary>
+      <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>
+      <ul>{[...new Set(prescriptionRevisions)].map(id => <li key={id}>{id}</li>)}</ul>
+    </details>}
+    {preview && <div data-adaptive-preview>
+      <div className="small muted sb-total" role="status">{t('About {0} min, {1}.', Math.ceil(preview.minutes),
+        tn('{0} exercise', '{0} exercises', preview.entries.length))}</div>
+      <p className="small muted">{preview.minimum ? 'Prioritises goals below their training minimum.'
+        : 'Prioritises outstanding training goals.'}{preview.reduced && ' Load reduced for this check-in.'}</p>
+      <div className="list sb-list">{preview.entries.map(entry => {
+        const ex = exOr(entry.id)
+        return <div className="item sb-item" key={entry.id} data-coach-exercise={entry.id}>
+          <Thumb ex={ex} />
+          <div className="grow">
+            <div className="tt">{exerciseNameFor(ex)}</div>
+            <div className="ss">{entry.sets.map(row => {
+              const text = row.w > 0 ? t('{0} × {1}', row.r, fmtWeight(row.w, preview.unit)) : t('{0} reps', row.r)
+              return isWarmupRow(row) ? 'Warmup: ' + text : text
+            }).join(' · ')}</div>
+          </div>
+        </div>
+      })}</div>
+    </div>}
+    <div className="sb-actions">
+      {preview ? <Button variant="primary" icon="play" onClick={() => startCoachedSession({ minutes: Number(minutes), preview }, {
+        close, onBlocked: reason => { setPreview(null); setBlocked(reason) },
+      })}>{t('Start workout')}</Button>
+        : <Button variant="primary" disabled={!validMinutes(Number(minutes))} onClick={generate}>Generate workout</Button>}
+    </div>
+  </div>
+}

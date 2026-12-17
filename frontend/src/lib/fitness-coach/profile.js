@@ -79,5 +79,8 @@ export function readCoachProfile(state, now) {
   else if (!observation) status = 'missing'
   else if (!Number.isFinite(at) || at > now || !(Number.isFinite(maxAge) && maxAge > 0) || now - at >= maxAge) status = 'stale'
   else if (!checkInValid(observation) || observation.pain === null || observation.swelling === 'unknown') status = 'unknown'
-  return { goals: value('goals'), prescription, conflicts, recovery: { status, at, observation } }
+  return {
+    goals: value('goals'), prescription, conflicts, recovery: { status, at, observation },
+    prescriptionRevisions: current.prescription.map(event => event.id),
+  }
 }

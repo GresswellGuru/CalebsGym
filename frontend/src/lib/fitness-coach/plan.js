@@ -85,7 +85,12 @@ export function planWorkout(state, { now, day, minutes, goals, prescription }) {
     },
   })
   if (!session.picks.length) return empty('no-safe-session')
-  return { entries: session.picks.map(pick => pick.assessed.entry), minutes: session.minutes, reason: null }
+  return {
+    entries: session.picks.map(pick => pick.assessed.entry),
+    minutes: session.minutes,
+    reason: null,
+    minimum: session.picks.some(pick => priorities.get(pick.id).minimum > 0),
+  }
 }
 
 // A rule may match one field or both. A known mismatch clears the rule. When it
@@ -117,12 +122,21 @@ export function planFromProfile(state, options) {
   if (conflicts.includes('goals')) return empty('goals-conflict')
   if (!prescription) return empty('approval-unavailable')
   if (!goals) return empty('goals-unavailable')
-  const exercises = Object.fromEntries(Object.entries(prescription.exercises || {}).flatMap(([id, limits]) => {
+  const configured = Object.entries(prescription.exercises || {})
+  const exercises = Object.fromEntries(configured.flatMap(([id, limits]) => {
     const allowed = applyResponse(limits, recovery)
     return allowed ? [[id, allowed]] : []
   }))
-  return planWorkout(state, {
+  const proposal = planWorkout(state, {
     ...options, goals: goals.map(goal => ({ ...goal, target: goal?.ideal })),
     prescription: { ...prescription, exercises },
   })
+  const uncertainRecovery = recovery.status !== 'fresh'
+    && configured.some(([id, bounds]) => bounds?.response && !exercises[id])
+  if (uncertainRecovery && ['no-safe-session', 'no-approved-deficit'].includes(proposal.reason))
+    return { ...proposal, reason: 'recovery-needed' }
+  if (recovery.status === 'fresh' && proposal.reason === 'no-approved-deficit'
+    && configured.some(([id, bounds]) => bounds?.response && !exercises[id]))
+    return { ...proposal, reason: 'symptoms-restricted' }
+  return { ...proposal, reduced: proposal.entries.some(entry => exercises[entry.id]?.reducedKg != null) }
 }

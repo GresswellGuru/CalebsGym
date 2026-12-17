@@ -1,0 +1,189 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+import Home from './Home.jsx'
+import { DEF, useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
+import { recordCoachEvent } from '../lib/fitness-coach/profile.js'
+import { setNav } from '../lib/nav.js'
+import { finishWorkoutNow } from '../sheets.jsx'
+
+let root, host
+function Shell() {
+  const sheets = useUI(s => s.sheets)
+  return <MemoryRouter><Home />{sheets.map(sheet => <div key={sheet.id}>
+    {sheet.render(() => useUI.getState().closeSheet(sheet.id))}
+  </div>)}</MemoryRouter>
+}
+function mount() {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  act(() => root.render(<Shell />))
+}
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  useUI.getState().closeAll()
+  localStorage.clear()
+  setNav(() => {})
+  vi.restoreAllMocks()
+})
+const button = name => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === name)
+const click = name => act(() => button(name).click())
+const observation = (s, at = Date.now()) => recordCoachEvent(s, {
+  id: 'check', kind: 'checkIn', at, value: { pain: 2, swelling: 'same' },
+})
+const seed = ({ check = true, conflict = false } = {}) => {
+  const s = structuredClone(DEF)
+  s.weighIn = false
+  const at = Date.now()
+  const limits = { maxKg: 100, maxRows: 8, maxReps: 20, response: { minPain: 4, action: 'exclude' } }
+  recordCoachEvent(s, { kind: 'goals', id: 'g', at, value: [
+    { exerciseIds: ['0025', '0047'], muscles: ['chest'], windowDays: 7, minimum: 1, ideal: 1, priority: 1 },
+  ] })
+  const value = { validUntil: at + 60000, maxCheckInAgeMs: 60000, exercises: { '0025': limits, '0047': limits } }
+  recordCoachEvent(s, { kind: 'prescription', id: 'p', at, value })
+  if (conflict) s.fitnessCoachEvents.push({ ...s.fitnessCoachEvents.find(x => x.id === 'p'), id: 'other', value: { ...value, exercises: {} } })
+  if (check) observation(s)
+  useStore.setState({ S: s, user: null, ready: false })
+}
+
+it('launches the reviewed workout once from Home offline and uses completed history', () => {
+  seed()
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  const navigate = vi.fn()
+  setNav(navigate)
+  mount()
+  click('Adaptive workout')
+  expect(host.textContent).toContain('Pain 2/10')
+  click('Generate workout')
+  const preview = [...host.querySelectorAll('[data-coach-exercise]')].map(el => el.dataset.coachExercise)
+  expect(preview.length).toBeGreaterThan(0)
+  const launch = button('Start workout')
+  act(() => { launch.click(); launch.click() })
+  const active = useStore.getState().S.active
+  expect(active.entries.map(e => e.id)).toEqual(preview)
+  expect(navigate).toHaveBeenCalledTimes(1)
+  act(() => {
+    useStore.getState().update(s => { s.active.entries[0].sets[0].done = true })
+    finishWorkoutNow()
+    useUI.getState().closeAll()
+  })
+  click('Adaptive workout')
+  click('Generate workout')
+  expect(button('Start workout')).toBeUndefined()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('keeps missing symptoms unknown and gives a clinical review route for conflicts', () => {
+  seed({ check: false, conflict: true })
+  mount()
+  click('Adaptive workout')
+  expect(host.querySelector('select[aria-label="Pain (0–10)"]').value).toBe('')
+  expect(host.querySelector('select[aria-label="Swelling"]').value).toBe('unknown')
+  click('Generate workout')
+  expect(host.textContent).toContain('Ask your clinician')
+  expect(host.querySelector('details summary').textContent).toBe('Review prescription revisions')
+  expect(button('Start workout')).toBeUndefined()
+})
+
+it('keeps the adaptive entry hidden on stock Home', () => {
+  useStore.setState({ S: structuredClone(DEF), user: null, ready: false })
+  mount()
+  expect(button('Adaptive workout')).toBeUndefined()
+})
+
+function choose(label, value) {
+  const field = host.querySelector('[aria-label="' + label + '"]')
+  act(() => {
+    field.value = value
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+it('updates recovery in place and discards a preview invalidated before launch', () => {
+  seed()
+  mount()
+  click('Adaptive workout')
+  click('Generate workout')
+  expect(button('Start workout')).toBeTruthy()
+  act(() => useStore.getState().update(s => recordCoachEvent(s, {
+    kind: 'checkIn', id: 'sync-check', at: Date.now(),
+    value: { pain: 6, swelling: 'more' },
+  })))
+  click('Start workout')
+  expect(useStore.getState().S.active).toBeNull()
+  expect(host.textContent).toContain('check-in rules exclude')
+  click('Update check-in')
+  choose('Pain (0–10)', '2')
+  choose('Swelling', 'same')
+  click('Generate workout')
+  expect(button('Start workout')).toBeTruthy()
+})
+
+it('remembers a selected time and gives recovery feedback for a stale check-in', () => {
+  seed({ check: false })
+  useStore.getState().update(s => observation(s, Date.now() - 120000))
+  mount()
+  click('Adaptive workout')
+  expect(host.textContent).toContain('out of date')
+  click('15 min')
+  click('Generate workout')
+  expect(host.textContent).toContain('Update your check-in')
+  expect(localStorage.getItem('gym_adaptive_minutes')).toBe('15')
+  expect(button('Start workout')).toBeUndefined()
+})
+
+it('regenerates with a custom time and rejects a preview if the unit changes', () => {
+  seed()
+  mount()
+  click('Adaptive workout')
+  click('Custom')
+  const input = host.querySelector('[data-adaptive-workout] input')
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '1')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  click('Generate workout')
+  expect(button('Start workout')).toBeUndefined()
+  click('15 min')
+  click('Generate workout')
+  expect(host.querySelector('[data-adaptive-preview]')).toBeTruthy()
+  act(() => useStore.getState().update(s => { s.unit = 'lb' }))
+  click('Start workout')
+  expect(host.textContent).toContain('Generate a new preview')
+  expect(useStore.getState().S.active).toBeNull()
+})
+
+it('previews and launches the same reduced working loads from a new check-in', () => {
+  seed({ check: false })
+  useStore.getState().update(s => {
+    const at = Date.now()
+    const value = s.fitnessCoachEvents.find(event => event.kind === 'prescription').value
+    recordCoachEvent(s, { kind: 'prescription', id: 'reduce', at, value: {
+      ...value, exercises: { '0025': { maxKg: 100, maxRows: 8, maxReps: 20, allowProgression: true,
+        response: { minPain: 4, action: 'reduce', maxKg: 25 } } },
+    } })
+    const start = at - 17 * 86400000
+    const day = new Date(start).toISOString().slice(0, 10)
+    s.workouts = [{ id: 'older', d: day, start, end: start + 60_000, entries: [
+      { id: '0025', target: { mode: 'reps', sets: 3, reps: 8 },
+        sets: Array.from({ length: 3 }, () => ({ r: 8, w: 60, done: true })) },
+    ] }]
+  })
+  mount()
+  click('Adaptive workout')
+  choose('Pain (0–10)', '5')
+  choose('Swelling', 'same')
+  click('Generate workout')
+  const preview = host.querySelector('[data-coach-exercise="0025"]')
+  expect(preview.textContent).toContain('25')
+  expect(host.textContent).toContain('Load reduced for this check-in')
+  click('Start workout')
+  const [entry] = useStore.getState().S.active.entries
+  expect(entry.noProg).toBe(true)
+  expect(entry.sets.map(set => set.w)).toEqual([25, 25, 25])
+})

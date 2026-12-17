@@ -4454,10 +4454,14 @@ export function startBuiltSession(cfgs, name, close) {
   startOneOffSession(name, close, state => cfgs.map(c => ({ id: c.id, ...buildSessionEntry(state, c.id, c, null) })))
 }
 
-export function startCoachedSession({ minutes }, { close, onBlocked } = {}) {
+export function startCoachedSession({ minutes, preview }, { close, onBlocked } = {}) {
   startOneOffSession(null, close, (state, now, day) => {
     const proposal = planFromProfile(state, { minutes, now, day })
     if (!proposal.entries.length) onBlocked?.(proposal.reason)
+    else if (preview && (preview.day !== day || preview.unit !== state.unit || JSON.stringify(preview.entries) !== JSON.stringify(proposal.entries))) {
+      onBlocked?.('preview-changed')
+      return []
+    }
     return proposal.entries
   }, { coached: true })
 }
@@ -4482,7 +4486,7 @@ function startOneOffSession(name, close, prepare, { coached = false } = {}) {
     if (close) closeThenNav(close, '/workout'); else navToWorkout()
     if (!coached) autoGymHere()
   }
-  if (st.weighIn === false || !isOn(st, 'body')) { go(null); return }
+  if (coached || st.weighIn === false || !isOn(st, 'body')) { go(null); return }
   if (close) close()
   bwSheet({ required: true, onDone: go })
 }
