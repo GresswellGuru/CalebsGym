@@ -20,7 +20,7 @@ git log -1 --oneline
 
 Use a reviewed branch commit. The installer builds the fork from that checkout, tags the images by commit and checks the web proxy and writable API store. The first build downloads dependencies. Repeat the same install command to recover an interrupted installation. The default HTTP listener is laptop loopback on port 8741. On a current Docker Engine, other devices reach it only through an explicitly configured proxy. Use Docker Engine 28 or newer for its corrected loopback isolation.
 
-**For Android sync**, install Tailscale on the laptop and phone and sign both in to your own tailnet. Confirm its access policy allows only your intended devices to reach this laptop. On Windows run Tailscale on the Windows host. In the laptop host terminal, use:
+**For Android sync**, install Tailscale on the laptop and phone and sign both in to your own tailnet. Confirm its access policy allows only your intended devices to reach this laptop. On Windows run Tailscale on the Windows host. If you already configured CalebsGym's private Serve endpoint, run only `tailscale serve status` to read its URL. For a new endpoint when port 443 is free, run this in the laptop host terminal:
 
 ```sh
 tailscale serve --bg http://127.0.0.1:8741
@@ -32,6 +32,16 @@ HTTPS and MagicDNS may require one-time confirmation. Copy the exact HTTPS URL S
 ```sh
 CALEBS_ORIGIN=https://your-laptop.your-tailnet.ts.net ./scripts/laptop/gym install
 ```
+
+If CalebsGym already has a private Serve endpoint on a non-default HTTPS port, keep that port in the URL. For example, for port 8444 run:
+
+```sh
+CALEBS_ORIGIN=https://your-laptop.your-tailnet.ts.net:8444 ./scripts/laptop/gym install
+```
+
+Use the same URL in the browser and when pairing Android. The installer saves the full origin in `ORIGIN` and only the DNS hostname in `RP_ID`. An explicit port 443 is omitted from the saved origin, as it is in browsers. The external HTTPS port is independent of the Docker loopback port, which defaults to 8741.
+
+If the installer rejected your URL before setup, pull the fix with `git pull --ff-only origin personal-hq/fitness-coach-kickoff` from that branch and rerun the install command with the same private URL. Reuse the same `CALEBS_HOME` and `CALEBS_PORT` if you set them originally. Leave the existing Serve endpoint and instance directory in place. If an earlier attempt already saved `app.env`, retry uses that configuration and preserves the data and backup key.
 
 For a laptop-only trial, run `./scripts/laptop/gym install` and open `http://localhost:8741` on the laptop. Choose the eventual HTTPS origin before creating a real account because passkeys bind to the hostname. [Tailscale Serve](https://tailscale.com/kb/1312/serve)
 

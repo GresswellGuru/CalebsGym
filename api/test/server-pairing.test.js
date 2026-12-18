@@ -29,13 +29,13 @@ const USERS = [
   { id: 'u_test_2', name: 'Two', created: new Date().toISOString() }
 ];
 
-async function startServer(t) {
+async function startServer(t, { origin = 'http://localhost:8080', rpId = 'localhost', keys = KEYS } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-pair-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
-  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS, creds: Object.entries(KEYS).map(([uid, k]) => k.row(uid)), subs: [], invites: [] }));
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS, creds: Object.entries(keys).map(([uid, k]) => k.row(uid)), subs: [], invites: [] }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: origin, RP_ID: rpId }
   });
   const h = { api: '', log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -47,6 +47,52 @@ async function startServer(t) {
   h.api = `http://127.0.0.1:${h.port}`;
   return h;
 }
+
+test('an HTTPS origin on port 8444 supports passkey proof and Android pairing', async t => {
+  const origin = 'https://gym.example.com:8444';
+  const rpId = 'gym.example.com';
+  const key = softPasskey(origin, rpId);
+  const h = await startServer(t, { origin, rpId, keys: { u_test_1: key } });
+  const post = (p, body, headers = {}) => fetch(h.api + p, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body)
+  });
+  const otherOrigin = 'https://gym.example.com:8445';
+  assert.equal((await post('/api/login/options', {}, { Origin: otherOrigin })).status, 403);
+  const options = async () => {
+    const r = await post('/api/login/options', {}, { Origin: origin });
+    assert.equal(r.status, 200);
+    const result = await r.json();
+    assert.equal(result.options.rpId, rpId);
+    return result;
+  };
+  const wrong = await options();
+  const refused = await post('/api/login/verify', {
+    cid: wrong.cid, credential: key.assertion(wrong.options.challenge, { origin: otherOrigin })
+  }, { Origin: origin });
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).code, 'origin-mismatch');
+
+  const proof = await options();
+  const pair = await post('/api/pair/create', {
+    cid: proof.cid, credential: key.assertion(proof.options.challenge)
+  }, { ...cookie('u_test_1', 0), Origin: origin });
+  assert.equal(pair.status, 200);
+  const { code } = await pair.json();
+  const android = { Origin: 'https://localhost' };
+  const preflight = await fetch(h.api + '/api/pair/redeem', {
+    method: 'OPTIONS',
+    headers: { ...android, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' }
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), android.Origin);
+  assert.equal(preflight.headers.get('access-control-allow-credentials'), null);
+  const redeemed = await post('/api/pair/redeem', { code }, android);
+  assert.equal(redeemed.status, 200);
+  assert.equal(redeemed.headers.get('access-control-allow-origin'), android.Origin);
+  const { token } = await redeemed.json();
+  assert.equal((await fetch(h.api + '/api/me', { headers: { ...android, Authorization: 'Bearer ' + token } })).status, 200);
+  assert.equal((await post('/api/pair/redeem', { code }, android)).status, 400);
+});
 
 test('logout/all invalidates the account\'s outstanding pairing codes and nobody else\'s', async t => {
   const h = await startServer(t);

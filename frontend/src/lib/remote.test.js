@@ -12,6 +12,7 @@ describe('normalizeServerUrl', () => {
   it('keeps an explicit scheme, including http for LAN testing', () => {
     expect(normalizeServerUrl('http://192.168.1.20:8080')).toBe('http://192.168.1.20:8080')
     expect(normalizeServerUrl('https://gym.example.com')).toBe('https://gym.example.com')
+    expect(normalizeServerUrl('https://gym.example.com:8444')).toBe('https://gym.example.com:8444')
   })
 
   it('trims whitespace and trailing slashes but keeps a sub-path', () => {

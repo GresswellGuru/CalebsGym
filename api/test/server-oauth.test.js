@@ -33,14 +33,19 @@ test('without MCP=on there is no authorization server at all', async t => {
 });
 
 test('register, authorize, approve with a session, exchange: the token reads the profile', async t => {
-  const api = await start(t, { MCP: 'on' });
+  const origin = 'https://gym.example:8444';
+  const api = await start(t, { MCP: 'on', ORIGIN: origin });
   const meta = await (await fetch(api + '/.well-known/oauth-authorization-server')).json();
-  assert.equal(meta.issuer, 'https://gym.example');
+  assert.equal(meta.issuer, origin);
+  assert.equal(meta.token_endpoint, origin + '/api/oauth/token');
+  const resource = await (await fetch(api + '/.well-known/oauth-protected-resource/mcp')).json();
+  assert.equal(resource.resource, origin + '/mcp');
   const reg = await (await fetch(api + '/api/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }) })).json();
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
   const az = await fetch(api + '/api/oauth/authorize?' + new URLSearchParams({ client_id: reg.client_id, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 'abc', scope: 'workouts:view plans:view' }), { redirect: 'manual' });
   assert.equal(az.status, 302);
+  assert.ok(az.headers.get('location').startsWith(origin + '/#/connect/'));
   const id = az.headers.get('location').split('/#/connect/')[1];
   assert.ok(id);
   // The consent page needs a session; nobody else can read or approve the request.

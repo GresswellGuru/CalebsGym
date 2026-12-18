@@ -187,9 +187,22 @@ case "$action" in
     if [[ ! -f $state/app.env ]]; then
       [[ ! -e $state/data ]] || die 'Existing data requires recovery before installation.'
       origin=${CALEBS_ORIGIN:-$local_url}
-      if [[ $origin == "$local_url" ]]; then rp=localhost
-      elif [[ $origin =~ ^https://([a-z0-9-]+\.)+[a-z0-9-]+$ ]]; then rp=${origin#https://}
-      else die 'Use localhost or an HTTPS DNS name without a path or port.'; fi
+      if [[ $origin == "$local_url" ]]; then
+        rp=localhost
+      else
+        origin_error='Use the local localhost URL or an HTTPS DNS origin with an optional port (1–65535), without credentials, a path, a query or a fragment.'
+        label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+        [[ ${origin,,} =~ ^https://([a-z0-9.-]+)(:0*([0-9]{1,5}))?$ ]] || die "$origin_error"
+        rp=${BASH_REMATCH[1]}
+        https_port=${BASH_REMATCH[3]:-443}
+        # Browsers interpret an origin ending in a numeric label as an IPv4 address.
+        [[ ${#rp} -le 253 && $rp =~ ^($label\.)+$label$ &&
+           ! ${rp##*.} =~ ^([0-9]+|0x[0-9a-f]*)$ ]] || die "$origin_error"
+        https_port=$((10#$https_port))
+        (( https_port >= 1 && https_port <= 65535 )) || die "$origin_error"
+        origin="https://$rp"
+        if (( https_port != 443 )); then origin+=":$https_port"; fi
+      fi
       mkdir -p "$state/data"
       cat "$root/scripts/laptop/app.env.example" > "$state/app.env"
       printf 'ORIGIN=%s\nRP_ID=%s\n' "$origin" "$rp" >> "$state/app.env"

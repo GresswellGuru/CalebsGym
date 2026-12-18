@@ -139,7 +139,7 @@ const cborHead = (major, n) => n < 24 ? Buffer.from([(major << 5) | n])
 const cborText = s => Buffer.concat([cborHead(3, Buffer.byteLength(s)), Buffer.from(s)]);
 const cborBytes = b => Buffer.concat([cborHead(2, b.length), b]);
 
-export function softPasskey(ORIGIN = 'http://localhost:8080') {
+export function softPasskey(ORIGIN = 'http://localhost:8080', rpId = 'localhost') {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const cose = Buffer.concat([
@@ -156,7 +156,7 @@ export function softPasskey(ORIGIN = 'http://localhost:8080') {
     attestation(challenge, { origin = ORIGIN } = {}) {
       const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge, origin, crossOrigin: false }));
       const len = Buffer.from([raw.length >> 8, raw.length & 255]);
-      const authData = Buffer.concat([sha('localhost'), Buffer.from([0x45]), Buffer.alloc(4), Buffer.alloc(16), len, raw, cose]);
+      const authData = Buffer.concat([sha(rpId), Buffer.from([0x45]), Buffer.alloc(4), Buffer.alloc(16), len, raw, cose]);
       const attestationObject = Buffer.concat([
         Buffer.from([0xa3]), cborText('fmt'), cborText('none'), cborText('attStmt'), Buffer.from([0xa0]),
         cborText('authData'), cborBytes(authData)
@@ -169,7 +169,7 @@ export function softPasskey(ORIGIN = 'http://localhost:8080') {
     assertion(challenge, { origin = ORIGIN } = {}) {
       const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin, crossOrigin: false }));
       const c = Buffer.alloc(4); c.writeUInt32BE(++counter);
-      const authData = Buffer.concat([sha('localhost'), Buffer.from([0x05]), c]);
+      const authData = Buffer.concat([sha(rpId), Buffer.from([0x05]), c]);
       const signature = crypto.sign('sha256', Buffer.concat([authData, sha(clientDataJSON)]), privateKey);
       return {
         id, rawId: id, type: 'public-key', clientExtensionResults: {}, authenticatorAttachment: 'platform',
