@@ -4463,6 +4463,7 @@ export function startCoachedSession({ minutes, unavailable = [], preview }, { cl
       if (proposal.rehab) onBlocked?.(proposal.reason, proposal.rehab)
       else onBlocked?.(proposal.reason)
     } else if (preview && (preview.day !== day || preview.unit !== state.unit
+      || (preview.requestedMinutes != null && preview.requestedMinutes !== minutes)
       || JSON.stringify(preview.unavailable || []) !== JSON.stringify(unavailable)
       || (preview.recovery && JSON.stringify(preview.recovery) !== JSON.stringify(readCoachProfile(state, now).recovery))
       || JSON.stringify(preview.entries) !== JSON.stringify(proposal.entries)

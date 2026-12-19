@@ -95,7 +95,7 @@ function AdaptiveWorkout({ close }) {
     try { localStorage.setItem(durationKey, minutes) } catch { /* optional preference */ }
     const day = todayISO()
     const proposal = planFromProfile(useStore.getState().S, { minutes: Number(minutes), now, day, unavailable })
-    setPreview(proposal.entries.length ? { ...proposal, unavailable, day, recovery: readCoachProfile(useStore.getState().S, now).recovery, unit: useStore.getState().S.unit } : null)
+    setPreview(proposal.entries.length ? { ...proposal, requestedMinutes: Number(minutes), unavailable, day, recovery: readCoachProfile(useStore.getState().S, now).recovery, unit: useStore.getState().S.unit } : null)
     setBlocked(proposal.reason)
     setRehab(proposal.rehab)
     setActivity({ held: proposal.recentActivity === 'hold-progression', credited: proposal.activityCredits?.some(Boolean) })
