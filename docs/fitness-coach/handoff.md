@@ -1,5 +1,9 @@
 # Development handoff
 
+## Intelligent trainer completion planning
+
+The approved [current-state audit](intelligent-trainer-audit.md), [product specification](intelligent-trainer-spec.md), [dependency-ordered backlog](intelligent-trainer-tickets.md), [Herdr execution prompt](intelligent-trainer-execution.md) and [deployment acceptance plan](intelligent-trainer-deployment.md) describe the next integration programme. The owner approved the specification, backlog, execution workflow and deployment plan on 20 December 2026, with refinements recorded in the specification. T01 is authorised through its review checkpoint. The rehabilitation stage-review branch remains undeployed at the planning baseline.
+
 The [original v1.0](specification.md) is stored unchanged. See the [traceability](reuse-and-gaps.md), [source audit](upstream-audit.md), [architecture](architecture.md), [implementation plan](implementation-plan.md), and [setup](tooling.md).
 
 The first slice launched and logged a validated synthetic workout. The second slice stores goal minimums and ideals, exercise approvals, and recovery check-ins in the native profile. The coached launch reads only persisted inputs. The real store and simulated Capacitor filesystem restore both coaching data and a completed workout while networking is disabled. Authenticated API tests verify stale revision rejection and event retention across retry and legacy omission.
