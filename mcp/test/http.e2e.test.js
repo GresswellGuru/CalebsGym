@@ -19,7 +19,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -57,11 +57,15 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
     fs.writeFileSync(path.join(dataDir, `state-${DOT}.json`), JSON.stringify(DOC('Synthetic Dot')))
+    const rehab = { ...DOC('Synthetic rehab'), workouts: [], routines: ['daily', 'alternate'].map(id => ({
+      id, name: id, prog: 'off', ex: [{ id: '0025', sets: 1, reps: 5, weight: 0 }]
+    })) }
+    fs.writeFileSync(path.join(dataDir, `state-${REHAB}.json`), JSON.stringify(rehab))
     child = spawn(process.execPath, ['server.js'], {
       cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', MCP: 'on' },
@@ -147,7 +151,7 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       method: 'POST', headers, body: JSON.stringify(body),
     })
     try {
-      expect((await reader.listTools()).tools.map(t => t.name).sort()).toEqual(['fitness_history', 'fitness_summary', 'recommend_workout'])
+      expect((await reader.listTools()).tools.map(t => t.name).sort()).toEqual(['fitness_history', 'fitness_summary', 'recommend_workout', 'review_rehab_stage'])
       expect((await logger.listTools()).tools.map(t => t.name)).not.toContain('propose_goal_change')
       expect((await call(foreign, 'fitness_summary')).goals).toEqual([])
       const summary = await call(reader, 'fitness_summary')
@@ -245,6 +249,38 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
 
     } finally {
       for (const client of [reader, logger, programmer, foreign, exerciseLogger, corrector]) await client.close()
+    }
+  })
+
+  test('stage review is scoped, uses independent calendar anchors and leaves the profile unchanged', async () => {
+    const reader = await connect((await makeToken(REHAB, { fitness: 'view' })).token)
+    const unrelated = await connect((await makeToken(REHAB, { workouts: 'view' })).token)
+    const foreign = await connect((await makeToken(A, { fitness: 'view' })).token)
+    const headers = { Cookie: cookie(REHAB) }
+    const profile = async () => (await (await fetch(apiBase + '/api/data', { headers })).json()).state
+    const args = {
+      stages: [{ dailyId: 'daily', alternateId: 'alternate' }], stage: 1,
+      startsOn: '2026-01-03', alternateStartsOn: '2026-01-03', cyclingStartsOn: '2026-01-04',
+      day: '2026-01-04',
+    }
+    try {
+      const before = await profile()
+      expect((await reader.listTools()).tools.map(t => t.name)).toContain('review_rehab_stage')
+      expect((await unrelated.listTools()).tools.map(t => t.name)).not.toContain('review_rehab_stage')
+      const result = await call(reader, 'review_rehab_stage', args)
+      expect(result).toMatchObject({ stage: 1, status: 'hold', medicalClearance: false, applied: false })
+      expect(result.days.slice(0, 3)).toEqual([
+        { date: '2026-01-04', routineIds: ['daily'], cycling: true },
+        { date: '2026-01-05', routineIds: ['daily', 'alternate'], cycling: false },
+        { date: '2026-01-06', routineIds: ['daily'], cycling: true },
+      ])
+      expect(result.blockers).toContain('week-not-elapsed')
+      expect(await call(reader, 'review_rehab_stage', { ...args, alternateStartsOn: '2026-01-06' })).toHaveProperty('error')
+      expect(await call(foreign, 'review_rehab_stage', args)).toHaveProperty('error')
+      expect(await call(unrelated, 'review_rehab_stage', args)).toHaveProperty('error')
+      expect(await profile()).toEqual(before)
+    } finally {
+      for (const client of [reader, unrelated, foreign]) await client.close()
     }
   })
 

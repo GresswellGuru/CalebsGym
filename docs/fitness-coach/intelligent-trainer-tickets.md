@@ -1,6 +1,6 @@
 # Intelligent personal trainer — build backlog
 
-Status: approved 20 December 2026. T01 authorised to its review checkpoint; T02–T12 pending implementation. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
+Status: approved 20 December 2026. T01 implemented and awaiting review; T02–T12 pending implementation. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
 
 ## Order and integration rules
 
@@ -9,6 +9,8 @@ Integrate T01 first, then T02 and T03. T02 and T03 can run concurrently from T01
 Every ticket must retain existing data and upstream behaviours, use synthetic fixtures, start with the highest relevant failing public-behaviour test (for existing behaviour already passing, establish a regression and identify the missing contract), run nearby suites, review safety/compatibility, update ticket status/evidence and commit only the requested slice. Tests and review evidence must be captured per AGENTS.md. A ticket cannot pass merely because its code compiles. No live profile writes, deployment or clinical configuration during development tickets.
 
 ## T01 — Integrate the existing stage-review capability
+
+**Status: implemented, awaiting owner review (20 December 2026).** Planning baseline `9f07d2181f99f41acdf158c7aa83cd62d7fd76e7`; existing branch commit integrated as `081a49c9f` with identical stable patch ID. Authenticated HTTP regression failed before integration (tool absent) and passed after integration. API stage-review and token tests 16/16, full MCP suite 221/221 in 13 files, plain-Node MCP import check passed on Node 26.13.0. Documentation links and dependency order checked. No deployment or live profile writes. See handoff for scope limits. T02 and T03 are the next dependency-ready tickets after review.
 
 - Outcome/problem: Personal HQ can inspect existing read-only stage review and fixed day parity; undeployed work must become the integration baseline without recreation.
 - Dependencies: approved backlog; kickoff `d21724eb216e99b778502f90535fa22e1f524cef`; verify current branch ancestry and remote stage commit `4548edced82d8cab47c0bdb0fb3e86aa72ac12b8` before integration.
