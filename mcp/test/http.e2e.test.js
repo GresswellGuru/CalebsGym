@@ -19,7 +19,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -57,10 +57,11 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
+    fs.writeFileSync(path.join(dataDir, `state-${DOT}.json`), JSON.stringify(DOC('Synthetic Dot')))
     child = spawn(process.execPath, ['server.js'], {
       cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', MCP: 'on' },
@@ -80,6 +81,39 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     mcpUrl = `http://127.0.0.1:${mcp.address().port}/mcp`
   }, 30000)
   afterAll(() => { child?.kill('SIGKILL'); mcp?.close(); fs.rmSync(dataDir, { recursive: true, force: true }) })
+
+  test('explicit personal edits use narrow grants, revisions and replay receipts', async () => {
+    const scopes = { fitness: 'view', fitnessEdits: 'apply' }
+    const editor = await connect((await makeToken(DOT, scopes)).token)
+    const reader = await connect((await makeToken(DOT, { fitness: 'view' })).token)
+    try {
+      const names = (await editor.listTools()).tools.map(t => t.name)
+      expect(names).toContain('save_personal_goal')
+      expect(names).toContain('save_custom_exercise')
+      expect(names).toContain('save_personal_routine')
+      expect(names).not.toContain('delete_routine')
+      const summary = await call(reader, 'fitness_summary')
+      const base = { revision: summary.revision, wid: summary.wid }
+      const input = { ...base, requestId: 'dot-goal', goal: { label: 'Synthetic comfortable week', metric: 'qualitative' } }
+      const receipt = await call(editor, 'save_personal_goal', input)
+      expect(receipt).toMatchObject({ action: 'save-goal', replayed: false, verified: true })
+      expect(await call(editor, 'save_personal_goal', input)).toMatchObject({ replayed: true })
+      expect((await call(reader, 'fitness_summary')).goals).toContainEqual(expect.objectContaining({ label: 'Synthetic comfortable week', metric: 'qualitative' }))
+      expect(await call(editor, 'save_personal_goal', { ...input, requestId: 'dot-stale' })).toHaveProperty('error')
+      expect(await call(reader, 'save_personal_goal', input)).toHaveProperty('error')
+      const next = { revision: receipt.revision, wid: receipt.wid }
+      const edit = await call(editor, 'save_personal_goal', { ...next, requestId: 'dot-edit', index: 0, goal: { label: 'Synthetic revised week' } })
+      expect(edit).toMatchObject({ verified: true, record: { label: 'Synthetic revised week', metric: 'qualitative' } })
+      const ex = await call(editor, 'save_custom_exercise', { revision: edit.revision, wid: edit.wid, requestId: 'dot-exercise', exercise: { name: 'Synthetic orbital grip drill', body_part: 'lower arms' } })
+      expect(ex).toMatchObject({ verified: true })
+      const routine = await call(editor, 'save_personal_routine', { revision: ex.revision, wid: ex.wid, requestId: 'dot-routine', routine: { name: 'Synthetic routine', exercises: [{ exercise: ex.record.id, sets: 2, reps: 5 }] } })
+      expect(routine).toMatchObject({ verified: true })
+      const changed = await call(editor, 'save_personal_routine', { revision: routine.revision, wid: routine.wid, requestId: 'dot-routine-edit', routineId: routine.record.id, routine: { name: 'Synthetic routine revised' } })
+      expect(changed).toMatchObject({ verified: true, record: { name: 'Synthetic routine revised' } })
+      expect(await call(editor, 'save_custom_exercise', { revision: changed.revision, wid: changed.wid, requestId: 'dot-exercise-duplicate', exercise: { name: 'Synthetic orbital grip drill', body_part: 'lower arms' } })).toHaveProperty('error')
+
+    } finally { await editor.close(); await reader.close() }
+  })
 
   test('Personal HQ reads, logs, adapts and applies only the exact owner-approved goal revision', async () => {
     const now = Date.now()
@@ -137,6 +171,13 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       const fresh = await call(reader, 'fitness_summary')
       expect(fresh.goals[0]).toMatchObject({ coverage: 1 })
       const atFresh = { revision: fresh.revision, wid: fresh.wid }
+      const direct = await connect((await makeToken(HQ, { fitness: 'view', fitnessEdits: 'apply' })).token)
+      try {
+        const denied = await direct.callTool({ name: 'save_personal_goal', arguments: { ...atFresh, requestId: 'protected-goal', index: 1, goal: { ideal: 2 } } })
+        expect(denied.structuredContent.code).toBe('restriction-conflict')
+        const deniedRoutine = await direct.callTool({ name: 'save_personal_routine', arguments: { ...atFresh, requestId: 'protected-routine', routine: { name: 'Synthetic prescribed dose', exercises: [{ exercise: '0289', sets: 20, reps: 100 }] } } })
+        expect(deniedRoutine.structuredContent.code).toBe('restriction-conflict')
+      } finally { await direct.close() }
       const blocked = await programmer.callTool({ name: 'propose_goal_change', arguments: { ...atFresh, change: { index: 1, ideal: 2 } } })
       expect(blocked.structuredContent.code).toBe('restriction-conflict')
       const change = await call(programmer, 'propose_goal_change', { ...atFresh, change: { index: 0, ideal: 2 } })

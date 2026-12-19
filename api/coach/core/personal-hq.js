@@ -1,3 +1,4 @@
+import { directEdit } from './direct-edits.js';
 import { createHash, createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { captureManualActivity, SPORTS, ACTIVITY_EFFORTS, ACTIVITY_MIN_MAX } from './manual-activity.js';
 import { canonical, mergeFitnessEvents } from './fitness-events.js';
@@ -100,6 +101,7 @@ export function personalHq(secret) {
 
   function mutate(state, body, { uid, actor, now, canCorrect }) {
     const { action, requestId, approval } = body;
+    const direct = ['save-goal', 'save-exercise', 'save-routine'].includes(action);
     const immutable = action === 'apply' ? open(approval) : null;
     if (action === 'apply' && (!immutable || immutable.kind !== 'approval' || immutable.uid !== uid
       || immutable.actor !== actor || immutable.epoch !== epoch(state)))
@@ -108,7 +110,7 @@ export function personalHq(secret) {
     if (!validId(key)) return invalid('Supply a stable requestId of 1–80 letters, digits, underscores or hyphens.');
     const id = 'hq-' + key;
     const receiptId = 'hq-receipt-' + key;
-    const fingerprint = digest(action === 'apply' ? immutable : { action, activity: body.activity, observation: body.observation, operations: body.operations });
+    const fingerprint = digest(action === 'apply' ? immutable : { action, activity: body.activity, observation: body.observation, operations: body.operations, ...(direct ? { goal: body.goal, index: body.index, exercise: body.exercise, routine: body.routine, routineId: body.routineId } : {}) });
     const events = mergeFitnessEvents(epoch(state), state.fitnessCoachEvents);
     const past = events.filter(event => event.kind === 'hqReceipt' && event.id === receiptId);
     if (past.length) {
@@ -123,11 +125,14 @@ export function personalHq(secret) {
     if (!Number.isSafeInteger(expected.revision) || expected.revision < 0) return invalid('Supply the revision you read.');
     if (expected.revision !== revision(state).revision || (expected.wid ?? null) !== revision(state).wid
       || (immutable && body.revision !== immutable.revision)) return stale(state);
-    const next = { ...state, _ts: Math.max(now, (Number(state._ts) || 0) + 1) };
+    const next = { ...(direct ? structuredClone(state) : state), _ts: Math.max(now, (Number(state._ts) || 0) + 1) };
     const provenance = { via: 'personal-hq', actor, recordedAt: now };
     let recordId = id;
-    let historical;
-    if (action === 'history-batch') {
+    let historical, edit;
+    if (direct) {
+      edit = directEdit(next, body, { now, provenance, id });
+      if (edit.status) return edit;
+    } else if (action === 'history-batch') {
       historical = applyHistoryBatch(next, body, { actor, now, canCorrect }, id, validActivity);
       if (historical.status) return historical;
     } else if (action === 'activity') {
@@ -154,7 +159,7 @@ export function personalHq(secret) {
       if (change.status) return change;
       recordCoachEvent(next, { kind: 'goals', id, at: now, value: change.goals, provenance: { ...provenance, approvedAt: immutable.approvedAt } });
     }
-    const receipt = { id: recordId, action, recordedAt: now, ...(historical ? { records: historical.records } : {}) };
+    const receipt = { id: recordId, action, recordedAt: now, ...(historical ? { records: historical.records } : {}), ...(edit || {}) };
     next.fitnessCoachEvents = mergeFitnessEvents(epoch(state), next.fitnessCoachEvents, [
       ...(historical?.events ?? []),
       { kind: 'hqReceipt', id: receiptId, at: now, epoch: epoch(state), value: { ...receipt, fingerprint, actor } },

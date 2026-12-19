@@ -1,3 +1,5 @@
+import { createExerciseTool, createRoutineTool, updateRoutineTool } from './routine-tools.js'
+import { canonical } from '../../api/coach/core/fitness-events.js'
 import { z } from 'zod'
 import { apiConfig, apiFetch } from './api-client.js'
 import { withCustomsIndexed, isoDate } from './tools.js'
@@ -15,6 +17,7 @@ const timestamp = z.number().int().positive().describe('Unix epoch milliseconds.
 const capability = z.string().min(1).max(4096)
 const read = { fitness: 'view' }
 const log = { fitness: 'apply' }
+const edits = { fitness: 'view', fitnessEdits: 'apply' }
 const program = { fitness: 'view', fitnessProgram: 'apply' }
 
 const dateRange = {
@@ -78,24 +81,55 @@ function write(name, action, needs, description, schema, idempotent) {
   return {
     name, description, needs, schema: z.strictObject(schema),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent, openWorldHint: false },
-    handler: params => request(action, params),
+    handler: async params => {
+      const result = await request(action, params)
+      if (result.error || !action.startsWith('save-')) return result
+      const snapshot = await request()
+      if (snapshot.error) return snapshot
+      const { state } = snapshot.data
+      const receipt = result.data
+      const saved = action === 'save-goal'
+        ? [...(currentLimits(state, snapshot.data.serverTime).goals || []), ...(currentLimits(state, snapshot.data.serverTime).personalGoals || [])][receipt.index]
+        : (action === 'save-routine' ? state.routines : state.customEx)?.find(item => item.id === receipt.record.id)
+      const verified = !!saved && Object.entries(receipt.record).every(([key, value]) => JSON.stringify(canonical(saved[key])) === JSON.stringify(canonical(value)))
+      return { data: { ...receipt, verified, readback: saved ?? null } }
+    },
   }
 }
 
+const { dry_run: _exerciseDry, ...exerciseInput } = createExerciseTool.schema
+const { dry_run: _routineDry, weekdays: _weekdays, ...routineInput } = createRoutineTool.schema
+const { dry_run: _updateDry, weekdays: _updateDays, expected_revision: _expected, routine_id: _routineId, ...routinePatch } = updateRoutineTool.schema
+const goalInput = z.strictObject({
+  label: z.string().min(1).max(500).optional(), metric: z.string().optional(),
+  exerciseIds: z.array(recordId).optional(), muscles: z.array(z.string()).optional(),
+  windowDays: z.number().positive().optional(), priority: z.number().positive().optional(),
+  minimum: z.number().nonnegative().optional(), ideal: z.number().positive().optional(),
+  stimulus: z.string().optional(), qualifyingMetric: z.string().optional(), qualifyingDose: z.number().positive().optional(),
+  activity: z.strictObject({ sports: z.array(z.enum(SPORTS)).min(1), minMinutes: z.number().positive(), minEffort: z.enum(ACTIVITY_EFFORTS).optional() }).optional(),
+})
 export const PERSONAL_HQ_TOOLS = [
+  write('save_personal_goal', 'save-goal', edits, 'Save only when the user explicitly requests creation or editing of a personal goal. Read fitness_summary first. Pass index to edit; omit to create. Qualitative goals use label and metric qualitative only. Never invent numeric targets.', { revision, wid, requestId, index: z.number().int().nonnegative().optional(), goal: goalInput }, true),
+  write('save_custom_exercise', 'save-exercise', edits, 'Save a custom exercise only on explicit request. Search existing exercises first and clarify conflicts. Use a stable request ID.', { revision, wid, requestId, exercise: z.strictObject(exerciseInput) }, true),
+  write('save_personal_routine', 'save-routine', edits, 'Save a personal routine only on explicit request. Read existing routines and restrictions first. Pass routineId when editing; omit when creating. Resolve ambiguous exercise names and clinical conflicts before retrying.', { revision, wid, requestId, routineId: recordId.optional(), routine: z.union([z.strictObject(routineInput), z.strictObject(routinePatch)]) }, true),
+  {
+    name: 'personal_edit_records', description: 'Read synced routines and custom exercises with revision for explicit personal edits.',
+    needs: edits, schema: z.strictObject({}),
+    handler: () => fromSnapshot(state => ({ routines: state.routines || [], customExercises: state.customEx || [] })),
+  },
   {
     name: 'fitness_summary',
     description: 'Get the last synced fitness snapshot, including rolling goal progress, recent training and activity, recovery observations, clinician restrictions and revision. Devices may have newer unsynced data.',
     needs: read, schema: z.strictObject({}),
     handler: () => fromSnapshot((state, now) => {
-      const { goals, recovery, conflicts, prescription, prescriptionRevisions, exercises } = currentLimits(state, now)
+      const { goals, personalGoals, recovery, conflicts, prescription, prescriptionRevisions, exercises } = currentLimits(state, now)
       const context = activityContext(state, now)
       const weekAgo = now - 7 * 86400000
       const completed = (state.workouts || []).filter(w => w.reported && w.start == null
         ? w.d >= new Date(weekAgo).toISOString().slice(0, 10)
         : w.start >= weekAgo && w.end >= w.start && w.end <= now)
       return {
-        goals: goalProgress(state, goals, prescription, now),
+        goals: goalProgress(state, [...(goals || []), ...(personalGoals || [])], prescription, now),
         recovery: { ...recovery, holdProgressionForActivity: context.holdProgression },
         conflicts,
         restrictions: {

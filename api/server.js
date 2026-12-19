@@ -3123,10 +3123,12 @@ const routes = {
       const t = tokenAuth(req, res); if (!t) return;
       const program = ['propose', 'apply'].includes(body.action);
       const history = body.action === 'history';
-      if (!program && !['activity', 'recovery', 'history', 'history-batch'].includes(body.action))
+      const direct = ['save-goal', 'save-exercise', 'save-routine'].includes(body.action);
+      if (!direct && !program && !['activity', 'recovery', 'history', 'history-batch'].includes(body.action))
         return json(res, 400, { code: 'invalid-input', error: 'Unknown Personal HQ action' });
-      if (!allows(t.scopes, 'fitness', program || history ? 'view' : 'apply')
-        || (program && !allows(t.scopes, 'fitnessProgram', 'apply')))
+      if (!allows(t.scopes, 'fitness', direct || program || history ? 'view' : 'apply')
+        || (program && !allows(t.scopes, 'fitnessProgram', 'apply'))
+        || (direct && !allows(t.scopes, 'fitnessEdits', 'apply')))
         return json(res, 403, { code: 'scope', error: 'Personal HQ write scope required' });
       const state = readStateStrict(t.user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
@@ -3144,7 +3146,7 @@ const routes = {
       if (wait) return tooMany(res, wait);
       const done = commitState(t.user.id, state, result.next, { overRead: true });
       if (done.status !== 200) return json(res, done.status, done.body);
-      const cat = program ? 'fitnessProgram' : 'fitness';
+      const cat = direct ? 'fitnessEdits' : program ? 'fitnessProgram' : 'fitness';
       audit(req, 'token.write', { user: t.user, msg: cat });
       try { shareLog.append(t.user.id, { ev: 'token.write', actor: tokenActor(t.row), cat }); }
       catch (e) { console.error('share log', e.message); }

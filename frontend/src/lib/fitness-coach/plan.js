@@ -56,6 +56,7 @@ function coverageOf(state, goal, now, active, configured, activity) {
 export function goalProgress(state, goals, prescription, now) {
   const activities = activityContext(state, now)
   return (Array.isArray(goals) ? goals : []).map((goal, index) => {
+    if (goal?.metric === 'qualitative') return { ...goal, index, assessment: 'manual' }
     if (!validGoal(goal, goal?.ideal)) return { index, invalid: true }
     const { coverage } = coverageOf(state, goal, now, null, prescription?.exercises ?? {}, activityCredit(activities, goal, now))
     return {
@@ -205,6 +206,7 @@ function assessEntry(state, cfg, limits, day, remaining, dose) {
 export function planWorkout(state, { now, day, minutes, goals, prescription, remaining, prescribedExercises }) {
   if (!Number.isFinite(now) || !Array.isArray(goals) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || !Number.isFinite(minutes) || minutes <= 0)
     return empty('invalid-request')
+  goals = goals.filter(goal => goal?.metric !== 'qualitative')
   if (!prescription?.exercises) return empty('approval-unavailable')
   const configured = prescribedExercises || prescription.exercises
   const rules = readRehabRules({ ...prescription, exercises: configured })

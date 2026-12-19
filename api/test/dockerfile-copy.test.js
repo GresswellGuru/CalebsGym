@@ -17,9 +17,9 @@ const read = f => fs.readFileSync(path.join(API, f), 'utf8');
 const rootImports = src => [...src.matchAll(/(?:from\s+|import\s*\(\s*)['"]\.\/([^'"/]+\.js)['"]/g)].map(m => m[1]);
 
 test('every root-level module server.js needs is on the Dockerfile COPY line', () => {
-  const line = read('Dockerfile').split('\n').find(l => /^COPY\s+server\.js\b/.test(l));
+  const line = read('Dockerfile').split('\n').find(l => /^COPY\s+api\/server\.js\b/.test(l));
   assert.ok(line, 'the COPY line that carries server.js');
-  const copied = new Set(line.trim().split(/\s+/).slice(1, -1));
+  const copied = new Set(line.trim().split(/\s+/).slice(1, -1).map(f => f.replace(/^api\//, '')));
 
   const needed = new Set(['server.js']);
   const queue = ['server.js'];
@@ -36,7 +36,7 @@ test('every root-level module server.js needs is on the Dockerfile COPY line', (
 
 test('the integrations directory is copied whole, like coach/', () => {
   const lines = read('Dockerfile').split('\n');
-  assert.ok(lines.some(l => /^COPY\s+integrations\s+\.\/integrations\s*$/.test(l)), 'COPY integrations ./integrations in api/Dockerfile');
+  assert.ok(lines.some(l => /^COPY\s+api\/integrations\s+\.\/integrations\s*$/.test(l)), 'COPY integrations ./integrations in api/Dockerfile');
   assert.match(read('server.js'), /from '\.\/integrations\/index\.js'/);
 });
 
@@ -45,8 +45,8 @@ const relImports = src => [...src.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|^\s*im
 
 test('every local module and folder server.js reaches, at any depth, is copied into the image', () => {
   const lines = read('Dockerfile').split('\n');
-  const files = new Set(lines.find(l => /^COPY\s+server\.js\b/.test(l)).trim().split(/\s+/).slice(1, -1));
-  const dirs = new Set(lines.map(l => l.match(/^COPY\s+([\w-]+)\s+\.\/\1\/?\s*$/)?.[1]).filter(Boolean));
+  const files = new Set(lines.find(l => /^COPY\s+api\/server\.js\b/.test(l)).trim().split(/\s+/).slice(1, -1).map(f => f.replace(/^api\//, '')));
+  const dirs = new Set(lines.map(l => l.match(/^COPY\s+api\/([\w-]+)\s+\.\/\1\/?\s*$/)?.[1]).filter(Boolean));
 
   const seen = new Set(['server.js']);
   const queue = ['server.js'];
@@ -63,7 +63,8 @@ test('every local module and folder server.js reaches, at any depth, is copied i
     }
   }
   assert.ok(seen.has('oidc/config.js') && seen.has('coach/jobs.js'), 'the walk reaches into the folders');
-  assert.deepEqual(outside, [], 'the image only holds api/, so nothing may import from outside it');
+  assert.ok(outside.every(entry => / -> (\.\.\/)+frontend\/src\/lib\//.test(entry)), outside.join('\n'));
+  assert.ok(lines.includes('COPY frontend/src/lib /app/frontend/src/lib'));
   const missing = [...seen].filter(f => {
     const top = f.split('/')[0];
     return top === f ? !files.has(f) : !dirs.has(top);

@@ -33,6 +33,7 @@ export const TOKEN_CATEGORIES = [
   { id: 'fitness', max: 'apply' },
   { id: 'fitnessProgram', max: 'apply' },
   { id: 'fitnessHistory', max: 'apply' },
+  { id: 'fitnessEdits', max: 'apply' },
 ];
 export const TOKEN_CATEGORY_IDS = TOKEN_CATEGORIES.map(c => c.id);
 export const TOKENS_MAX = 10;

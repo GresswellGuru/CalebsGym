@@ -6358,6 +6358,7 @@ components:
         fitness: { type: string, enum: [off, view, apply] }
         fitnessProgram: { type: string, enum: [off, view, apply] }
         fitnessHistory: { type: string, enum: [off, view, apply] }
+        fitnessEdits: { type: string, enum: [off, view, apply] }
     CalendarFeed:
       type: object
       properties:

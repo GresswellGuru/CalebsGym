@@ -57,7 +57,7 @@ export const INSTRUCTIONS = [
   'Routines can sit in folders in Plan (a programme, a training block): list_routines has the folders in use and each routine\'s own, and `folder` on create_routine or update_routine files one. Put a new routine beside the ones it belongs with, and ask when it is not clear which folder. A folder named Archive (or that word in the user\'s language) is for routines no longer in use: it stays folded and its routines are left off the watch, so file nothing there the user still trains with.',
   'To log a session the user describes, use log_workout (dry_run first if you had to guess anything); a weigh-in, log_bodyweight.',
   'Weights are in the profile\'s unit (kg or lb) unless you say otherwise. Deleting needs the user\'s explicit yes.',
-  'For Personal HQ, use fitness_summary and recommend_workout for current coaching state. Apply a goal change only with the signed-in owner review receipt. Do not request native Plans write access for Personal HQ.',
+  'For Personal HQ, use fitness_summary and recommend_workout for current coaching state. For explicit user requests to create a custom exercise or create or edit a personal routine or goal, use save_custom_exercise, save_personal_routine or save_personal_goal with the fresh revision and stable request ID. Suggestions never write. Ask only when unclear or conflicting. Verify the readback. Do not request native Plans write access for Personal HQ.',
   'A tool that is missing was not granted: the user picks what you may see and change when they connect openGym.',
 ].join(' ')
 

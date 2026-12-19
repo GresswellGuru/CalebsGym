@@ -1,6 +1,6 @@
 import { mergeFitnessEvents } from './fitness-events.js'
 
-const kinds = ['goals', 'prescription', 'checkIn']
+const kinds = ['goals', 'personalGoals', 'prescription', 'checkIn']
 const epochOf = state => Number(state.resetAt) || 0
 const eventsOf = state => mergeFitnessEvents(epochOf(state), state.fitnessCoachEvents)
 const swellingValues = ['less', 'same', 'more', 'unknown']
@@ -48,7 +48,7 @@ function checkInValid(value) {
 export function recordCoachEvent(state, { kind, value, id, at, resolves = [], provenance = undefined }) {
   if (!kinds.includes(kind) || typeof id !== 'string' || !id || !Number.isFinite(at)
     || (kind === 'checkIn' && !checkInValid(value))
-    || (kind === 'goals' && !Array.isArray(value))
+    || (['goals', 'personalGoals'].includes(kind) && !Array.isArray(value))
     || (kind === 'prescription' && (!value?.exercises || !Number.isFinite(value.validUntil))))
     throw new Error('Invalid fitness coach record')
   const events = eventsOf(state)
@@ -80,7 +80,7 @@ export function readCoachProfile(state, now) {
   else if (!Number.isFinite(at) || at > now || !(Number.isFinite(maxAge) && maxAge > 0) || now - at >= maxAge) status = 'stale'
   else if (!checkInValid(observation) || observation.pain === null || observation.swelling === 'unknown') status = 'unknown'
   return {
-    goals: value('goals'), prescription, conflicts, recovery: { status, at, observation },
+    goals: value('goals'), personalGoals: value('personalGoals'), prescription, conflicts, recovery: { status, at, observation },
     prescriptionRevisions: current.prescription.map(event => event.id),
   }
 }

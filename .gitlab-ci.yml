@@ -301,7 +301,7 @@ build:images:
   parallel:
     matrix:
       - IMAGE: api
-        CONTEXT: "./api"
+        CONTEXT: "."
         DOCKERFILE: "./api/Dockerfile"
       - IMAGE: web
         CONTEXT: "."
@@ -392,11 +392,11 @@ build:api-check:
   stage: build
   needs: ["test:api"]
   script:
-    - docker build --pull --target default -t opengym-api:default ./api
-    - docker build --pull --target coach   -t opengym-api:coach   ./api
+    - docker build --pull --target default -t opengym-api:default -f api/Dockerfile .
+    - docker build --pull --target coach   -t opengym-api:coach   -f api/Dockerfile .
     # No --target, exactly like build:images. What it ships is whatever Dockerfile stage happens
     # to be last, and that untargeted artifact is the image every self-hoster pulls as :latest.
-    - docker build --pull -t opengym-api:published ./api
+    - docker build --pull -t opengym-api:published -f api/Dockerfile .
     # --- the published image has no AI runtime, and does not need one for the HTTPS providers
     - |
       set -eu
