@@ -1,4 +1,5 @@
 import { createExerciseTool, createRoutineTool, updateRoutineTool } from './routine-tools.js'
+import { reviewRehabStage } from '../../api/coach/core/rehab-stage-review.js'
 import { canonical } from '../../api/coach/core/fitness-events.js'
 import { z } from 'zod'
 import { apiConfig, apiFetch } from './api-client.js'
@@ -147,6 +148,30 @@ export const PERSONAL_HQ_TOOLS = [
     }),
   },
   {
+    name: 'review_rehab_stage',
+    description: 'Preview the next fourteen dated rehabilitation days for an explicitly selected stage, with independent alternate-day cycling and strengthening anchors. Review the previous seven days of actual sessions, recovery and explicitly reported tolerance. Exclude known test IDs. Never infer clearance, change stage, write a plan or prescribe exercise doses. Ask for missing anchors or confirmation; do not fabricate them.',
+    needs: read,
+    schema: z.strictObject({
+      stages: z.array(z.strictObject({ dailyId: recordId, alternateId: recordId.optional() })).min(1).max(16),
+      stage: z.number().int().min(1).max(16),
+      startsOn: isoDate(), cyclingStartsOn: isoDate(), alternateStartsOn: isoDate().optional(),
+      day: isoDate().describe('Current local calendar date.'),
+      excludedWorkoutIds: z.array(recordId).max(100).optional(),
+      review: z.strictObject({
+        day: isoDate(),
+        tolerated: z.boolean().describe('Only true on explicit report that the preceding normal week was tolerated.'),
+        dosesConfirmed: z.boolean().describe('Only true when the doses and variants required for progression have actually been confirmed.'),
+      }).optional(),
+    }),
+    handler: params => fromSnapshot((state, now) => {
+      const { recovery, conflicts, prescription } = currentLimits(state, now)
+      const context = activityContext(state, now)
+      return reviewRehabStage(state, { ...params, now }, {
+        recovery, conflicts, holdProgressionForActivity: context.holdProgression, clinicalHold: !!prescription,
+      })
+    }),
+  },
+  {
     name: 'recommend_workout',
     description: 'Run the deterministic CalebsGym planner on the synced snapshot for the user’s local date and available training minutes. Returns planned rows, goal coverage, restrictions and reasons. This tool does not start or log a workout.',
     needs: read,
@@ -196,3 +221,4 @@ export const PERSONAL_HQ_TOOLS = [
     revision, approval: capability.describe('Opaque approval receipt from the CalebsGym owner review page.'),
   }, true),
 ]
+
