@@ -18,6 +18,10 @@ Use normal profile updates to append events. Competing clinical revisions block 
 
 The pinned upstream baseline had two reproducible StreakCalendar failures at a month boundary. Calendar code remains outside these changes. See the first-slice commit and onboarding history for full baseline checks.
 
+## Initial session equipment adjustment (T07)
+
+The Adaptive workout equipment checklist changes temporary availability for a single session. Personal HQ can pass the same `unavailable` equipment-name list in `recommend_workout`. The planner excludes those exercises and dependent work using existing clinical bounds and prescription timing. Native launch revalidates budget, equipment, recovery and the proposed rows, and the running session retains its temporary equipment exclusions for adaptation. The integrated code tip is `cef2faf7fc59fbbd5f6cb63f6247a0b06855d884`; native 70/70, nearby equipment/session-builder 67/67, MCP 221/221, typecheck, locale and plain-Node import checks passed. Independent review and release acceptance remain pending. This change requires no private configuration or gym profile migration.
+
 ## Device and deployment acceptance
 
 Start with the [phone-only Android checklist](android-acceptance.md). Its local checks can run on the Galaxy S22 during travel. The connected checks below need the private laptop or Personal HQ.
