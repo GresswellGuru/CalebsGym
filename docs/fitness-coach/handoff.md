@@ -2,7 +2,7 @@
 
 ## Intelligent trainer completion planning
 
-The approved [current-state audit](intelligent-trainer-audit.md), [product specification](intelligent-trainer-spec.md), [dependency-ordered backlog](intelligent-trainer-tickets.md), [Herdr execution prompt](intelligent-trainer-execution.md) and [deployment acceptance plan](intelligent-trainer-deployment.md) describe the next integration programme. The owner approved the specification, backlog, execution workflow and deployment plan on 20 December 2026, with refinements recorded in the specification. T01 is implemented and awaiting review. The stage-review functionality remains undeployed.
+The approved [current-state audit](intelligent-trainer-audit.md), [product specification](intelligent-trainer-spec.md), [dependency-ordered backlog](intelligent-trainer-tickets.md), [Herdr execution prompt](intelligent-trainer-execution.md) and [deployment acceptance plan](intelligent-trainer-deployment.md) describe the next integration programme. The owner approved the specification, backlog, execution workflow and deployment plan on 20 December 2026, with refinements recorded in the specification. T01 is implemented and independently reviewed and approved at `aa8a32e866c6630cdc869c3871de846bff043a3c`. The stage-review functionality remains undeployed.
 
 ### T01 review checkpoint — 20 December 2026
 
