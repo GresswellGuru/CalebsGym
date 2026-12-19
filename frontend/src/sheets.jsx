@@ -125,6 +125,7 @@ import { isFav, toggleFav, sortFavouritesFirst, sortYoursFirst } from './lib/fav
 import { buildSessionEntries, buildPlannedEntry, buildSessionEntry, plannedConfigOf, startsFromLast } from './lib/session-start.js'
 import { coachedWorkoutForHistory } from './lib/fitness-coach/adapt.ts'
 import { planFromProfile } from './lib/fitness-coach/plan.js'
+import { readCoachProfile } from './lib/fitness-coach/profile.js'
 import { finishCompare, finishCardio } from './lib/finish-compare.js'
 import { workoutFit, fitFileName } from './lib/fit-export.js'
 import { joinSessionNoProg } from './lib/session-noprog.js'
@@ -4455,13 +4456,15 @@ export function startBuiltSession(cfgs, name, close) {
   startOneOffSession(name, close, state => cfgs.map(c => ({ id: c.id, ...buildSessionEntry(state, c.id, c, null) })))
 }
 
-export function startCoachedSession({ minutes, preview }, { close, onBlocked } = {}) {
+export function startCoachedSession({ minutes, unavailable = [], preview }, { close, onBlocked } = {}) {
   startOneOffSession(null, close, (state, now, day) => {
-    const proposal = planFromProfile(state, { minutes, now, day })
+    const proposal = planFromProfile(state, { minutes, now, day, unavailable })
     if (!proposal.entries.length) {
       if (proposal.rehab) onBlocked?.(proposal.reason, proposal.rehab)
       else onBlocked?.(proposal.reason)
     } else if (preview && (preview.day !== day || preview.unit !== state.unit
+      || JSON.stringify(preview.unavailable || []) !== JSON.stringify(unavailable)
+      || (preview.recovery && JSON.stringify(preview.recovery) !== JSON.stringify(readCoachProfile(state, now).recovery))
       || JSON.stringify(preview.entries) !== JSON.stringify(proposal.entries)
       || (preview.prescriptionRevisions && JSON.stringify(preview.prescriptionRevisions) !== JSON.stringify(proposal.prescriptionRevisions))
       || JSON.stringify(preview.rehab) !== JSON.stringify(proposal.rehab)
@@ -4471,7 +4474,7 @@ export function startCoachedSession({ minutes, preview }, { close, onBlocked } =
       return []
     }
     return proposal.entries
-  }, { coached: { minutes } })
+  }, { coached: { minutes, unavailable } })
 }
 
 function startOneOffSession(name, close, prepare, { coached = false } = {}) {

@@ -96,3 +96,13 @@ it('credits one completed workout to every linked goal once, even with repeated 
   expect(readCoachProfile(state, now).recovery.status).toBe('unknown')
   expect(plan(state).entries.map(entry => entry.id)).toEqual(['0289'])
 })
+
+it('uses available travel equipment without changing the saved gym', () => {
+  const state = add(base(), 'checkIn', { pain: 2, swelling: 'same' }, 's')
+  const before = structuredClone(state)
+  const request = { now, day: '2026-11-06', minutes: 8 }
+  expect(planFromProfile(state, { ...request, unavailable: ['barbell'] }).entries.map(e => e.id)).toEqual(['0289'])
+  expect(planFromProfile(state, { ...request, unavailable: ['bench'] })).toMatchObject({ entries: [], reason: 'equipment-unavailable' })
+  expect(state).toEqual(before)
+  expect(planFromProfile(state, request).entries[0].id).toBe('0025')
+})

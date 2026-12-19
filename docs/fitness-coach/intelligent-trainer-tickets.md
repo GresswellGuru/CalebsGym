@@ -66,6 +66,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T07 — Adjust initial recommendation to available time and equipment
 
+**Status: implemented and locally verified, pending integration review (20 December 2026).** Baseline `f0e907b5924b07cb870b4f3ef82f50be69ec26c7`. Shared planner accepts an optional `unavailable` list of equipment names, applies it to native initial preview, guarded launch, remaining-work adaptation and MCP recommendations, and retains the choices on the active workout only. Approved equipment-free alternatives and deferred prescribed doses use existing planning rules. New recovery observations invalidate a prior preview even when its rows match. Planner red regression failed on the baseline; native planner, Home and durability tests 70/70, MCP full suite 221/221 and final HTTP suite 13/13, typecheck, locale and plain-Node MCP import checks passed. Browser/device release acceptance remains T10/T12. No deployment or live changes.
+
 - Outcome/problem: user can request a useful session while travelling or short on time without editing routine/gym configuration.
 - Dependencies: T01; coordinate planner interface with T04 and T10.
 - Reuse/context: `planFromProfile`, `session-builder.js`, `adapt.ts`, `AdaptiveWorkout.jsx`, `recommend_workout` tool.

@@ -1,8 +1,7 @@
 import { measurementAllowsProgression } from './measurements.js'
 import type { Entry, SetRow, State, Workout } from '../../types/model.ts'
-import type { Exercise } from '../../types/library.ts'
 import { allExercises, exOr } from '../exercises.ts'
-import { accessoriesOf, exAvailable, kitOf } from '../equipment.js'
+import { exAvailable, requiredEquipment } from '../equipment.js'
 import { hasCompletedWork, isSideSet, isWarmupRow } from '../workout-model.ts'
 import { currentLimits, planFromProfile } from './plan.js'
 import { meetsDose, prerequisiteDone, readRehabRules, rehabProgress, withinRowBounds } from './rehab.js'
@@ -28,18 +27,12 @@ type AdaptRequest = {
 }
 type SessionProfile = State & { active?: Active | null }
 
-function equipmentFor(ex: Exercise) {
-  return [...new Set([ex.eq, ...accessoriesOf(ex), ...kitOf(ex)]
-    .filter((name): name is string => typeof name === 'string' && !!name && name !== 'body weight'))]
-}
-
 export function adaptationEquipment(state: SessionProfile, now: number) {
   const active = state.active
-  if (!active?.coach) return []
   const { prescription } = readCoachProfile(state, now)
-  const ids = new Set([...active.entries.map(entry => entry.id), ...Object.keys(prescription?.exercises || {})])
-  return [...new Set([...ids].flatMap(id => equipmentFor(exOr(id)))
-    .concat(active.coach.unavailable || []))].sort()
+  const ids = new Set([...(active?.entries || []).map(entry => entry.id), ...Object.keys(prescription?.exercises || {})])
+  return [...new Set(allExercises(state).filter(ex => ids.has(ex.id)).flatMap(requiredEquipment)
+    .concat(active?.coach?.unavailable || []))].sort()
 }
 
 export function previewWorkoutAdaptation(state: SessionProfile,
@@ -67,9 +60,6 @@ export function previewWorkoutAdaptation(state: SessionProfile,
   }
   const skipped = [...new Set([...(active.coach.skipped || []), ...(skip ? [skip] : [])])]
   unavailable = unavailable ?? active.coach.unavailable ?? []
-  const missing = new Set(unavailable)
-  const exclude = missing.size ? skipped.concat(allExercises(state)
-    .filter(ex => equipmentFor(ex).some(name => missing.has(name))).map(ex => ex.id)) : skipped
   const { prescription, exercises } = currentLimits(nextState, now)
   const plannedIds = new Set(active.coach.plannedIds ?? active.entries.map(entry => entry.id))
   const minimums = new Map<string, number>()
@@ -82,7 +72,7 @@ export function previewWorkoutAdaptation(state: SessionProfile,
   }
   // Zero minutes still evaluates restrictions and goals for the feedback, with no time to fit a row.
   const proposal = planFromProfile(nextState, { now, day: active.d, minutes: minutes || Number.EPSILON,
-    remaining: { exclude, minimums, leadingRestSec } })
+    unavailable, remaining: { exclude: skipped, minimums, leadingRestSec } })
   const plannedEntries: Entry[] = proposal.entries
   const entries = kept.filter(entry => !plannedEntries.some(planned => planned.id === entry.id))
   const pausedPartialIds = entries.filter(entry => entry.sets.some(row => row.done !== true)).map(entry => entry.id)
@@ -189,7 +179,7 @@ function openRowsWithinLimits(state: SessionProfile, active: Active, entry: Entr
     && !active.coach?.skipped?.includes(entry.id) && !active.coach?.pausedPartialIds?.includes(entry.id)
     && (entry.target?.coachStimulus == null || entry.target.coachStimulus === allowed.stimulus)
     && !exercise.missing && exAvailable(state, exercise)
-    && !equipmentFor(exercise).some(name => active.coach?.unavailable?.includes(name))
+    && !requiredEquipment(exercise).some(name => active.coach?.unavailable?.some(item => item.trim().toLowerCase() === name.toLowerCase()))
     && (entry.noProg || (allowed.allowProgression === true && !allowed.reduced))
     && open.every(row => withinRowBounds(row, allowed, state.unit, entry.target, true)
       && (row.planSec == null || withinRowBounds({ ...row, sec: row.planSec }, allowed, state.unit, entry.target, true)))

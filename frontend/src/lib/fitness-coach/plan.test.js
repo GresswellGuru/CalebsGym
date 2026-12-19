@@ -286,3 +286,13 @@ it('uses explicit measurement thresholds to qualify native progression, while re
   expect(plan(history(20)).entries[0].plan.kind).not.toBe('up')
   expect(plan(history(42)).entries).toEqual([])
 })
+
+it('defers unavailable prescribed work and retains an approved equipment-free goal', () => {
+  const id = 'synthetic-balance'
+  const input = { ...state, customEx: [{ id, n: 'Synthetic balance', bp: 'quadriceps', eq: 'body weight', hd: true }] }
+  const goals = [{ exerciseIds: [id], muscles: ['quadriceps'], metric: 'duration', target: 30, priority: 1, windowDays: 7 }]
+  const bounds = { mode: 'time', maxKg: 0, maxSeconds: 40, maxRows: 3, minWorkRows: 2, sec: 20 }
+  const result = rehabPlan(input, { goals, unavailable: ['barbell', 'dumbbell', 'bench'], minutes: 15 }, { [id]: bounds, [alternate]: scheduled })
+  expect(result.entries.map(e => e.id)).toEqual([id])
+  expect(result.rehab).toContainEqual(expect.objectContaining({ id: alternate, status: 'deferred', planned: false }))
+})

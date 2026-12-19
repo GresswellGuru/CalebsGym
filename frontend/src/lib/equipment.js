@@ -180,3 +180,9 @@ export function eqAvailable(equipment, ex, machines) {
 export function newProfile(name) {
   return { id: 'eq' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, equipment: [], accV: ACC_V }
 }
+
+// Transient equipment restrictions share the same catalogue and custom kit rules.
+export function requiredEquipment(ex) {
+  return [...new Set([ex.eq, ...accessoriesOf(ex), ...kitOf(ex)]
+    .filter(name => typeof name === 'string' && !!name && name !== 'body weight'))]
+}
