@@ -1,3 +1,4 @@
+import { preserveEvidenceAudit } from '../../../api/coach/core/evidence.js'
 import { mergeFitnessEvents } from '../../../api/coach/core/fitness-events.js'
 
 /* Two copies of the account state, one merged copy.
@@ -909,7 +910,7 @@ export function mergeStates(a0: SyncDoc | null | undefined, b0: SyncDoc | null |
     for (const w of out.workouts) {
       const key = workoutKey(w)
       const x = nBy.get(key), y = oBy.get(key)
-      if (x && y) { mergeWorkoutMedia(w, x); mergeWorkoutMedia(w, y) }
+      if (x && y) { mergeWorkoutMedia(w, x); mergeWorkoutMedia(w, y); preserveEvidenceAudit(w, x, y) }
     }
   }
   out.workouts.sort(byDayStart)
@@ -974,6 +975,9 @@ export function mergeStates(a0: SyncDoc | null | undefined, b0: SyncDoc | null |
   // the other must not undo.
   for (const f of STAMPED_MAPS) {
     if (n[f] || o[f]) out[f] = clone(mergeStampedMap(n[f], o[f], prefer))
+  }
+  for (const [id, activity] of Object.entries(out.activities || {})) {
+    preserveEvidenceAudit(activity, isMap(n.activities) ? n.activities[id] : null, isMap(o.activities) ? o.activities[id] : null)
   }
   // Each stamped setting and plan day from the copy that changed it last (the `edited` section
   // above). `prefer` (sign-in) keeps the preferred side's, stamps and all.

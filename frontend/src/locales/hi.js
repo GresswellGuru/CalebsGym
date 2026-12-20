@@ -1,5 +1,12 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Excluded from training evidence": "प्रशिक्षण साक्ष्य से बाहर",
+  "Exclude from training evidence": "प्रशिक्षण साक्ष्य से बाहर करें",
+  "Classification": "वर्गीकरण",
+  "Erroneous record": "गलत रिकॉर्ड",
+  "Test record": "परीक्षण रिकॉर्ड",
+  "Confirm exclusion": "बहिष्करण की पुष्टि करें",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "इसे कम्युनिटी के किसी व्यक्ति ने बनाया है, किसी कोच ने नहीं। अपनी सीमा में रहकर ट्रेन करें।",
   // --- Home: change today's plan in rotation mode (#1974) ---

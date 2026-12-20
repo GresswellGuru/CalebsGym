@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // The Coach, on a phone that brings its own API key.
 //
 // No server. The pipeline the server runs — payload allowlist, prompt, provider call, parser,
@@ -351,7 +352,7 @@ const markReviewed = () => saveCoachDevice({ reviewedAt: Date.now() })
 // server; the fallback covers a core that predates it.
 function workoutMetaOf(S, workoutId) {
   if (typeof payloadLib.workoutMeta === 'function') return payloadLib.workoutMeta(S, workoutId)
-  const all = (S.workouts || []).filter(w => w && w.d)
+  const all = (S.workouts || []).filter(w => eligibleEvidence(w) && w.d)
   const w = all.find(x => x.id === workoutId) || all[all.length - 1]
   return w ? { id: w.id, d: w.d, name: w.name || null } : null
 }

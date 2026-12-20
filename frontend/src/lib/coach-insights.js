@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // The numbers behind a Coach card, computed on the device from the same training log the
 // Coach read — so the chart under a suggestion shows exactly the window the suggestion cites,
 // and nothing the model wrote is ever taken as a statistic.
@@ -21,7 +22,7 @@ const nameOf = (S, id) => (EXIDX[id] ? exerciseNameFor(EXIDX[id]) : (S.customEx 
 
 /** Workouts inside an inclusive ISO-date window; either bound may be missing. */
 export function windowWorkouts(S, { from, to } = {}) {
-  return (S.workouts || []).filter(w => w && w.d && (!from || w.d >= from) && (!to || w.d <= to))
+  return (S.workouts || []).filter(w => eligibleEvidence(w) && w.d && (!from || w.d >= from) && (!to || w.d <= to))
 }
 
 /**
@@ -86,7 +87,7 @@ export function insightsFor(S, win = {}, { topN = 3 } = {}) {
  */
 export function sessionInsights(S, workout) {
   if (!workout) return null
-  const all = (S.workouts || []).filter(w => w && w.d)
+  const all = (S.workouts || []).filter(w => eligibleEvidence(w) && w.d)
   const idx = all.findIndex(w => (workout.id && w.id === workout.id) || (w.d === workout.d && w.start === workout.start))
   const before = (idx >= 0 ? all.slice(0, idx) : all).filter(w => w.name && w.name === workout.name)
   const prev = before[before.length - 1] || null

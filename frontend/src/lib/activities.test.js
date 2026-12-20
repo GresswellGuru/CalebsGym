@@ -299,3 +299,25 @@ it('keeps same-day activities distinct until a specific imported report is linke
   expect(reconciled.find(a => a.id === 'manualA')).toMatchObject({ at, provenance: [{ id: 'manualA' }, { id: 'imported' }] })
   expect(reconciled.find(a => a.id === 'manualB').at).toBeUndefined()
 })
+
+it('retains invalidated activity history without crediting totals or recovery', () => {
+  const d = '2026-11-02'
+  const S = { activities: {
+    a: { d, sport: 'ride', min: 30, src: 'manual', evidence: { classification: 'invalid', reason: 'Erroneous record', at: at(d) } },
+    b: { d, sport: 'walk', min: 10, src: 'manual' },
+  } }
+  expect(activitiesOf(S)).toHaveLength(2)
+  expect(activityTotals(S, d, d)).toMatchObject({ n: 1, min: 10 })
+  expect(activityStimuli(S, at(d, 20))).toEqual(activityStimuli({ activities: { b: S.activities.b } }, at(d, 20)))
+})
+
+it('a matching valid report contributes only its own actuals when another source is invalid', () => {
+  const d = '2026-11-02', start = at(d)
+  const S = { activities: {
+    manual: { d, sport: 'ride', min: 30, at: start, src: 'manual', km: 50, effort: 'hard', evidence: { classification: 'test' } },
+    imported: { d, sport: 'ride', min: 30, at: start, src: 'hc', km: 10, effort: 'easy', duplicateOf: 'manual' },
+  } }
+  expect(activitiesOf(S)).toHaveLength(1)
+  expect(activityTotals(S, d, d)).toMatchObject({ n: 1, min: 30, km: 10 })
+  expect(activitiesOf(S, { qualified: true })[0]).toMatchObject({ id: 'imported', km: 10, effort: 'easy' })
+})

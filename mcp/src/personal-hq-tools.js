@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../api/coach/core/evidence.js'
 import { createExerciseTool, createRoutineTool, updateRoutineTool } from './routine-tools.js'
 import { reviewRehabStage } from '../../api/coach/core/rehab-stage-review.js'
 import { canonical } from '../../api/coach/core/fitness-events.js'
@@ -54,6 +55,7 @@ const operations = z.discriminatedUnion('kind', [
     kind: z.literal('correct-workout'), id: recordId, entry: z.number().int().nonnegative(),
     row: z.number().int().nonnegative(), changes: actualRow,
   }),
+  z.strictObject({ kind: z.literal('classify-evidence'), record: z.enum(['workout', 'activity']), id: recordId, classification: z.enum(['test', 'invalid']), reason: z.string().min(1).max(500) }),
   z.strictObject({ kind: z.literal('link-activity'), id: recordId, importedId: recordId }),
   z.strictObject({
     kind: z.literal('correct-activity'), id: recordId,
@@ -126,7 +128,7 @@ export const PERSONAL_HQ_TOOLS = [
       const { goals, personalGoals, recovery, conflicts, prescription, prescriptionRevisions, exercises } = currentLimits(state, now)
       const context = activityContext(state, now)
       const weekAgo = now - 7 * 86400000
-      const completed = (state.workouts || []).filter(w => w.reported && w.start == null
+      const completed = (state.workouts || []).filter(eligibleEvidence).filter(w => w.reported && w.start == null
         ? w.d >= new Date(weekAgo).toISOString().slice(0, 10)
         : w.start >= weekAgo && w.end >= w.start && w.end <= now)
       return {
@@ -198,7 +200,7 @@ export const PERSONAL_HQ_TOOLS = [
     handler: params => request('history', params),
   },
   write('log_fitness_history', 'history-batch', log,
-    'Atomically record dated fitness actuals, date ranges for uncertain activity, or reported rehabilitation completion. Omit unreported fields. Corrections and confirmed report links also require the fitness history correction grant. Use fresh fitness_history revision and a stable requestId.',
+    'Atomically record dated fitness actuals, date ranges for uncertain activity, or reported rehabilitation completion. Omit unreported fields. Corrections, test/invalid evidence classification and confirmed report links also require the fitness history correction grant. Use fresh fitness_history revision and a stable requestId.',
     { revision, wid, requestId, operations: z.array(operations).min(1).max(50) }, true),
   write('log_activity', 'activity', log, 'Record completed sport or incidental activity. Omit unknown duration or effort.',
     { revision, wid, requestId, activity }, true),

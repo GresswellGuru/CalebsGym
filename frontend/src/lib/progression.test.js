@@ -1252,3 +1252,11 @@ describe('per-side even rep rounding after asymmetric sets', () => {
     expect(rowOut[0].sides.R.r).toBe(8)
   })
 })
+
+it('excludes a test record from progression while retaining ordinary earlier training', () => {
+  const S = hist(LIFT, [[60, 5, 5, 5], [120, 5, 5, 5]])
+  const cfg = { id: LIFT, sets: 3, reps: 5, weight: 60, prog: 'linear' }
+  const [first, second] = S.workouts
+  const invalidated = { ...second, evidence: { classification: 'test', reason: 'Synthetic entry' } }
+  expect(nextPrescription({ ...S, workouts: [first, invalidated] }, cfg)).toEqual(nextPrescription({ ...S, workouts: [first] }, cfg))
+})

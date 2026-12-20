@@ -10,7 +10,7 @@ const config = {
 const routines = ['daily-1', 'daily-2', 'strength-2'].map(id => ({ id, prog: 'off', ex: [{ id: 'exercise', sets: 1 }] }));
 const workout = (d, routineId, id = d + routineId) => ({
   id, d, routineId, start: Date.parse(d + 'T10:00Z'), end: Date.parse(d + 'T10:10Z'),
-  entries: [{ id: 'exercise', sets: [{ done: true }] }],
+  entries: [{ id: 'exercise', sets: [{ done: true, r: 10 }] }],
 });
 const workouts = Array.from({length: 7}, (_, i) => workout('2026-01-0' + (i + 1), 'daily-1'));
 const state = { routines, workouts };
@@ -77,4 +77,18 @@ test('later stage requires both scheduled blocks, not just its daily work', () =
   const result = reviewRehabStage({...state, workouts: later}, {...config, stage: 2,
     alternateStartsOn: '2026-01-01', review}, {recovery});
   assert.deepEqual(result.missing, ['2026-01-01', '2026-01-03', '2026-01-05', '2026-01-07']);
+});
+
+test('invalidated work remains visible in history but cannot fulfil a day', () => {
+  const invalid = { ...workouts[0], evidence: { classification: 'test', reason: 'synthetic record', at: config.now } };
+  const history = [invalid, ...workouts.slice(1)];
+  const result = reviewRehabStage({ ...state, workouts: history }, { ...config, review }, { recovery });
+  assert.deepEqual(result.missing, ['2026-01-01']);
+  assert.equal(history.length, 7);
+});
+
+test('warmups and completed checkmarks without an actual dose cannot fulfil a day', () => {
+  const history = workouts.map((w, i) => i < 2 ? { ...w, entries: [{ id: 'exercise', sets: [{ done: true, ...(i === 0 ? { r: 10, phase: ' Warm-Up ' } : {}) }] }] } : w);
+  const result = reviewRehabStage({ ...state, workouts: history }, { ...config, review }, { recovery });
+  assert.deepEqual(result.missing, ['2026-01-01', '2026-01-02']);
 });

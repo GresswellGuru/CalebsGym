@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // Rotation — the in-app half of the queue (lib/queue.js).
 //
 //   S.rotation = null | { id: string, sequence: string[], label: string, at?: number }
@@ -92,7 +93,7 @@ export function segmentAt(seq, at = 0) {
 
 /** Workouts that could have credited `q`'s pass: dated on/after its startsOn, matching one of its ids. */
 const creditWindow = (s, q) => (s.workouts || [])
-  .filter(w => String(w.d || '') >= q.startsOn && routineIdsOf(w).some(id => q.ids.includes(id)))
+  .filter(w => eligibleEvidence(w) && String(w.d || '') >= q.startsOn && routineIdsOf(w).some(id => q.ids.includes(id)))
 
 /**
  * `now`, or later still when a workout already in the credit window would otherwise re-credit

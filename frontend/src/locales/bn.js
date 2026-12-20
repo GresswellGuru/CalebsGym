@@ -1,5 +1,12 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Excluded from training evidence": "প্রশিক্ষণের প্রমাণ থেকে বাদ",
+  "Exclude from training evidence": "প্রশিক্ষণের প্রমাণ থেকে বাদ দিন",
+  "Classification": "শ্রেণিবিভাগ",
+  "Erroneous record": "ভুল রেকর্ড",
+  "Test record": "পরীক্ষামূলক রেকর্ড",
+  "Confirm exclusion": "বাদ দেওয়া নিশ্চিত করুন",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "কমিউনিটির কেউ এটা বানিয়েছেন, কোনো কোচ নন। নিজের সীমার মধ্যে থেকে ট্রেন করুন।",
   // --- Home: change today's plan in rotation mode (#1974) ---

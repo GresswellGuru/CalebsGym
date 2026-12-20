@@ -1,3 +1,4 @@
+import { eligibleEvidence } from './evidence.js';
 /* What actually leaves this server.
  *
  * The consent screen makes a promise about which categories of data reach the provider, and
@@ -397,7 +398,7 @@ export function sinceDay(at) {
 }
 
 export function reviewWindow(S, since) {
-  const all = (S.workouts || []).filter(w => w && w.d);
+  const all = (S.workouts || []).filter(w => eligibleEvidence(w) && w.d);
   const cutoffDate = new Date(); cutoffDate.setDate(cutoffDate.getDate() - MAX_WEEKS * 7);
   const cutoff = iso(cutoffDate);
   const recent = all.filter(w => w.d >= cutoff);
@@ -412,7 +413,7 @@ function aggregates(S, workouts, custom = customOf(S)) {
   const byEx = new Map();
   const planCfg = new Map();
   (S.routines || []).forEach(r => (r.ex || []).forEach(e => planCfg.set(e.id, e)));
-  (S.workouts || []).forEach(w => (w.entries || []).forEach(en => {
+  (S.workouts || []).filter(eligibleEvidence).forEach(w => (w.entries || []).forEach(en => {
     if (!en.sets?.some(s => s.done)) return;
     if (!byEx.has(en.id)) byEx.set(en.id, []);
     byEx.get(en.id).push(readSession(en, planCfg.get(en.id)));
@@ -594,7 +595,7 @@ function cleanCohort(c) {
 
 /* ---------- one workout, for a debrief ---------- */
 export function findWorkout(S, workoutId) {
-  const all = (S.workouts || []).filter(w => w && w.d);
+  const all = (S.workouts || []).filter(w => eligibleEvidence(w) && w.d);
   return (workoutId && all.find(w => w.id === workoutId)) || all[all.length - 1] || null;
 }
 /** The little a debrief's card needs to name the session: id, date, name and four numbers. */
@@ -715,7 +716,7 @@ export function build(S, opts = {}) {
     // nothing and names nothing new.
     const w = findWorkout(S, opts.workoutId);
     if (w) {
-      const all = (S.workouts || []).filter(x => x && x.d);
+      const all = (S.workouts || []).filter(x => eligibleEvidence(x) && x.d);
       const idx = all.indexOf(w);
       const previous = all.slice(0, idx).filter(x => x.name && x.name === w.name).slice(-3);
       p.session = { id: ident(w.id) || null, ...cleanWorkout(w, custom) };
@@ -739,7 +740,7 @@ export function build(S, opts = {}) {
     // A question in the chat: the recent sessions (the newest in full), the stalls, and the
     // session running now when the phone sent it.
     p.question = String(opts.note || '').slice(0, MAX_NOTE_CHARS);
-    const workouts = (S.workouts || []).filter(w => w && w.d).slice(-ASK_SESSIONS);
+    const workouts = (S.workouts || []).filter(w => eligibleEvidence(w) && w.d).slice(-ASK_SESSIONS);
     const detailFrom = Math.max(0, workouts.length - FULL_DETAIL_SESSIONS);
     p.window = {
       from: day(workouts[0]?.d),
@@ -779,7 +780,7 @@ export function build(S, opts = {}) {
       reason: ADAPT_REASONS.includes(opts.focus.reason) ? opts.focus.reason : 'other'
     } : null;
     if (opts.note) p.userNote = String(opts.note).slice(0, MAX_NOTE_CHARS);
-    const recent = (S.workouts || []).filter(w => w && w.d).slice(-ADAPT_RECENT);
+    const recent = (S.workouts || []).filter(w => eligibleEvidence(w) && w.d).slice(-ADAPT_RECENT);
     p.window = { workouts: recent.map(x => compactWorkout(x, custom)) };
     p.library = swapSlice(S, p.coachProfile?.equipment?.length ? p.coachProfile.equipment : (p.gym?.equipment || []), entry?.id, {
       keep: (today?.entries || []).map(en => en.id), max: 36
@@ -801,17 +802,17 @@ export function build(S, opts = {}) {
     // profile names get the bigger share (#829: "more core" offered four ab exercises).
     p.library = librarySlice(S, p.coachProfile?.equipment, { keep: trainedIds(S, workouts), max: 60, fresh: REVIEW_FRESH, focus: focusTexts(p.coachProfile, opts.note) });
   } else {
-    p.library = librarySlice(S, p.coachProfile?.equipment, { keep: trainedIds(S, S.workouts || []), focus: focusTexts(p.coachProfile, opts.refine) });
+    p.library = librarySlice(S, p.coachProfile?.equipment, { keep: trainedIds(S, (S.workouts || []).filter(eligibleEvidence)), focus: focusTexts(p.coachProfile, opts.refine) });
     // Creation for a returning user: what they have actually handled, so proposed baselines
     // start from evidence rather than optimism (B2/FR-20).
     const best = {};
-    (S.workouts || []).forEach(w => (w.entries || []).forEach(en => en.sets?.forEach(s => {
+    (S.workouts || []).filter(eligibleEvidence).forEach(w => (w.entries || []).forEach(en => en.sets?.forEach(s => {
       if (s.done && s.w > 0 && !isWarmupSet(s)) best[en.id] = Math.max(best[en.id] || 0, s.w);
     })));
     if (Object.keys(best).length) {
       p.history = {
-        sessions: (S.workouts || []).length,
-        since: day((S.workouts || [])[0]?.d),
+        sessions: (S.workouts || []).filter(eligibleEvidence).length,
+        since: day((S.workouts || []).filter(eligibleEvidence)[0]?.d),
         workingWeights: Object.entries(best).map(([id, w]) => ({ id: ident(id), name: nameOf(id, custom), best: w }))
       };
     }

@@ -1,3 +1,4 @@
+import { measuredWork } from '../../../api/coach/core/evidence.js'
 // Automatic progression (issue #17).
 //
 // Everything here is a pure function of the workout history. Nothing writes back into a
@@ -457,7 +458,7 @@ function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | 
     // only its own. `noProg` is frozen onto the entry at build time, so later routine edits
     // never rewrite it. This is the only progression-exclusion path in the file.
     if (entryExcluded(w, entry)) return
-    if (!entry.sets.some(s => s.done && !isWarmupRow(s))) return
+    if (!entry.sets.some(measuredWork)) return
     const slot = entryRoutineId(w, entry)
     out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...readSession(entry, fallback) })
   })

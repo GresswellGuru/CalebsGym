@@ -88,3 +88,12 @@ describe('session builder', () => {
     expect(buildSession(base(), opts({ terms: [] })).picks).toEqual([])
   })
 })
+
+it('test workouts cannot change candidate familiarity or fatigue', () => {
+  const S = base()
+  const args = opts({ terms: ['chest'], minutes: 30 })
+  const original = buildSession(S, args)
+  const history = { ...S, workouts: [{ id: 'test', d: '2026-11-05', start: NOW - 86400000, end: NOW - 86300000,
+    evidence: { classification: 'test' }, entries: [{ id: original.picks[0].id, sets: [{ r: 10, w: 100, done: true }] }] }] }
+  expect(buildSession(history, args)).toEqual(original)
+})

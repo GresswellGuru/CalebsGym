@@ -83,6 +83,10 @@ it('uses only the current window and never makes up missed or partially complete
   const completed = rehabPlan(log([actual, actual]), options)
   expect(completed.entries).toEqual([])
   expect(completed.rehab.at(-1)).toMatchObject({ status: 'completed', completedRows: 2 })
+  const tested = log([actual, actual])
+  tested.workouts[0].evidence = { classification: 'test' }
+  expect(rehabPlan(tested, options).rehab.at(-1)).toMatchObject({ status: 'due', completedRows: 0 })
+  expect(rehabPlan(log([{ done: true }]), options).rehab.at(-1)).toMatchObject({ status: 'partial', completedRows: 0 })
   expect(rehabPlan(state, { ...options, now: now + 4 * hour }).rehab.at(-1).status).toBe('missed')
 })
 
@@ -226,6 +230,10 @@ it('credits a ride only toward explicitly qualified goals while considering its 
   const after = planWorkout(input, options)
   expect(after.activityCredits).toEqual([0, 1])
   expect(after.recentActivity).toBe('hold-progression')
+  const excluded = planWorkout({ ...input, activities: { ride: { ...ride, evidence: { classification: 'test' } } } }, options)
+  expect(excluded.activityCredits).toBeUndefined()
+  expect(excluded.recentActivity).toBeUndefined()
+  expect(excluded.entries[0].plan.kind).toBe('up')
   expect(after.entries).toEqual([])
   const work = { d: request.day, sport: 'work', min: null }
   expect(planWorkout({ ...squatState, activities: { work } }, options).entries[0].plan.kind).toBe('off')
@@ -285,4 +293,12 @@ it('uses explicit measurement thresholds to qualify native progression, while re
   expect(plan(history()).entries[0].plan.kind).not.toBe('up')
   expect(plan(history(20)).entries[0].plan.kind).not.toBe('up')
   expect(plan(history(42)).entries).toEqual([])
+})
+
+it('excludes test records from goal coverage while retaining genuine no-progression actuals', () => {
+  const workout = { id: 'old', start: now - hour, end: now - 1000, d: request.day,
+    entries: [{ id: chest, noProg: true, sets: [{ r: 8, w: 20, done: true }] }] }
+  expect(planWorkout({ ...state, workouts: [workout] }, request).entries[0].id).toBe(alternate)
+  const invalid = { ...workout, evidence: { classification: 'test', reason: 'Synthetic trial' } }
+  expect(planWorkout({ ...state, workouts: [invalid] }, request).entries[0].id).toBe(chest)
 })

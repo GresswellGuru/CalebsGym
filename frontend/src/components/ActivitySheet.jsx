@@ -1,3 +1,4 @@
+import EvidenceClassification from './EvidenceClassification.jsx'
 import { useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -87,6 +88,7 @@ function ActivityLog({ id = null, day = null, close }) {
       {[...new Set((had.provenance || [had]).map(report => SOURCE_LINE[report.src]).filter(Boolean))]
         .map(label => t(label)).join(' · ')}
     </div>}
+    {had && <EvidenceClassification record="activity" item={had} close={close} />}
     {candidates.length > 0 && <details>
       <summary>{t('Possible matching activity')}</summary>
       {candidates.map(candidate => <Button key={candidate.id} variant="ghost" onClick={() => link(candidate.id)}>

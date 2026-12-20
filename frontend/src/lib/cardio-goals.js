@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // Weekly cardio goals (1.4.5, owner): as many as the profile wants, each one an activity and a unit.
 //
 //   S.cardioGoals = [{ kind: 'any' | 'run' | 'ride' | …, unit: 'min' | 'km' | 'n', v }, …]
@@ -86,7 +87,7 @@ export function cardioWeekTotals(S, { weeks = 8, today = todayISO() } = {}) {
   for (let i = weeks - 1; i >= 0; i--) { const x = new Date(d); x.setDate(d.getDate() - i * 7); keys.push(isoOf(x)) }
   const per = new Map(keys.map(k => [k, {}]))
   const add = (by, kind, min, km, n) => { const o = by[kind] || (by[kind] = blank()); o.min += min; o.km += km; o.n += n }
-  for (const w of Array.isArray(S?.workouts) ? S.workouts : []) {
+  for (const w of (Array.isArray(S?.workouts) ? S.workouts : []).filter(eligibleEvidence)) {
     const day = workoutDay(w)
     const by = day && per.get(weekKey(day, ws))
     if (!by) continue
@@ -101,7 +102,7 @@ export function cardioWeekTotals(S, { weeks = 8, today = todayISO() } = {}) {
       }
     }
   }
-  for (const a of activitiesOf(S)) {
+  for (const a of activitiesOf(S, { qualified: true })) {
     const kind = kindOfSport(a.sport)
     const by = kind && per.get(weekKey(a.d, ws))
     if (!by) continue

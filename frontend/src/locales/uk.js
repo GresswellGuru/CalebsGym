@@ -1,5 +1,12 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Excluded from training evidence": "Виключено з даних тренувань",
+  "Exclude from training evidence": "Виключити з даних тренувань",
+  "Classification": "Класифікація",
+  "Erroneous record": "Помилковий запис",
+  "Test record": "Тестовий запис",
+  "Confirm exclusion": "Підтвердити виключення",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "Це зробив хтось зі спільноти, а не тренер. Тренуйся в межах своїх можливостей.",
   // --- Home: change today's plan in rotation mode (#1974) ---

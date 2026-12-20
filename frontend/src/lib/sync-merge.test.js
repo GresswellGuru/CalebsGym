@@ -1011,3 +1011,12 @@ describe('body measurements across devices (#82)', () => {
     expect(next.measurements[0].t).toBe(1000)
   })
 })
+
+it('preserves an evidence classification despite a later ordinary record edit', () => {
+  const evidence = { classification: 'test', reason: 'Synthetic record', at: 100 }
+  const a = base({ workouts: [{ ...workout('a'), evidence, _ts: 100 }], activities: { a: { d: '2026-09-01', sport: 'run', min: 20, evidence, _ts: 100 } } })
+  const b = base({ workouts: [{ ...workout('a'), note: 'later note', _ts: 200 }], activities: { a: { d: '2026-09-01', sport: 'run', min: 25, _ts: 200 } } })
+  const merged = mergeStates(a, b)
+  expect(merged.workouts[0]).toMatchObject({ evidence, note: 'later note' })
+  expect(merged.activities.a).toMatchObject({ evidence, min: 25 })
+})

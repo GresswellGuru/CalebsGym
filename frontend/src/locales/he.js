@@ -1,5 +1,12 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Excluded from training evidence": "הוחרג מנתוני האימון",
+  "Exclude from training evidence": "החרגה מנתוני האימון",
+  "Classification": "סיווג",
+  "Erroneous record": "רשומה שגויה",
+  "Test record": "רשומת בדיקה",
+  "Confirm exclusion": "אישור החרגה",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "נוצר על ידי מישהו מהקהילה, לא על ידי מאמן. התאמנו בגבולות היכולת שלכם.",
   // --- Home: change today's plan in rotation mode (#1974) ---

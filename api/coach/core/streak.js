@@ -1,3 +1,4 @@
+import { eligibleEvidence } from './evidence.js';
 /* The week streak, the one walk: the app (frontend/src/lib/streak.js, lib/streak-rule.js) and the
  * server (trainers/projections.js, the trainer's member list) both count with this file, so a
  * trainer never sees a number the member's own phone does not. It lives in coach/core because
@@ -102,7 +103,7 @@ export function streakWalk(S, today, { log = null, weekKey = weekKeyOf } = {}) {
   const cur = weekKey(today, ws);
   const trained = new Set();
   for (const w of Array.isArray(S?.workouts) ? S.workouts : []) {
-    if (!w || !isISO(w.d)) continue;
+    if (!eligibleEvidence(w) || !isISO(w.d)) continue;
     const k = weekKey(w.d, ws);
     if (k <= cur) trained.add(k);
   }
@@ -119,7 +120,7 @@ export function streakWalk(S, today, { log = null, weekKey = weekKeyOf } = {}) {
   // or an import) count the same way, only when the profile opted in (S.activityStreak).
   if (S?.activityStreak === true && S.activities && typeof S.activities === 'object') {
     const reports = Object.entries(S.activities).flatMap(([id, a]) => {
-      if (!a || !isISO(a.d) || !(Number(a.min) >= 1 || (a.src === 'manual' && a.min === null))) return [];
+      if (!eligibleEvidence(a) || !isISO(a.d) || !(Number(a.min) >= 1 || (a.src === 'manual' && a.min === null))) return [];
       return [{ ...a, id, src: a.src || 'manual', at: Number(a.at) || 0, min: a.min === null ? null : Number(a.min) }];
     });
     for (const [activity] of groupActivityReports(S.activities, reports)) {

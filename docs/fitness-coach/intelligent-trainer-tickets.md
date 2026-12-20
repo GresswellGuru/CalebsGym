@@ -30,6 +30,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T03 — Qualify, exclude and correct training evidence
 
+**Status: implemented, acceptance verification complete in ticket worktree; integration review pending.** Baseline `f0e907b5924b07cb870b4f3ef82f50be69ec26c7`. Native History and scoped historical batch support explicit, reasoned test/invalid classifications. Original records remain; classification and correction audit persist across edits and sync. Planning, native progression, clinical review, recovery, activity credit and ordinary coach recommendations exclude invalid records. Qualified activity groups derive measurements from eligible sources. Valid no-progression records still supply actual evidence. Legacy native cardio recovery estimates retain their existing fallback; clinical dose credit still requires measured working rows. Synthetic API stage/token tests 18/18, expanded API coach/queue/sync tests 83/83, MCP 221/221, frontend expanded retest 512/512, native adjacent checks and typecheck recorded in ticket evidence. No private configuration or deployment.
+
 - Outcome/problem: invalid test records and ambiguous reports cease to influence progression, rehabilitation, goal credit and recovery while genuine clinician-limited actuals remain recorded.
 - Dependencies: T01; coordinate shared eligibility contract with T02.
 - Reuse/context: native History and stamped deletions, `history/lookups.ts`, `finish-workout.ts`, `metrics.js`, `plan.js`, `rehab.js`, `personal-hq-history.js`, existing excludeFromProgression/noProg.

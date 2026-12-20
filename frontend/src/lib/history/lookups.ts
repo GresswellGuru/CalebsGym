@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 // Reading history back: when a workout happened, which routine an entry belongs to, the last
 // counting session of an exercise, pinned and standing notes, and the best weight ever lifted.
 import { gymSplitView } from '../gym-split.js'
@@ -35,7 +36,7 @@ export const workoutAt = (w: Partial<Workout> | null | undefined): number => {
  * build time — editing the routine flag later never rewrites a saved session.
  */
 export function entryExcluded(w: Partial<Workout> | null | undefined, entry: Partial<Entry> | null | undefined): boolean {
-  return w?.excludeFromProgression === true || entry?.noProg === true
+  return (w != null && !eligibleEvidence(w)) || w?.excludeFromProgression === true || entry?.noProg === true
 }
 
 /**
@@ -153,6 +154,7 @@ export function pinnedNoteFor(S: State | null | undefined, exId: string): { note
   const editing = S?.active?.editingWorkoutId
   for (let i = workouts.length - 1; i >= 0; i--) {
     const w = workouts[i]!
+    if (!eligibleEvidence(w)) continue
     if (editing != null && (w.id != null ? w.id : `${w.d}|${w.start}`) === editing) continue
     const en = (w.entries || []).find(e => e && e.id === exId)
     const note = (en?.note || '').trim()
@@ -192,7 +194,7 @@ export function bestWeightFor(S: State, exId: string, as?: string | null): numbe
   // 0 means "nothing logged with a load yet" and must not win a min() for an assisted machine.
   let best = 0
   // A legacy or hand-edited workout may lack its entries list, or hold an empty slot.
-  ;(H.workouts || []).forEach(w => (w?.entries || []).forEach(e => {
+  ;(H.workouts || []).filter(eligibleEvidence).forEach(w => (w?.entries || []).forEach(e => {
     if (!e || e.id !== exId) return
     const entryBest = bestWeightForEntry(e)
     if (entryBest > 0) best = best > 0 ? betterWeight(exId, best, entryBest) : entryBest

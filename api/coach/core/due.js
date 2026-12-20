@@ -1,3 +1,4 @@
+import { eligibleEvidence } from './evidence.js';
 /* When a scheduled review is due: the one rule, shared by the server's tick (../cadence.js) and
  * the phone that brings its own API key (frontend/src/lib/coach-local.js), which has no server
  * to run the tick for it. Pure: the caller hands in the clock, the run marker and the zone. */
@@ -14,7 +15,7 @@ export function isDue(coach, S, now, reviewedAt = 0, tz = null) {
   const lastAt = Math.max(coach.lastReview?.at || 0, reviewedAt);
 
   // Nothing new to read is the most common reason not to run, and it applies to both modes.
-  const workouts = S.workouts || [];
+  const workouts = (S.workouts || []).filter(eligibleEvidence);
   // A workout's `end` is on the same clock as the review's timestamp; its `d` is the phone's
   // local day, which can run ahead of the server's UTC day, so the date only stands in for a
   // workout that has no end.

@@ -840,3 +840,14 @@ describe('anchorsByWorkout and resolveSetRir', () => {
       .toBeNull()
   })
 })
+
+it('ignores invalidated workouts in fatigue, anchors and retained strength', () => {
+  const now = Date.parse('2026-11-03T12:00Z')
+  const id = EXDB.find(ex => ex.bp === 'upper legs' && ex.eq === 'barbell').id
+  const actual = { d: '2026-11-02', start: now - 86400000, end: now - 86000000,
+    entries: [{ id, sets: [{ w: 100, r: 8, done: true }] }] }
+  const invalidated = { ...actual, evidence: { classification: 'test', reason: 'Synthetic workout' } }
+  expect(fatigueOf([invalidated], now)).toEqual(fatigueOf([], now))
+  expect(strengthOf([invalidated], now)).toEqual(strengthOf([], now))
+  expect(anchorsByWorkout([invalidated]).size).toBe(0)
+})

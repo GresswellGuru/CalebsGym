@@ -1,5 +1,12 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Excluded from training evidence": "Poissuljettu harjoittelun näytöstä",
+  "Exclude from training evidence": "Sulje pois harjoittelun näytöstä",
+  "Classification": "Luokittelu",
+  "Erroneous record": "Virheellinen merkintä",
+  "Test record": "Testimerkintä",
+  "Confirm exclusion": "Vahvista poissulkeminen",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "Tämän on tehnyt joku yhteisöstä, ei valmentaja. Treenaa omissa rajoissasi.",
   // --- Home: change today's plan in rotation mode (#1974) ---

@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // Moving a workout that is already in history to another date or start time.
 //
 // Nothing about what was lifted changes here: the sets, the volume and the notes are the
@@ -73,7 +74,7 @@ export function rebuildPrHistory(workouts: Workout[], exerciseIds: Iterable<stri
     for (const e of w.entries || []) {
       if (!ids.has(e.id)) continue
       trains = true
-      const top = bestWeightForEntry(e)
+      const top = eligibleEvidence(w) ? bestWeightForEntry(e) : 0
       // Leads everything dated before it. The running best grows whether or not a badge is
       // written, so a session that cannot gain one still raises the bar for the next. "Leads"
       // is the finish sheet's own test (beatsWeight): on an assistance machine the record is the

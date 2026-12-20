@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 // What an entry counts as: its completed work rows for a metric (reps, time, cardio, distance),
 // which metric is the entry's own, and its best load and reps.
 import { phaseForSet, modeForSet, modeForEntry, isWarmupRow, normalizeMode, hasCompletedWork, isSideSet } from '../workout-model.ts'
@@ -39,7 +40,7 @@ export function metricModeForEntry(entry: unknown, fallback: unknown = null): st
 
 /** Every saved occurrence of an exercise in one workout, in its stored order. */
 export function entriesForExercise(workout: Partial<Workout> | null | undefined, exId: string | null | undefined): Entry[] {
-  if (exId == null || exId === '') return []
+  if (!eligibleEvidence(workout) || exId == null || exId === '') return []
   return (workout?.entries || []).filter(entry => entry?.id === exId)
 }
 

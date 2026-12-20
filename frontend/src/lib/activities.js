@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // Activities (v1.4.5, gm-hooks): a run, a ride, a football match, a climbing night. Sport that is
 // not a gym workout: no sets, no volume, no PRs, and they stay out of everything that reads
 // S.workouts, the way recovery sessions do (lib/recovery-sessions.js). They come from three places:
@@ -67,8 +68,9 @@ export const SPORT_LOAD = {
 }
 
 /** Every distinct activity, newest day first. Matched originals remain in the native map for sync. */
-export function activitiesOf(S) {
-  return activityGroups(S?.activities).map(([primary, ...matches]) => {
+export function activitiesOf(S, { qualified = false } = {}) {
+  const groups = activityGroups(S?.activities);
+  return groups.map(group => qualified ? group.filter(eligibleEvidence) : group).filter(group => group.length).map(([primary, ...matches]) => {
     if (!matches.length) return primary
     const provenance = [primary, ...matches]
     const activity = { ...primary, provenance }
@@ -109,7 +111,7 @@ export function activityTotals(S, from, to) {
   const by = {}
   let min = 0, n = 0, km = 0
   const days = new Set()
-  for (const a of activitiesOf(S)) {
+  for (const a of activitiesOf(S, { qualified: true })) {
     if (a.d < from || a.d > to) continue
     const s = by[a.sport] = by[a.sport] || { sport: a.sport, n: 0, min: 0, km: 0 }
     s.n++; s.min += a.min ?? 0; s.km += a.km || 0
@@ -137,7 +139,7 @@ export function activityEndedAt(a, now) {
 export function activityStimuli(S, now = Date.now(), windowMs = 30 * 86400e3) {
   if (S?.activityRecovery === false) return []
   const out = []
-  for (const a of activitiesOf(S)) {
+  for (const a of activitiesOf(S, { qualified: true })) {
     // Physical work varies too widely to assign a per-muscle load.
     if (a.min == null || a.sport === 'work' || (a.sport === 'other' && a.src === 'manual')) continue
     const ts = activityEndedAt(a, now)

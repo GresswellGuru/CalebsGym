@@ -469,3 +469,8 @@ describe('queueOf — the shared normalization', () => {
     expect(queueView(st, TODAY).items.map(i => i.id)).toEqual(['d1', 'd2'])
   })
 })
+
+it('a test workout does not advance the queue', () => {
+  const test = w({ routineIds: ['d1'], start: SINCE, evidence: { classification: 'test' } })
+  expect(queueDone(S({ workouts: [test] }), TODAY)).toEqual([])
+})

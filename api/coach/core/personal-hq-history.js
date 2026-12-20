@@ -1,3 +1,4 @@
+import { classifyEvidence } from './evidence.js';
 import { measurementFields, validMeasurement } from './exercise-measurements.js';
 import { libraryHas } from './library.js';
 import { activityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, readActivity, withActivity, SPORTS } from './manual-activity.js';
@@ -153,7 +154,7 @@ function nativeHistoricalWorkout(state, op, id, now) {
     ...(op.name ? { name: op.name } : {}), reported: true, excludeFromProgression: true, entries };
 }
 
-function correctWorkout(state, op) {
+function correctWorkout(state, op, { actor, now }) {
   const index = (state.workouts || []).findIndex(workout => workout.id === op.id);
   if (index < 0) return conflict('Choose a workout in the current profile.');
   const workout = state.workouts[index], entry = workout.entries?.[op.entry], row = entry?.sets?.[op.row];
@@ -169,7 +170,11 @@ function correctWorkout(state, op) {
     return invalid('Corrections must use the recorded tracking mode. Cardio speed and distance require duration.');
   const entries = workout.entries.map((item, i) => i !== op.entry ? item : { ...item, noProg: true,
     sets: item.sets.map((set, j) => j === op.row ? corrected : set) });
-  state.workouts = state.workouts.map((item, i) => i === index ? { ...item, entries } : item);
+  const correction = { actor, at: now, entry: op.entry, row: op.row,
+    before: Object.fromEntries(Object.keys(op.changes).map(field => [field, row[field] ?? null])),
+    changes: op.changes };
+  state.workouts = state.workouts.map((item, i) => i === index
+    ? { ...item, entries, corrections: [...(item.corrections || []), correction] } : item);
   return null;
 }
 
@@ -226,9 +231,16 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
         records.push(itemId);
         break;
       }
+      case 'classify-evidence': {
+        if (!canCorrect) return { status: 403, body: { code: 'scope', error: 'Fitness history correction scope required.' } };
+        if (!only(op, ['kind', 'record', 'id', 'classification', 'reason'])
+          || !classifyEvidence(next, op, { actor, now })) return conflict('Choose an existing record and provide a classification and reason.');
+        records.push(op.id);
+        break;
+      }
       case 'correct-workout': {
         if (!canCorrect) return { status: 403, body: { code: 'scope', error: 'Fitness history correction scope required.' } };
-        const error = correctWorkout(next, op);
+        const error = correctWorkout(next, op, { actor, now });
         if (error) return error;
         records.push(op.id);
         break;
@@ -252,6 +264,10 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
         const corrected = { ...activity, ...op.changes };
         if (!normalizeActivity(corrected, now)) return invalid('Supply valid corrected activity details.');
         next.activities = withActivity(next.activities, op.id, { ...old, ...corrected }, now);
+        next.activities[op.id].corrections = [...(old.corrections || []), {
+          actor, at: now, before: Object.fromEntries(Object.keys(op.changes).map(field => [field, old[field] ?? null])),
+          changes: op.changes,
+        }];
         records.push(op.id);
         break;
       }

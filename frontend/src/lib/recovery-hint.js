@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // The recovery hint on Home: the friendly reverse of the missed-workout nudge (lib/nudge.js).
 // Where the nudge says "you skipped", this says what has rested and what has not, read off the
 // same fatigue model the Stats muscle map shows (lib/recovery.js fatigueOf). One hint at a time,
@@ -51,7 +52,7 @@ const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a
 /** When each muscle last had a real set of work (one effective set or more): slug → ms. */
 export function lastWorked(workouts) {
   const out = {}
-  for (const w of workouts || []) {
+  for (const w of (workouts || []).filter(eligibleEvidence)) {
     const at = workoutAt(w)
     if (!Number.isFinite(at)) continue
     const load = loadOfWorkouts([w])
@@ -74,7 +75,7 @@ const regionSets = (load, r) => REGIONS[r].reduce((s, m) => s + (Number(load?.[m
  */
 export function recoveryHint(S, { now = Date.now(), today = iso(now), fatigue = {} } = {}) {
   if (!S || S.recoveryHint === false || S.recoveryHintDay === today || S.active) return null
-  const workouts = Array.isArray(S.workouts) ? S.workouts : []
+  const workouts = Array.isArray(S.workouts) ? S.workouts.filter(eligibleEvidence) : []
   if (workouts.some(w => w?.d === today)) return null
   const recent = workouts.filter(w => { const at = workoutAt(w); return at > now - 30 * DAY && at <= now })
   if (recent.length < HINT_MIN_RECENT_WORKOUTS) return null

@@ -1,3 +1,4 @@
+import { eligibleEvidence } from './evidence.js'
 import { groupActivityReports } from './activity-identity.js'
 
 export const NOTE_MAX = 2000
@@ -41,6 +42,8 @@ export function readActivity(entry) {
       typeof entry[key] === 'string' && entry[key].trim() ? [[key, entry[key].trim().slice(0, 256)]] : [])),
     ...(title ? { title } : {}),
     ...(note ? { note } : {}),
+    ...(!eligibleEvidence(entry) ? { evidence: entry.evidence } : {}),
+    ...(Array.isArray(entry.corrections) ? { corrections: entry.corrections } : {}),
     src,
   }
 }

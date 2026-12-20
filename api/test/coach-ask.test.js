@@ -89,3 +89,10 @@ test('ask pipeline: the ask rules and schema reach the provider, and an answer c
   assert.match(calls[0].system, /# Task: answer a question/);
   assert.equal(calls[0].schema, SCHEMAS.ask);
 });
+
+test('invalidated records are absent from coach review and question windows', () => {
+  const state = { ...S, workouts: [...S.workouts, { ...S.workouts[0], id: 'test', evidence: { classification: 'test' } }] };
+  assert.deepEqual(payloadLib.reviewWindow(state, '2026-10-01'), payloadLib.reviewWindow(S, '2026-10-01'));
+  assert.deepEqual(payloadLib.build(state, { handle: 'h'.repeat(16), kind: 'ask', note: 'How was training?', now: Date.parse('2026-10-07T12:00Z') }),
+    payloadLib.build(S, { handle: 'h'.repeat(16), kind: 'ask', note: 'How was training?', now: Date.parse('2026-10-07T12:00Z') }));
+});

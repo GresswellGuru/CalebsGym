@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // The floating coach week (`S.queue`): the week's sessions are an ordered list, and the first
 // one not done yet is "today's session" on whatever day you next train. No weekday is attached
 // to any of them — the weekday model (`S.week` / `S.dayPlan`) stays for the routines you plan
@@ -111,7 +112,7 @@ export function loopIds(S: Partial<Pick<State, 'queue' | 'routines' | 'rotation'
 }
 
 // The DONE RULE for one workout and one session, as of `today` — `isDone` asks it across the log.
-const countsFor = (S: State, q: ReadQueue, w: Workout, id: string, today: ISODate): boolean => routineIdsOf(w).includes(id)
+const countsFor = (S: State, q: ReadQueue, w: Workout, id: string, today: ISODate): boolean => eligibleEvidence(w) && routineIdsOf(w).includes(id)
   && ((q.since! > 0 && (w.start ?? 0) >= q.since!)
     || (q.strict !== true && String(w.d || '') >= q.startsOn && String(w.d || '') <= today && namesRoutine(w, S.routines.find(r => r.id === id)?.name)))
 const isDone = (S: State, q: ReadQueue, id: string, today: ISODate): boolean => S.workouts.some(w => countsFor(S, q, w, id, today))
@@ -184,7 +185,7 @@ export function pinState(S: State, id: string | null | undefined, today: ISODate
   if (!iso || iso < today) return 'done'
   // Planned for today or later: fulfilled only by training it in that day's own week, up to the day.
   const from = weekKey(iso, weekStartOf(S))
-  return S.workouts.some(w => String(w.d || '') >= from && String(w.d || '') <= iso && routineIdsOf(w).includes(id)) ? 'done' : 'open'
+  return S.workouts.some(w => eligibleEvidence(w) && String(w.d || '') >= from && String(w.d || '') <= iso && routineIdsOf(w).includes(id)) ? 'done' : 'open'
 }
 
 /**
@@ -236,7 +237,7 @@ export function queueView(S: State, today: ISODate): QueueView | null {
 export function weekTally(S: State, today: ISODate): WeekTally {
   const ws = weekStartOf(S)
   const week = weekKey(today, ws)
-  const thisWeek = S.workouts.filter(w => weekKey(w.d, ws) === week)
+  const thisWeek = S.workouts.filter(w => eligibleEvidence(w) && weekKey(w.d, ws) === week)
   const q0 = queueOf(S)
   const q = q0 && today >= q0.startsOn ? q0 : null
   // A weekday counts as planned only for routines that still exist (a pointer left behind by a

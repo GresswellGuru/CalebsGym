@@ -1,3 +1,4 @@
+import { preserveEvidenceAudit } from './coach/core/evidence.js';
 import { mergeFitnessEvents } from './coach/core/fitness-events.js';
 
 // The server's half of the sync stamps. Hand-copied (not imported) from
@@ -599,6 +600,14 @@ export function stampPut(cur, next, { overRead = false, stamped = false, now = D
       cur?.fitnessCoachEvents, next.fitnessCoachEvents);
     if (report && !same(next.fitnessCoachEvents, events)) report.changed = true;
     next.fitnessCoachEvents = events;
+  }
+  if (!reset) {
+    const previousWorkouts = new Map(list(cur?.workouts).map(workout => [workout?.id, workout]));
+    for (const workout of list(next.workouts)) if (workout?.id
+      && preserveEvidenceAudit(workout, previousWorkouts.get(workout.id)) && report) report.changed = true;
+    for (const [id, activity] of Object.entries(next.activities || {})) {
+      if (preserveEvidenceAudit(activity, cur?.activities?.[id]) && report) report.changed = true;
+    }
   }
   const sent = isMap(next.edited) ? { ...next.edited } : null;
   // The note of what the server stamped for an older app outlives the writes in between (an updated

@@ -1,3 +1,4 @@
+import { eligibleEvidence } from './coach/core/evidence.js';
 // Floating coach week — the "what's next" rule for web-push reminders. Hand-copied (not
 // imported) from frontend/src/lib/queue.js / lib/history.js: the same rules on both sides, kept
 // as a tiny standalone module here (rather than inline in server.js) so it can be unit-tested
@@ -90,7 +91,7 @@ function stateQueue(S) {
 // pass stops once every session is done.
 function doneIds(S, q, today) {
   const { want, names } = q, done = new Set();
-  for (const w of S.workouts || []) {
+  for (const w of (S.workouts || []).filter(eligibleEvidence)) {
     if (done.size === want.size) break;
     const ids = routineIdsOf(w);
     const byClock = S.queue.since > 0 && (w?.start ?? 0) >= S.queue.since;
@@ -171,7 +172,7 @@ export function pinState(S, id, today = dayIn(Date.now(), S.reminder?.tz), iso) 
   if (!doneIds(S, q, today).has(id)) return 'open';
   if (!iso || iso < today) return 'done';
   const from = weekStartOn(iso, S.weekStart === 0 || S.weekStart === 6 ? S.weekStart : 1);
-  for (const w of S.workouts || []) {
+  for (const w of (S.workouts || []).filter(eligibleEvidence)) {
     const d = String(w?.d || '');
     if (d >= from && d <= iso && routineIdsOf(w).includes(id)) return 'done';
   }

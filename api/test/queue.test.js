@@ -405,3 +405,9 @@ test('queue: a crafted state of any shape is read in time linear in its size', (
   // a long weekday list against many routines
   assert.ok(within({ ...base, routines: ids(R).map(id => ({ id })), week: { 1: ids(R).map(i => i + 'x') } }, '2026-10-12') < 1000);
 });
+
+test('test workouts never advance the queued recommendation', () => {
+  const S = { ...base, queue: { ids: ['r1', 'r2'], since: 1000, startsOn: '2026-09-07' },
+    workouts: [{ id: 'w', d: '2026-09-07', start: 1001, routineIds: ['r1'], evidence: { classification: 'test' } }] };
+  assert.equal(effectiveRoutineId(S, '2026-09-07'), 'r1');
+});

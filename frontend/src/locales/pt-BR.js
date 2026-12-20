@@ -4,6 +4,12 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Excluded from training evidence": "Excluído das evidências de treino",
+  "Exclude from training evidence": "Excluir das evidências de treino",
+  "Classification": "Classificação",
+  "Erroneous record": "Registro incorreto",
+  "Test record": "Registro de teste",
+  "Confirm exclusion": "Confirmar exclusão",
   "Walking": "Caminhada",
   "Skateboarding": "Skate",
   "Physical work": "Trabalho físico",

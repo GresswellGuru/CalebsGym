@@ -1,5 +1,12 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Excluded from training evidence": "Kizárva az edzésadatokból",
+  "Exclude from training evidence": "Kizárás az edzésadatokból",
+  "Classification": "Besorolás",
+  "Erroneous record": "Hibás bejegyzés",
+  "Test record": "Tesztbejegyzés",
+  "Confirm exclusion": "Kizárás megerősítése",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "A közösség egyik tagja készítette, nem edző. Edz a saját határaidon belül.",
   // --- Home: change today's plan in rotation mode (#1974) ---

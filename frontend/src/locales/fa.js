@@ -1,5 +1,12 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Excluded from training evidence": "از شواهد تمرین حذف شده",
+  "Exclude from training evidence": "حذف از شواهد تمرین",
+  "Classification": "طبقه‌بندی",
+  "Erroneous record": "رکورد اشتباه",
+  "Test record": "رکورد آزمایشی",
+  "Confirm exclusion": "تأیید حذف",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "این را کسی از جامعه ساخته، نه یک مربی. در حد توانت تمرین کن.",
   // --- Home: change today's plan in rotation mode (#1974) ---

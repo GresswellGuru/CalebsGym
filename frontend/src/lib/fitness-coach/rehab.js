@@ -1,3 +1,4 @@
+import { eligibleEvidence, measuredWork } from '../../../../api/coach/core/evidence.js'
 import { coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
 import { isAssisted } from '../exercises.ts'
 import { LB_TO_KG } from '../recovery.ts'
@@ -63,7 +64,7 @@ export function meetsDose(row, dose) {
   return (dose.seconds == null || secondsOf(row) >= dose.seconds) && (dose.metres == null || metresOf(row) >= dose.metres)
 }
 
-const qualifies = (row, dose, limits, unit) => isWork(row) && meetsDose(row, dose || {})
+const qualifies = (row, dose, limits, unit) => measuredWork(row) && meetsDose(row, dose || {})
   && (limits?.repHold == null || row.repHold === limits.repHold)
   && withinRowBounds(row, limits, unit, row.target)
 
@@ -105,10 +106,10 @@ export function rehabProgress(state, rules, now, active = null) {
     const actuals = []
     let latest = -Infinity
     for (const workout of state.workouts || []) {
-      if (workout.id === active?.id || !Number.isFinite(workout.end) || workout.end > now) continue
+      if (!eligibleEvidence(workout) || workout.id === active?.id || !Number.isFinite(workout.end) || workout.end > now) continue
       const rows = setsOf(workout, id).filter(isWork)
       if (!rows.length) continue
-      latest = Math.max(latest, workout.end)
+      if (rows.some(measuredWork)) latest = Math.max(latest, workout.end)
       const start = Number.isFinite(workout.start) ? workout.start : workout.end
       actuals.push({ rows, at: workStarted(rows, start, workout.end) })
     }

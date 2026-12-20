@@ -362,6 +362,30 @@ test('retrospective weeks use historical rehab, preserve uncertain activity, and
   assert.equal(revised.workouts.find(workout => workout.id === reported.id).entries[0].sets[0].rangeOfMotionDeg, 85);
   assert.deepEqual(revised.workouts.find(workout => workout.id === repWorkout.id).entries[0].sets[0], { r: 8, done: true });
 
+  assert.deepEqual(revised.workouts.find(workout => workout.id === reported.id).corrections[0].before, { rangeOfMotionDeg: 81 });
+  assert.deepEqual(revised.activities.find(activity => activity.id === history.activities[0].id).corrections[0].before, { min: history.activities[0].min });
+  const invalidation = { action: 'history-batch', revision: revised.revision, wid: revised.wid,
+    requestId: 'invalidate-synthetic', operations: [
+      { kind: 'classify-evidence', record: 'workout', id: reported.id, classification: 'test', reason: 'Synthetic trial' },
+      { kind: 'classify-evidence', record: 'activity', id: history.activities[0].id, classification: 'invalid', reason: 'Erroneous duration' },
+    ] };
+  assert.equal((await post(write, invalidation)).status, 403);
+  assert.equal((await post(correct, invalidation)).status, 200);
+  assert.equal((await post(correct, invalidation)).body.replayed, true);
+  const classified = (await post(read, { action: 'history', from, to })).body;
+  assert.equal(classified.workouts.find(w => w.id === reported.id).evidence.classification, 'test');
+  assert.equal(classified.activities.find(a => a.id === history.activities[0].id).evidence.classification, 'invalid');
+  assert.deepEqual(classified.workouts.find(w => w.id === repWorkout.id), revised.workouts.find(w => w.id === repWorkout.id));
+  assert.equal((await post(correct, { ...invalidation, requestId: 'stale-classification' })).body.code, 'stale-revision');
+
+  const oldClient = (await h.call('GET', '/api/data', { headers: owner })).body.state;
+  delete oldClient.workouts.find(w => w.id === reported.id).evidence;
+  delete oldClient.activities[history.activities[0].id].evidence;
+  assert.equal((await h.call('PUT', '/api/data', { headers: owner, body: { state: oldClient, baseRev: oldClient._rev } })).status, 200);
+  const retained = (await post(read, { action: 'history', from, to })).body;
+  assert.equal(retained.workouts.find(w => w.id === reported.id).evidence.classification, 'test');
+  assert.equal(retained.activities.find(a => a.id === history.activities[0].id).evidence.classification, 'invalid');
+
   const secondWeek = { from: '2026-11-09', to: '2026-11-15' };
   const later = (await post(read, { action: 'history', ...secondWeek })).body;
   assert.equal(later.schedule.length, 7);

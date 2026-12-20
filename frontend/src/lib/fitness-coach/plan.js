@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 import { isoLocal } from '../../../../api/coach/core/manual-activity.js'
 import { measurementFields, measurementMetric, measurementAllowsProgression } from './measurements.js'
 import { stackOf } from '../dumbbells.ts'
@@ -24,7 +25,7 @@ function goalCoverage(state, goal, now, active, configured) {
   const seen = new Set()
   let coverage = 0
   for (const workout of [active, ...(state.workouts || [])]) {
-    if (!workout?.id || seen.has(workout.id)) continue
+    if (!eligibleEvidence(workout) || !workout?.id || seen.has(workout.id)) continue
     const datedReport = workout.reported === true && workout.start == null && workout.end == null
     const inWindow = datedReport ? workout.d >= isoLocal(since) && workout.d <= isoLocal(now)
       : workout.start >= since && workout.start <= now && (workout === active || (workout.end >= workout.start && workout.end <= now))
@@ -32,7 +33,7 @@ function goalCoverage(state, goal, now, active, configured) {
     seen.add(workout.id)
     coverage = combineCredit(metric, coverage, workoutCredit(workout.entries, goal, state.unit, configured))
   }
-  return { coverage, credited: metric === 'sessions' && active?.start >= since && active.start <= now
+  return { coverage, credited: metric === 'sessions' && eligibleEvidence(active) && active?.start >= since && active.start <= now
     && workoutCredit(active.entries, goal, state.unit, configured) > 0 }
 }
 

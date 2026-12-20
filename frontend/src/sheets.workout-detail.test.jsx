@@ -267,3 +267,21 @@ describe('workout detail: one options row instead of a column of buttons', () =>
     useStore.setState(s => ({ S: { ...s.S, modules: {} } }))
   })
 })
+
+it('classifies a saved workout without losing its actuals or unrelated workouts', () => {
+  const w = workout([{ id: lifts[0], sets: [done(60, 5)] }])
+  const other = workout([], { id: 'w2' })
+  useStore.setState(s => ({ S: { ...s.S, workouts: [w, other] } }))
+  workoutDetailSheet(w)
+  const host = mountTopSheet()
+  const form = [...host.querySelectorAll('details')].find(d => d.textContent.includes('Exclude from training evidence'))
+  const field = form.querySelector('input')
+  act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, 'Synthetic trial')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  act(() => button(host, 'Confirm exclusion').click())
+  const records = useStore.getState().S.workouts
+  expect(records[0]).toMatchObject({ evidence: { classification: 'invalid', reason: 'Synthetic trial' }, entries: w.entries })
+  expect(records[1]).toEqual(other)
+})

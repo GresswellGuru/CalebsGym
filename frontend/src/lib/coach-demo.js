@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // The Coach, in the demo build.
 //
 // The GitHub Pages demo has no backend at all, so there is nothing to run a CLI and nothing
@@ -51,7 +52,7 @@ function buildReview(S) {
   const swapTo = EXDB.find(e => e.bp === bp && e.eq === 'dumbbell' && !(routine.ex || []).some(x => x.id === e.id))
     || EXDB.find(e => e.bp === bp && !(routine.ex || []).some(x => x.id === e.id))
 
-  const sessions = (S.workouts || []).slice(-9)
+  const sessions = (S.workouts || []).filter(eligibleEvidence).slice(-9)
   const changes = []
   if (swapTo) changes.push({
     id: 'd1', type: 'swap-exercise', target: { routineId: routine.id, exId: first.id },
@@ -113,7 +114,7 @@ function buildPlan(S, intake) {
     bundle: {
       opengym_plan: 1, name: t('Coach plan'),
       summary: t('A two-day rotation across three sessions a week, built around the equipment you listed. Compounds first, one pull for every press, and enough overlap between the days that nothing goes two weeks without being trained.'),
-      basedOn: (S.workouts || []).length ? t('Based on the training already in this demo profile.') : t('No training history yet, so starting conservatively.'),
+      basedOn: (S.workouts || []).filter(eligibleEvidence).length ? t('Based on the training already in this demo profile.') : t('No training history yet, so starting conservatively.'),
       week, routines, customEx: []
     }
   }
@@ -121,7 +122,7 @@ function buildPlan(S, intake) {
 
 /** One session, read back with its own numbers — no plan changes, just what a coach would say after. */
 function buildDebrief(S, workoutId) {
-  const all = (S.workouts || []).filter(w => w && w.d)
+  const all = (S.workouts || []).filter(w => eligibleEvidence(w) && w.d)
   const w = all.find(x => x.id === workoutId) || all[all.length - 1]
   if (!w) return null
   // workoutVolume() reads `w.entries` and `e.sets` without a guard; every other line here
@@ -157,7 +158,7 @@ function buildDebrief(S, workoutId) {
 /** What "the room" would say on a busy instance — five people, plausible medians, your real bests. */
 export function demoCohort(S) {
   const since = Date.now() - 56 * 864e5
-  const you = Math.round((S.workouts || []).filter(w => workoutAt(w) > since).length / 8 * 10) / 10
+  const you = Math.round((S.workouts || []).filter(w => eligibleEvidence(w) && workoutAt(w) > since).length / 8 * 10) / 10
   const ids = [...new Set((S.routines || []).flatMap(r => (r.ex || []).map(e => e.id)))].slice(0, 5)
   const exercises = ids.map(id => {
     const b = best1RM(S, id)
@@ -204,7 +205,7 @@ export const demoRefine = S => start('create', () => {
   return { ...p, iteration: (pending?.iteration || 1) + 1, summary: t('Revised as you asked. Everything you did not question is exactly as it was.') + ' ' + p.summary }
 })
 export const demoDebrief = (S, workoutId) => {
-  if (!(S.workouts || []).some(w => w && w.d)) throw Object.assign(new Error(t('There’s no workout to look at yet. Log one first.')), { status: 409, code: 'noworkout' })
+  if (!(S.workouts || []).some(w => eligibleEvidence(w) && w.d)) throw Object.assign(new Error(t('There’s no workout to look at yet. Log one first.')), { status: 409, code: 'noworkout' })
   return start('debrief', () => buildDebrief(S, workoutId))
 }
 // The demo has no model behind it: a question gets a sample answer that says so.

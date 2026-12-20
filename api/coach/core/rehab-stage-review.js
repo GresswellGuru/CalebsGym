@@ -1,3 +1,4 @@
+import { eligibleEvidence, measuredWork } from './evidence.js';
 // Calendar dates, not elapsed training sessions, govern the alternate-day cadence.
 // This is a review, never a prescription, clearance, or mutation of the native plan.
 const DAY = 86400000;
@@ -28,12 +29,12 @@ export function reviewRehabStage(state, config, { recovery, conflicts = [], hold
   });
   const days = Array.from({ length: 14 }, (_, i) => datePlan(plus(day, i)));
   const excluded = new Set(excludedWorkoutIds);
-  const finished = (state.workouts || []).filter(w => !excluded.has(w.id) && !w.reported &&
+  const finished = (state.workouts || []).filter(w => eligibleEvidence(w) && !excluded.has(w.id) && !w.reported &&
     Number.isFinite(w.start) && Number.isFinite(w.end) && w.end >= w.start && w.end <= now);
   // A finished session is evidence of logging, not that the prescription was tolerated.
   const hasSession = (date, id) => finished.some(w => w.d === date && routineIds(w).includes(id)
     && byId.get(id).ex.every(ex => (w.entries || []).some(entry => entry.id === ex.id
-      && (entry.rid == null || entry.rid === id) && entry.sets?.some(row => row.done === true))));
+      && (entry.rid == null || entry.rid === id) && entry.sets?.some(measuredWork))));
   const week = Array.from({ length: 7 }, (_, i) => plus(day, i - 7));
   const missing = week.filter(date => date < startsOn || datePlan(date).routineIds.some(id => !hasSession(date, id)));
   const blockers = [];

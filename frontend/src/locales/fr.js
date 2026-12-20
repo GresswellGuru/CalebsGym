@@ -1,5 +1,12 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Excluded from training evidence": "Exclu des données d’entraînement",
+  "Exclude from training evidence": "Exclure des données d’entraînement",
+  "Classification": "Classification",
+  "Erroneous record": "Enregistrement erroné",
+  "Test record": "Enregistrement de test",
+  "Confirm exclusion": "Confirmer l’exclusion",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "Fait par quelqu’un de la communauté, pas par un coach. Entraîne-toi dans tes limites.",
   // --- Home: change today's plan in rotation mode (#1974) ---

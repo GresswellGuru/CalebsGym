@@ -1,3 +1,4 @@
+import { eligibleEvidence, measuredWork } from '../../../api/coach/core/evidence.js'
 // Tap muscles, get a session (1.4.5, gm-builder). Pure: the muscles you picked on the body map
 // (lib/muscle-filter.js terms), how long you have, and the profile decide; the same inputs and the
 // same `seed` always give the same session, and Shuffle is just another seed.
@@ -54,9 +55,9 @@ const movementOf = e => String(e?.n || '').toLowerCase().replace(KIT, ' ').repla
 /** How often each exercise was logged, and the last day it was. */
 function historyOf (S) {
   const count = {}, last = {}
-  for (const w of Array.isArray(S?.workouts) ? S.workouts : []) {
+  for (const w of (Array.isArray(S?.workouts) ? S.workouts : []).filter(eligibleEvidence)) {
     for (const e of w?.entries || []) {
-      if (!e?.id || !(e.sets || []).some(s => s?.done)) continue
+      if (!e?.id || !(e.sets || []).some(measuredWork)) continue
       count[e.id] = (count[e.id] || 0) + 1
       if (!last[e.id] || w.d > last[e.id]) last[e.id] = w.d
     }

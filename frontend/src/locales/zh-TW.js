@@ -1,4 +1,11 @@
 export default {
+  "Excluded from training evidence": "已從訓練證據中排除",
+  "Exclude from training evidence": "從訓練證據中排除",
+  "Classification": "分類",
+  "Erroneous record": "錯誤記錄",
+  "Test record": "測試記錄",
+  "Confirm exclusion": "確認排除",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "由社群中的某位使用者製作，而非教練。請在自己的能力範圍內訓練。",
   // --- Home: change today's plan in rotation mode (#1974) ---

@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // Workouts left this week (#753, thanks @unabomberlive): "2 of 4 left this week" on Home and in
 // the widget snapshot, so the week's plan reads as a countdown and not only as a tally.
 //
@@ -38,7 +39,7 @@ export function workoutsLeft(S, today = todayISO()) {
     if (!of) return null
     const ws = weekStartOf(st)
     const wk = weekKey(today, ws)
-    const done = st.workouts.filter(w => w && weekKey(w.d, ws) === wk).length
+    const done = st.workouts.filter(w => eligibleEvidence(w) && weekKey(w.d, ws) === wk).length
     return { left: Math.max(0, of - done), of, done }
   }
   let tally
@@ -55,7 +56,7 @@ function todayOpen(S, today) {
   try { ids = effectiveRoutineIds({ dayPlan: {}, ...S }, today, today) } catch { return false }
   if (!ids.length) return false
   const queueIds = queueOf(S)?.ids || []
-  const logged = S.workouts.filter(w => w && w.d === today)
+  const logged = S.workouts.filter(w => eligibleEvidence(w) && w.d === today)
   const covered = id => !queueIds.includes(id) && logged.some(w => (Array.isArray(w.routineIds) ? w.routineIds : [w.routineId]).includes(id))
   return !ids.every(covered)
 }

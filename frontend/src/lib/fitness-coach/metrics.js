@@ -1,3 +1,4 @@
+import { measuredWork } from '../../../../api/coach/core/evidence.js'
 import { isAssisted } from '../exercises.ts'
 import { measurementMetric, validMeasurement } from './measurements.js'
 import { completedVolumeOf, isSideSet, isWarmupRow } from '../workout-model.ts'
@@ -15,8 +16,7 @@ const best = metric => metric.startsWith('best')
 function rowCredit(row, metric, kg) {
   if (metric === 'volume') return completedVolumeOf(row) * kg
   if (metric === 'sets' || metric === 'sessions') {
-    if (row.done !== true) return 0
-    return (positive(row.r) || secondsOf(row) || metresOf(row)) ? 1 : 0
+    return measuredWork(row) ? 1 : 0
   }
   if (isSideSet(row)) {
     const values = [rowCredit(row.sides.L, metric, kg), rowCredit(row.sides.R, metric, kg)]
@@ -30,8 +30,8 @@ function rowCredit(row, metric, kg) {
   switch (metric) {
     case 'duration': case 'bestDuration': return secondsOf(row)
     case 'distance': case 'bestDistance': return metresOf(row)
-    case 'bestLoad': return positive(row.w) * kg
-    case 'bestSpeed': return positive(row.speed)
+    case 'bestLoad': return measuredWork(row) ? positive(row.w) * kg : 0
+    case 'bestSpeed': return secondsOf(row) > 0 ? positive(row.speed) : 0
     case 'reps': return positive(row.r) + (row.drops || []).reduce((total, drop) => total + positive(drop.r), 0)
     default: return 0
   }

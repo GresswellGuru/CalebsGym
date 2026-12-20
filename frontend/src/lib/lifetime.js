@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // Two small sums for Stats, both asked for on Discord and in Discussions:
 //   lifetimeTotals — everything ever logged: workouts, work sets, hours in the gym, with a
 //                    playful size for the total lifted ("about 9 blue whales")
@@ -15,7 +16,7 @@ const LONGEST_MS = 6 * 3600e3
 
 /** { workouts, sets, hours } over the whole history. Imported sessions without a clock add no hours. */
 export function lifetimeTotals(S) {
-  const list = Array.isArray(S?.workouts) ? S.workouts : []
+  const list = (Array.isArray(S?.workouts) ? S.workouts : []).filter(eligibleEvidence)
   let sets = 0, ms = 0
   for (const w of list) {
     for (const e of w?.entries || []) for (const s of e?.sets || []) if (s && !isWarmupRow(s)) sets += doneUnits(s)

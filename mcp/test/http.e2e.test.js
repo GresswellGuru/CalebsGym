@@ -245,6 +245,16 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       const afterCorrection = await call(reader, 'fitness_summary')
       expect(afterCorrection.goals[0].coverage).toBe(beforeCorrection.goals[0].coverage - 1)
       expect(afterCorrection.recovery.holdProgressionForActivity).toBe(false)
+      const beforeInvalidation = await call(reader, 'fitness_history', range)
+      const classify = { revision: beforeInvalidation.revision, wid: beforeInvalidation.wid, requestId: 'exclude-sdk',
+        operations: [{ kind: 'classify-evidence', record: 'workout', id: reported.id, classification: 'test', reason: 'Synthetic trial' }] }
+      expect(await call(logger, 'log_fitness_history', classify)).toHaveProperty('error')
+      expect(await call(corrector, 'log_fitness_history', classify)).toMatchObject({ replayed: false })
+      expect(await call(corrector, 'log_fitness_history', classify)).toMatchObject({ replayed: true })
+      const invalidated = await call(reader, 'fitness_history', range)
+      expect(invalidated.workouts.find(w => w.id === reported.id)).toMatchObject({ evidence: { classification: 'test' }, entries: reported.entries })
+      expect((await call(reader, 'fitness_summary')).recentTraining.completedWorkouts).toBe(afterCorrection.recentTraining.completedWorkouts - 1)
+
 
 
     } finally {

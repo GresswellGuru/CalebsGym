@@ -30,7 +30,7 @@ const DAY = 86400e3
 
 export function activityContext(state: { activityRecovery?: boolean }, now: number) {
   const completed: { activity: Activity; end: number }[] = []
-  for (const activity of activitiesOf(state) as Activity[]) {
+  for (const activity of activitiesOf(state, { qualified: true }) as Activity[]) {
     const end = activityEndedAt(activity, now)
     if (end <= now) completed.push({ activity, end })
   }

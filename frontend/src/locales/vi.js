@@ -1,5 +1,12 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Excluded from training evidence": "Đã loại khỏi dữ liệu tập luyện",
+  "Exclude from training evidence": "Loại khỏi dữ liệu tập luyện",
+  "Classification": "Phân loại",
+  "Erroneous record": "Bản ghi sai",
+  "Test record": "Bản ghi thử nghiệm",
+  "Confirm exclusion": "Xác nhận loại trừ",
+
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "Do một người trong cộng đồng tạo, không phải huấn luyện viên. Hãy tập trong giới hạn của bạn.",
   // --- Home: change today's plan in rotation mode (#1974) ---

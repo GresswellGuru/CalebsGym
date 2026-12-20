@@ -1,3 +1,4 @@
+import { eligibleEvidence } from './evidence.js';
 /* What the Coach knows beyond the plan and the log: the newer things the app keeps track of.
  *
  * Each block is built here, from the synced state, field by field like the rest of the payload
@@ -42,7 +43,7 @@ export function muscleLoad(S, now) {
   const from28 = iso(end - 28 * DAY), from7 = iso(end - 7 * DAY), from3 = iso(end - 3 * DAY), today = iso(end);
   const custom = new Map(list(S?.customEx).filter(c => c && typeof c.id === 'string').map(c => [c.id, c]));
   const by = new Map();
-  for (const w of list(S?.workouts)) {
+  for (const w of list(S?.workouts).filter(eligibleEvidence)) {
     const d = typeof w?.d === 'string' ? w.d.slice(0, 10) : '';
     if (!d || d < from28 || d > today) continue;
     for (const en of list(w.entries)) {
@@ -130,7 +131,7 @@ export function recordsOf(S, now) {
   const t = Number.isFinite(now) ? now : Date.now();
   const recentFrom = iso(t - 28 * DAY), windowFrom = iso(t - 84 * DAY);
   const by = new Map();
-  for (const w of list(S?.workouts)) {
+  for (const w of list(S?.workouts).filter(eligibleEvidence)) {
     const d = typeof w?.d === 'string' ? w.d.slice(0, 10) : '';
     if (!d) continue;
     for (const en of list(w.entries)) {

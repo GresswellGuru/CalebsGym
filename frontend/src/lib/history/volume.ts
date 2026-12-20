@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 // Volume and set counts: a session's tonnage (warm-ups, per-side rows, drops, dumbbells and body
 // weight counted as the settings say), its day and duration, and how many sets are done.
 import { isoOf } from '../format.ts'
@@ -91,7 +92,7 @@ export function sessionVolume(w: WorkoutLike, S: State | null | undefined): numb
   return Number.isFinite(v) ? Math.max(0, v) : 0
 }
 // Everything ever lifted, the Stats tile (Discord): each session counted the way it shows.
-export const lifetimeVolume = (S: State | null | undefined): number => (Array.isArray(S?.workouts) ? S.workouts : []).reduce((n, w) => n + sessionVolume(w, S), 0)
+export const lifetimeVolume = (S: State | null | undefined): number => (Array.isArray(S?.workouts) ? S.workouts : []).filter(eligibleEvidence).reduce((n, w) => n + sessionVolume(w, S), 0)
 // Finished sessions carry their canonical local calendar day in `d`. Keep it aligned with
 // History/calendar readers, and use the local start timestamp only for older records whose date
 // is missing or malformed. Invalid records stay out of the activity map.

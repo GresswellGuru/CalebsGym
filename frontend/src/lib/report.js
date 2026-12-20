@@ -1,3 +1,4 @@
+import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // The performance report: everything a stretch of training adds up to, as plain data. The PDF
 // (lib/report-print.js) draws it; this file only counts, so every number on the paper is tested
 // here without a browser.
@@ -58,7 +59,7 @@ export const workSetsOf = w => (w.entries || []).reduce((n, e) => n + (e.sets ||
 // sessionVolume: counted from the sets, warm-ups in only when the profile says so (#719); legacy
 // records without entries carry the cached volume. `S` is the profile, absent in older callers.
 
-export const inRange = (S, { from, to }) => (S.workouts || [])
+export const inRange = (S, { from, to }) => (S.workouts || []).filter(eligibleEvidence)
   .filter(w => { const d = workoutDay(w); return d && d >= from && d <= to })
   .sort((a, b) => (workoutAt(a) || 0) - (workoutAt(b) || 0))
 

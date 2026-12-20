@@ -1,3 +1,4 @@
+import { eligibleEvidence, measuredWork } from '../../../api/coach/core/evidence.js'
 import { EXIDX, isAssisted } from './exercises.ts'
 import { modeOf, workoutAt } from './history.ts'
 import { MUSCLES, musclesOf } from './muscles.ts'
@@ -349,6 +350,7 @@ function sessionBests(workout: Workout, opts: FatigueOpts = {}): Map<string, num
  */
 export function anchorsByWorkout(workouts: Workout[] | null | undefined, opts: FatigueOpts = {}): Map<Workout, Map<string, number>> {
   const ordered = (workouts || [])
+    .filter(eligibleEvidence)
     .map((workout, index) => ({ workout, index, timestamp: workoutTimestamp(workout) }))
     .filter(item => Number.isFinite(item.timestamp))
     .sort((a, b) => a.timestamp - b.timestamp || a.index - b.index)
@@ -404,6 +406,7 @@ function fatigueStimuli(workouts: Workout[] | null | undefined, current: number,
   // and fatigue would rise during rest.
   const poolCutoff = current - (FATIGUE_SCAN_MS + FATIGUE_RIR_WINDOW_MS)
   const pool = (workouts || [])
+    .filter(eligibleEvidence)
     .map((workout, index) => ({ workout, index, timestamp: workoutTimestamp(workout) }))
     .filter(item => Number.isFinite(item.timestamp) && item.timestamp > poolCutoff)
     .sort((a, b) => a.timestamp - b.timestamp || a.index - b.index)
@@ -519,11 +522,11 @@ export function fatigueOf(workouts: Workout[] | null | undefined, now: Millis, o
 export function strengthOf(workouts: Workout[] | null | undefined, now: Millis, opts: FatigueOpts = {}): MuscleWeights {
   const current = Number(now)
   const latest: MuscleWeights = Object.fromEntries(MUSCLES.map(slug => [slug, -Infinity]))
-  for (const workout of workouts || []) {
+  for (const workout of (workouts || []).filter(eligibleEvidence)) {
     const timestamp = workoutTimestamp(workout)
     if (!Number.isFinite(timestamp)) continue
     for (const entry of workout.entries || []) {
-      if (!(entry.sets || []).some(set => set?.done === true && !isWarmupRow(set))) continue
+      if (!(entry.sets || []).some(measuredWork)) continue
       for (const slug of Object.keys(musclesOf(exerciseFor(entry)))) {
         if (Object.prototype.hasOwnProperty.call(MUSCLES_BY_SLUG, slug) && timestamp > latest[slug]!) {
           latest[slug] = timestamp
