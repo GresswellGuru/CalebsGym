@@ -3,6 +3,7 @@ import type { Entry, SetRow, State, Workout } from '../../types/model.ts'
 import { allExercises, exOr } from '../exercises.ts'
 import { exAvailable, requiredEquipment } from '../equipment.js'
 import { hasCompletedWork, isSideSet, isWarmupRow } from '../workout-model.ts'
+import { sameOccurrence } from './calendar-rehab.js'
 import { currentLimits, planFromProfile } from './plan.js'
 import { meetsDose, prerequisiteDone, readRehabRules, rehabProgress, withinRowBounds } from './rehab.js'
 import { readCoachProfile, recordCoachEvent } from './profile.js'
@@ -29,7 +30,7 @@ type SessionProfile = State & { active?: Active | null }
 
 export function adaptationEquipment(state: SessionProfile, now: number) {
   const active = state.active
-  const { prescription } = readCoachProfile(state, now)
+  const { prescription } = currentLimits(state, now, active)
   const ids = new Set([...(active?.entries || []).map(entry => entry.id), ...Object.keys(prescription?.exercises || {})])
   return [...new Set(allExercises(state).filter(ex => ids.has(ex.id)).flatMap(requiredEquipment)
     .concat(active?.coach?.unavailable || []))].sort()
@@ -60,7 +61,7 @@ export function previewWorkoutAdaptation(state: SessionProfile,
   }
   const skipped = [...new Set([...(active.coach.skipped || []), ...(skip ? [skip] : [])])]
   unavailable = unavailable ?? active.coach.unavailable ?? []
-  const { prescription, exercises } = currentLimits(nextState, now)
+  const { prescription, exercises } = currentLimits(nextState, now, active)
   const plannedIds = new Set(active.coach.plannedIds ?? active.entries.map(entry => entry.id))
   const minimums = new Map<string, number>()
   for (const id of plannedIds) {
@@ -91,6 +92,7 @@ export function previewWorkoutAdaptation(state: SessionProfile,
     },
     minutes: proposal.minutes,
     rehab: 'rehab' in proposal ? proposal.rehab : undefined,
+    programme: 'programme' in proposal ? proposal.programme : undefined,
     prescriptionRevisions: 'prescriptionRevisions' in proposal ? proposal.prescriptionRevisions : undefined,
     reason: proposal.reason,
     minimumShortfalls: 'minimumShortfalls' in proposal ? proposal.minimumShortfalls : undefined,
@@ -112,7 +114,7 @@ export function coachedEditAllowed(previous: SessionProfile, state: SessionProfi
   if (!before?.coach || after?.id !== before.id || before === after) return true
   if (!after.coach || !same(before.coach, after.coach) || before.entries.length !== after.entries.length) return false
   let clinical: ReturnType<typeof currentLimits> | undefined
-  const policy = () => clinical ??= currentLimits(state, now)
+  const policy = () => clinical ??= currentLimits(state, now, before)
   let rules: ReturnType<typeof readRehabRules> | undefined
   const rehabRules = () => {
     const { prescription } = policy()
@@ -144,10 +146,14 @@ export function coachedEditAllowed(previous: SessionProfile, state: SessionProfi
     })
     if (!sameShape || (!openEdit && !newCompletion)) return sameShape
     const rules = rehabRules()
-    const { exercises, prescription } = policy()
+    const { exercises, prescription, calendar } = policy()
     if (newCompletion) {
       if (!rules || !openRowsWithinLimits(state, before, entry, exercises)) return false
-      if (!(rules.dependencies.get(entry.id) || []).every(id => prerequisiteDone(before, id, rules, prescription.exercises, state.unit))) return false
+      if (!(rules.dependencies.get(entry.id) || []).every(id => calendar?.linked.has(id) ? calendar.completedInActive.has(id) : prerequisiteDone(before, id, rules, prescription.exercises, state.unit))) return false
+    }
+    if (entry.target?.calendarOccurrence) {
+      const dose = calendar?.available.get(entry.id)
+      if (!sameOccurrence(entry.target.calendarOccurrence, dose?.occurrence) || !openDoseAllowed(newCompletion ? entry : next, dose)) return false
     }
     if (rules?.timing.has(entry.id)) {
       // An undone row rejoins the open prescription and must still be eligible.
@@ -161,7 +167,7 @@ export function coachedEditAllowed(previous: SessionProfile, state: SessionProfi
 
 function rowShape(row: SetRow): unknown {
   const { r, w, sec, min, m, km, speed, incline, level, done, at, rir, rpe, effort, note, tag, tags,
-    video, weightOrigin, edited, sides, planSec, jumpHeightCm, rangeOfMotionDeg, ...shape } = row
+    video, weightOrigin, edited, sides, planSec, jumpHeightCm, rangeOfMotionDeg, movementQuality, ...shape } = row
   return sides ? { ...shape, sides: { L: sides.L && rowShape(sides.L), R: sides.R && rowShape(sides.R) } } : shape
 }
 
@@ -195,7 +201,7 @@ function openDoseAllowed(entry: Entry, dose: { minimum: number; count: number; r
 export function coachedWorkNeedsReview(state: SessionProfile, now: number) {
   const active = state.active
   if (!active?.coach) return false
-  const { exercises, prescription } = currentLimits(state, now)
+  const { exercises, prescription, calendar } = currentLimits(state, now, active)
   const rules = prescription ? readRehabRules(prescription) : null
   if (!rules) return active.entries.some(entry => entry.sets.some(row => row.done !== true))
   const { available } = rehabProgress(state, rules, now, active)
@@ -206,6 +212,8 @@ export function coachedWorkNeedsReview(state: SessionProfile, now: number) {
     const orderingOK = (rules.dependencies.get(entry.id) || []).every(id => earlier.some(previous => previous.id === id))
     earlier.push(entry)
     return open && (!orderingOK || !openRowsWithinLimits(state, active, entry, exercises)
+      || (entry.target?.calendarOccurrence && (!sameOccurrence(entry.target.calendarOccurrence, calendar?.available.get(entry.id)?.occurrence)
+        || !openDoseAllowed(entry, calendar?.available.get(entry.id))))
       || (rules.timing.has(entry.id) && !openDoseAllowed(entry, available.get(entry.id))))
   })
 }

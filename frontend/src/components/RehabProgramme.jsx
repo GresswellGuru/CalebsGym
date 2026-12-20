@@ -4,8 +4,12 @@ import { useUI } from '../store/useUI.js'
 import { exerciseNameFor } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
 import { uid } from '../lib/format.ts'
+import { currentLimits } from '../lib/fitness-coach/plan.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { programmeLinksValid, calendarProgramme } from '../../../api/coach/core/rehab-programme.js'
+import { attributeCalendarActivity, calendarActivityCandidates } from '../lib/fitness-coach/calendar-activity.js'
+import { occurrenceLink } from '../lib/fitness-coach/calendar-rehab.js'
+import { CalendarWorkStatus } from './CalendarWorkStatus.jsx'
 import { Button } from './ui.jsx'
 
 const newBlock = () => ({ id: uid(), label: '', cadence: 'daily', anchor: '', routineId: '', dose: null })
@@ -19,18 +23,37 @@ function initialProgramme(prescription) {
 
 export function RehabProgramme({ state }) {
   const user = useStore(s => s.user)
-  const { programme } = readCoachProfile(state, Date.now())
+  const { programme } = currentLimits(state, Date.now(), state.active)
   return <>
-    {programme && <div className="sb-note small" role="status">
-      {programme.stage ? <><strong>{programme.stage.label} · {programme.day}</strong>
-        <ul>{programme.occurrences.map(o => <li key={o.id}>{o.block.label} · {o.status}{o.block.dose === null ? ' (dose unconfirmed)' : o.reason === 'invalid-block-link' ? ' (review linked routine)' : ''}</li>)}</ul>
-        {!programme.occurrences.length && <p>No prescribed block due today.</p>}
-      </> : <p>Clinical programme needs review.</p>}
-    </div>}
+    {programme?.stage ? <CalendarWorkStatus programme={programme} /> : programme && <p role="status">Clinical programme needs review.</p>}
+    {user && programme?.occurrences.map(occurrence => <CalendarActivityLink key={occurrence.id} state={state} occurrence={occurrence} user={user} />)}
     {user && <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />)}>
       {programme ? 'Review rehabilitation programme' : 'Set rehabilitation programme'}
     </Button>}
   </>
+}
+
+function CalendarActivityLink({ state, occurrence, user }) {
+  const [selected, setSelected] = useState('')
+  const [error, setError] = useState('')
+  const candidates = calendarActivityCandidates(state, occurrence, Date.now())
+  if (!candidates.length) return null
+  return <div className="sb-note small">
+    <label>Link a recorded cycling activity to {occurrence.block.label}
+      <select value={selected} onChange={e => { setSelected(e.target.value); setError('') }}>
+        <option value="">Choose recorded actual</option>
+        {candidates.map(activity => <option key={activity.id} value={activity.id}>{new Date(activity.at).toLocaleString()} · {activity.min} min</option>)}
+      </select>
+    </label>
+    <Button size="sm" disabled={!selected} onClick={() => {
+      const live = useStore.getState()
+      let success = false
+      if (live.user?.id === user.id) live.update(s => { success = attributeCalendarActivity(s, occurrenceLink(occurrence), selected, { actor: user.id, now: Date.now() }) })
+      if (!success) setError('Activity or prescription changed. Review again.')
+      else setSelected('')
+    }}>Confirm prescribed activity link</Button>
+    {error && <p role="alert">{error}</p>}
+  </div>
 }
 
 function ProgrammeEditor({ close }) {
@@ -73,6 +96,7 @@ function ProgrammeEditor({ close }) {
             priorLimits: base?.priorLimits || base?.exercises || {},
             priorBlocks: base?.priorBlocks || base?.blocks || {},
             priorValidUntil: base?.priorValidUntil ?? base?.validUntil ?? null,
+            priorMaxCheckInAgeMs: base?.priorMaxCheckInAgeMs ?? base?.maxCheckInAgeMs ?? null,
             legacySchedule: base?.legacySchedule || { week: s.week, dayPlan: s.dayPlan, dayPlanIds: s.dayPlanIds, queue: s.queue, rotation: s.rotation, programme: s.programme } } })
       })
       if (!readCoachProfile(useStore.getState().S, Date.now()).prescriptionRevisions.includes(id)) throw new Error('Programme was not saved.')
@@ -101,6 +125,7 @@ function ProgrammeEditor({ close }) {
           editStage(si, { blocks: stage.blocks.map((b, i) => i === bi ? { ...rest, ...link, dose: null } : b) })
         }}><option value="">Choose</option><option value="cycling">Cycling</option>{state.routines.filter(r => r.prog === 'off' && r.ex?.length && r.ex.every(ex => !ex.prog || ex.prog === 'off')).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
         <label>Cadence <select value={block.cadence} onChange={e => editBlock(si, bi, { cadence: e.target.value })}><option value="daily">Daily</option><option value="alternate">Alternate days</option></select></label>
+        <label><input type="checkbox" checked={block.allowReportedCompletion === true} onChange={e => editBlock(si, bi, { allowReportedCompletion: e.target.checked })} /> Clinician authorises attested completion without measured rows</label>
         <label>Independent anchor <input type="date" value={block.anchor} onChange={e => editBlock(si, bi, { anchor: e.target.value })} /></label>
         <label><input type="checkbox" checked={block.dose !== null} onChange={e => editBlock(si, bi, { dose: e.target.checked ? block.sport ? { minutes: '' } : { exercises: (state.routines.find(r => r.id === block.routineId)?.ex || []).map(ex => ({ id: ex.id })) } : null })} /> Dose confirmed</label>
         {block.dose && (block.sport ? <label>Minutes <input type="number" min="1" value={block.dose.minutes} onChange={e => editBlock(si, bi, { dose: { minutes: e.target.valueAsNumber } })} /></label> : block.dose.exercises?.map((ex, ei) => <div key={ei}>
@@ -127,7 +152,7 @@ function ProgrammeEditor({ close }) {
       <p>{draft.timeZone} · Effective {draft.effectiveOn} · Valid until {until} UTC</p>
       {draft.stages.map(stage => <div key={stage.id}><strong>{stage.label}{stage.id === draft.activeStage ? ' (active)' : ''}</strong><ul>{stage.blocks.map(block => <li key={block.id}>{block.label} · {block.cadence} · Anchor {block.anchor} · {block.dose === null ? 'Dose unconfirmed' : block.sport ? `${block.dose.minutes} minutes` : block.dose.exercises.map(ex => `${exerciseNameFor(exOr(ex.id))}: ${ex.rows} rows, ${ex.reps || ex.seconds + ' seconds'}, ${ex.kg} kg`).join('; ')}</li>)}</ul></div>)}
       {draft.transitionRule && <p>Transition {draft.transitionRule.authorised ? 'authorised' : 'requires approval'} · {draft.transitionRule.periodDays} days · {draft.transitionRule.minimumRecoveryObservations} recovery observations · {draft.transitionRule.requiredToleranceSports.join(', ') || 'No separate tolerance sport recorded'} · {draft.transitionRule.source}</p>}
-      <p>Confirm this matches the clinician instructions. Linked routines lose their old weekly and rotation scheduling assignments. Any running fixed-week programme using them also ends. Their routines and actual records are retained. Coached launch is held until programme scheduling is supported. Ordinary workout logging remains available.</p>
+      <p>Confirm this matches the clinician instructions. Linked routines lose their old weekly and rotation scheduling assignments. Any running fixed-week programme using them also ends. Their routines and actual records are retained. Coached launch rechecks the prescribed dose and clinical restrictions. Ordinary workout logging remains available.</p>
       <Button onClick={confirm}>Confirm programme</Button></div>}
   </div>
 }

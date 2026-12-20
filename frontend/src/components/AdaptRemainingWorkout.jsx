@@ -9,6 +9,7 @@ import { uid } from '../lib/format.ts'
 import { isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment, previewWorkoutAdaptation } from '../lib/fitness-coach/adapt.ts'
 import { CoachRecoveryFields } from './CoachRecoveryFields.jsx'
+import { CalendarWorkStatus } from './CalendarWorkStatus.jsx'
 import { PrescribedWorkStatus } from './PrescribedWorkStatus.jsx'
 import { Button } from './ui.jsx'
 
@@ -90,6 +91,7 @@ function AdaptRemainingWorkout({ activeId, close, onApplied }) {
       : <Button size="sm" variant="ghost" onClick={() => change(() => setCheckIn({ pain: '', swelling: 'unknown' }))}>Update check-in</Button>}
     {message && <p role="status">{message}</p>}
     <PrescribedWorkStatus slots={proposed?.rehab} />
+    <CalendarWorkStatus programme={proposed?.programme} />
     {proposed && <div className="sb-note small" role="status"><div>
       {remaining.length > 0
         ? <p>Estimated {Math.ceil(proposed.minutes)} min with rest and setup. {Math.max(0, Number(minutes) - Math.ceil(proposed.minutes))} min unallocated.</p>
