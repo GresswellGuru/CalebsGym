@@ -1,6 +1,6 @@
 # Intelligent personal trainer — build backlog
 
-Status: approved 20 December 2026. T01 implemented and independently approved; T02 and T07 integrated and verified; other ticket statuses are recorded below. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
+Status: approved 20 December 2026. T01 implemented and independently approved; T02, T03 and T07 integrated and verified; other ticket statuses are recorded below. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
 
 ## Order and integration rules
 
