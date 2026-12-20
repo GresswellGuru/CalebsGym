@@ -98,11 +98,14 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect(names).not.toContain('delete_routine')
       const summary = await call(reader, 'fitness_summary')
       const base = { revision: summary.revision, wid: summary.wid }
-      const input = { ...base, requestId: 'dot-goal', goal: { label: 'Synthetic comfortable week', metric: 'qualitative' } }
+      const input = { ...base, requestId: 'dot-goal', goal: { label: 'Synthetic comfortable week', metric: 'qualitative', priority: 2, activity: { sports: ['walk'] }, assessments: [{ text: 'Reported a comfortable walk; dates uncertain', certainty: 'uncertain' }] } }
       const receipt = await call(editor, 'save_personal_goal', input)
       expect(receipt).toMatchObject({ action: 'save-goal', replayed: false, verified: true })
       expect(await call(editor, 'save_personal_goal', input)).toMatchObject({ replayed: true })
-      expect((await call(reader, 'fitness_summary')).goals).toContainEqual(expect.objectContaining({ label: 'Synthetic comfortable week', metric: 'qualitative' }))
+      const quality = (await call(reader, 'fitness_summary')).goals.find(goal => goal.label === 'Synthetic comfortable week')
+      expect(quality).toMatchObject({ metric: 'qualitative', priority: 2, assessments: input.goal.assessments, participation: [] })
+      expect(quality).not.toHaveProperty('coverage')
+      expect(await call(editor, 'save_personal_goal', { revision: receipt.revision, wid: receipt.wid, requestId: 'invented-target', index: 0, goal: { ideal: 2 } })).toHaveProperty('error')
       expect(await call(editor, 'save_personal_goal', { ...input, requestId: 'dot-stale' })).toHaveProperty('error')
       expect(await call(reader, 'save_personal_goal', input)).toHaveProperty('error')
       const next = { revision: receipt.revision, wid: receipt.wid }

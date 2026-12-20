@@ -1,5 +1,6 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Якість руху",
   "Excluded from training evidence": "Виключено з даних тренувань",
   "Exclude from training evidence": "Виключити з даних тренувань",
   "Classification": "Класифікація",

@@ -37,8 +37,10 @@ const actualRow = z.strictObject({
   r: z.number().int().positive().optional(), w: z.number().nonnegative().optional(),
   sec: z.number().positive().optional(), m: z.number().positive().optional(),
   min: z.number().positive().optional(), speed: z.number().nonnegative().optional(), km: z.number().positive().optional(),
-  jumpHeightCm: z.number().min(0).max(300).optional(), rangeOfMotionDeg: z.number().min(0).max(360).optional(),
+  jumpHeightCm: z.number().min(0).max(300).optional(), rangeOfMotionDeg: z.number().min(0).max(360).optional(), movementQuality: z.string().min(1).max(500).optional(),
 })
+const correctionRow = actualRow.extend({ jumpHeightCm: z.number().min(0).max(300).nullable().optional(),
+  rangeOfMotionDeg: z.number().min(0).max(360).nullable().optional(), movementQuality: z.string().min(1).max(500).nullable().optional() })
 const operations = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('activity'), activity }),
   z.strictObject({ kind: z.literal('activity-range'), ...dateRange, sport: z.enum(SPORTS), count: z.number().int().min(1).max(50) }),
@@ -53,7 +55,7 @@ const operations = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('correct-workout'), id: recordId, entry: z.number().int().nonnegative(),
-    row: z.number().int().nonnegative(), changes: actualRow,
+    row: z.number().int().nonnegative(), side: z.enum(['L', 'R']).optional(), changes: correctionRow,
   }),
   z.strictObject({ kind: z.literal('classify-evidence'), record: z.enum(['workout', 'activity']), id: recordId, classification: z.enum(['test', 'invalid']), reason: z.string().min(1).max(500) }),
   z.strictObject({ kind: z.literal('link-activity'), id: recordId, importedId: recordId }),
@@ -108,11 +110,12 @@ const goalInput = z.strictObject({
   exerciseIds: z.array(recordId).optional(), muscles: z.array(z.string()).optional(),
   windowDays: z.number().positive().optional(), priority: z.number().positive().optional(),
   minimum: z.number().nonnegative().optional(), ideal: z.number().positive().optional(),
+  assessments: z.array(z.strictObject({ text: z.string().min(1).max(500), certainty: z.enum(['reported', 'uncertain']), date: isoDate().optional(), from: isoDate().optional(), to: isoDate().optional() })).max(50).optional(),
   stimulus: z.string().optional(), qualifyingMetric: z.string().optional(), qualifyingDose: z.number().positive().optional(),
-  activity: z.strictObject({ sports: z.array(z.enum(SPORTS)).min(1), minMinutes: z.number().positive(), minEffort: z.enum(ACTIVITY_EFFORTS).optional() }).optional(),
+  activity: z.strictObject({ sports: z.array(z.enum(SPORTS)).min(1), minMinutes: z.number().positive().optional(), minEffort: z.enum(ACTIVITY_EFFORTS).optional() }).optional(),
 })
 export const PERSONAL_HQ_TOOLS = [
-  write('save_personal_goal', 'save-goal', edits, 'Save only when the user explicitly requests creation or editing of a personal goal. Read fitness_summary first. Pass index to edit; omit to create. Qualitative goals use label and metric qualitative only. Never invent numeric targets.', { revision, wid, requestId, index: z.number().int().nonnegative().optional(), goal: goalInput }, true),
+  write('save_personal_goal', 'save-goal', edits, 'Save only when the user explicitly requests creation or editing of a personal goal. Read fitness_summary first. Pass index to edit; omit to create. Qualitative goals allow approved exercise and activity opportunities, priority and factual assessments with explicit certainty and optional dates. Never invent numeric targets or dates.', { revision, wid, requestId, index: z.number().int().nonnegative().optional(), goal: goalInput }, true),
   write('save_custom_exercise', 'save-exercise', edits, 'Save a custom exercise only on explicit request. Search existing exercises first and clarify conflicts. Use a stable request ID.', { revision, wid, requestId, exercise: z.strictObject(exerciseInput) }, true),
   write('save_personal_routine', 'save-routine', edits, 'Save a personal routine only on explicit request. Read existing routines and restrictions first. Pass routineId when editing; omit when creating. Resolve ambiguous exercise names and clinical conflicts before retrying.', { revision, wid, requestId, routineId: recordId.optional(), routine: z.union([z.strictObject(routineInput), z.strictObject(routinePatch)]) }, true),
   {

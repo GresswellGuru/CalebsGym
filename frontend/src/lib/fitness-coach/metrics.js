@@ -64,3 +64,24 @@ export function workoutCredit(entries, goal, unit, exercises, planned = false) {
   }
   return credit
 }
+
+
+// Preserve the presence of actual measurements separately from numeric goal credit.
+export function measuredGoalActuals(entries, goal, exercises, result) {
+  const field = measurementMetric[goal.metric]
+  if (!field) return
+  result.field = field
+  for (const entry of entries || []) {
+    if (!goal.exerciseIds.includes(entry.id) || (goal.stimulus != null
+      && goal.stimulus !== (entry.target?.coachStimulus ?? exercises[entry.id]?.stimulus))) continue
+    for (const row of entry.sets || []) {
+      if (!row || isWarmupRow(row)) continue
+      const actuals = isSideSet(row) ? [['L', row.sides.L], ['R', row.sides.R]] : [[row.side, row]]
+      for (const [side, actual] of actuals) {
+        if (actual?.done !== true || !validMeasurement(field, actual[field])) continue
+        result.best = Math.max(result.best ?? 0, actual[field])
+        if (side === 'L' || side === 'R') result[side] = Math.max(result[side] ?? 0, actual[field])
+      }
+    }
+  }
+}

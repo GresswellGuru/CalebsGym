@@ -55,21 +55,26 @@ export function classifyEvidence(state, { record, id, classification, reason }, 
   return false;
 }
 
-const workoutFields = new Set(['r', 'w', 'sec', 'm', 'min', 'speed', 'km', 'jumpHeightCm', 'rangeOfMotionDeg']);
+const workoutFields = new Set(['r', 'w', 'sec', 'm', 'min', 'speed', 'km', 'jumpHeightCm', 'rangeOfMotionDeg', 'movementQuality']);
 const activityFields = new Set(['min', 'note', 'km', 'effort']);
 
 function correctionTarget(record, correction) {
   if (!Array.isArray(record.entries)) return correction.entry == null ? { row: record, fields: activityFields } : null;
   if (!Number.isInteger(correction.entry) || !Number.isInteger(correction.row)) return null;
   const entries = record.entries;
+  const select = (entry, set) => {
+    const side = correction.side;
+    const row = side == null ? set : ['L', 'R'].includes(side) ? set?.sides?.[side] : null;
+    return row?.done === true && !row.sides ? { entry, row, fields: workoutFields } : null;
+  };
   if (correction.sid) {
     const matches = entries.flatMap(entry => entry?.id === correction.exerciseId && Array.isArray(entry.sets)
-      ? entry.sets.filter(row => row?.sid === correction.sid && row.done === true && !row.sides).map(row => ({ entry, row })) : []);
-    return matches.length === 1 ? { ...matches[0], fields: workoutFields } : null;
+      ? entry.sets.filter(set => set?.sid === correction.sid).map(set => select(entry, set)).filter(Boolean) : []);
+    return matches.length === 1 ? matches[0] : null;
   }
-  const entry = entries[correction.entry], row = entry?.sets?.[correction.row];
+  const entry = entries[correction.entry], set = entry?.sets?.[correction.row];
   return entry?.id === correction.exerciseId && entries.length === correction.entryCount
-    && entry.sets?.length === correction.rowCount && row?.done && !row.sides ? { entry, row, fields: workoutFields } : null;
+    && entry.sets?.length === correction.rowCount ? select(entry, set) : null;
 }
 
 // A classified record and independently reviewed actual corrections must survive
@@ -92,7 +97,7 @@ export function preserveEvidenceAudit(record, unit, ...copies) {
   const ordered = [...corrections.entries()].sort(([a, first], [b, second]) =>
     (first?.at || 0) - (second?.at || 0) || a.localeCompare(b));
   const latest = new Map();
-  const destination = correction => JSON.stringify([correction.sid ?? correction.entry, correction.sid ? null : correction.row]);
+  const destination = correction => JSON.stringify([correction.sid ?? correction.entry, correction.sid ? null : correction.row, correction.side]);
   for (const [key, correction] of ordered) {
     if (!correction || typeof correction !== 'object' || !Number.isFinite(correction.at)
       || !correction.changes || typeof correction.changes !== 'object' || Array.isArray(correction.changes)) {
@@ -110,7 +115,10 @@ export function preserveEvidenceAudit(record, unit, ...copies) {
     if (known.has(key)) continue;
     const target = correctionTarget(record, correction);
     const value = correction.changes[field];
-    const valid = field === 'note' ? typeof value === 'string' && value.length <= 2000
+    const optionalActual = ['jumpHeightCm', 'rangeOfMotionDeg', 'movementQuality'].includes(field);
+    const valid = value === null && optionalActual ? true
+      : field === 'movementQuality' ? typeof value === 'string' && value.trim().length > 0 && value.length <= 500
+      : field === 'note' ? typeof value === 'string' && value.length <= 2000
       : field === 'effort' ? ['easy', 'moderate', 'hard'].includes(value)
       : (field === 'min' && value === null) || (Number.isFinite(value) && value >= 0);
     if (!target || !target.fields.has(field) || !valid || (field === 'w' && correction.unit && correction.unit !== unit)
@@ -119,7 +127,8 @@ export function preserveEvidenceAudit(record, unit, ...copies) {
       continue;
     }
     if (target.row[field] !== correction.changes[field]) {
-      target.row[field] = correction.changes[field];
+      if (value === null && optionalActual) delete target.row[field];
+      else target.row[field] = value;
       changed = true;
     }
     if (target.entry && !target.entry.noProg) { target.entry.noProg = true; changed = true; }

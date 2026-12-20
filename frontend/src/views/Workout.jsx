@@ -1,4 +1,4 @@
-import { measurementFields, validMeasurement } from '../lib/fitness-coach/measurements.js'
+import { observationItems } from '../components/ActualObservationSheet.jsx'
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders.js'
 import { isFavRoutine } from '../lib/routine-favs.js'
@@ -222,7 +222,7 @@ function LadderNext ({ entry, next }) {
   </div>
 }
 
-function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, onToggleSide, onField, onAddSet, onRemoveSet, onAddWarmup, onKeepWarmups, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, routineUpdate, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
+function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, onToggleSide, onField, onActualObservation, onAddSet, onRemoveSet, onAddWarmup, onKeepWarmups, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, routineUpdate, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
   // The block reads the state as its exercise sees it (lib/ex-unit.js): in the exercise's own
   // weight unit when it has one (#657), so its rows, steppers, plates, owned weights, "last time"
   // and records all speak that unit. Every change goes through inEntryUnit or the parent's
@@ -748,23 +748,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       ].filter(Boolean) }],
     })
   }
-  const measureRow = (i, field, label) => {
-    let input
-    useUI.getState().openSheet(close => <>
-      <h3>{label}</h3>
-      <input className="field" ref={el => { input = el }} type="number" min="0" step="any"
-        aria-label={label} defaultValue={entry.sets[i][field] ?? ''} />
-      <Button onClick={() => {
-        const value = input.value === '' ? null : input.valueAsNumber
-        if (value !== null && !validMeasurement(field, value)) {
-          useUI.getState().toast(t('Enter a valid measurement.'))
-          return
-        }
-        onField(i, field, value)
-        close()
-      }}>{t('Save')}</Button>
-    </>)
-  }
+  const actualItems = (row, i, configuredOnly = false) => observationItems(row, entry.target,
+    (side, field, value) => onActualObservation(i, side, field, value), configuredOnly)
   const openSetMenu = (s, i) => {
     const warm = isWarmupRow(s)
     const sideTag = sideTagOf(s)
@@ -781,12 +766,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       // the phase and the set's own rest are rarer and fold under More (v1.4.4). Remove stays last.
       sections: [
         { items: [
-          ...(!warm && !isSideSet(s) ? measurementFields
-            .filter(field => entry.target?.measurement === field || s[field] != null)
-            .map(field => {
-              const label = field === 'jumpHeightCm' ? t('Jump height (cm)') : t('Range of motion (°)')
-              return { icon: 'ruler', label, sub: s[field]?.toString(), onClick: () => measureRow(i, field, label) }
-            }) : []),
+          ...(!warm ? actualItems(s, i, true) : []),
           // Taken to failure: a toggle with its check, like the menu's other on/off rows. It counts
           // as RIR 0 wherever effort is read, unless a rating was logged on the set. A timed
           // per-side pair is one set, so both halves get it.
@@ -814,6 +794,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
           tagHere && tagItem,
         ] },
         { more: [{ items: [
+          !warm && { icon: 'ruler', label: t('Measurements'), onClick: () => menuSheet({ title: t('Measurements'), items: actualItems(s, i) }) },
           // A warm-up logged as a work set (or the other way round) changes phase here. Reps sets
           // only, the kind a warm-up is added as; one work set always stays. A per-side set keeps
           // its two sides either way (#575), so it goes back and forth like any other.
@@ -1945,6 +1926,24 @@ function ActiveWorkout() {
     onToggle: (i, onFocusProgress) => checkedToggle(idx, i, undefined, { onFocusProgress }),
     onToggleSide: (i, side, onFocusProgress) => checkedToggle(idx, i, side, { onFocusProgress }),
     onField: (i, f, v) => setField(idx, i, f, v),
+    onActualObservation: (i, side, field, value) => {
+      const original = A.entries[idx]
+      const row = original?.sets[i]
+      let applied = false
+      const result = update(s => {
+        const entry = s.active?.entries?.[idx], current = entry?.sets[i]
+        if (s.active?.id !== A.id || entry?.id !== original?.id || !row || !current
+          || entry.sets.length !== original.sets.length || current.sid !== row.sid
+          || (row.sid == null && JSON.stringify(current) !== JSON.stringify(row))
+          || isWarmupRow(current) || (!!side !== isSideSet(current))
+          || (side ? current.sides[side]?.[field] !== row.sides[side]?.[field] : current[field] !== row[field])) return
+        if (side) entry.sets[i] = setSideField(current, side, field, value)
+        else if (value == null) delete current[field]
+        else current[field] = value
+        applied = true
+      }, true)
+      return applied && result !== false
+    },
     onMutateSet: coached ? null : (i, fn) => mutEntry(idx, entry => { entry.sets[i] = fn(entry.sets[i]) }),
     onAddSet: coached ? null : () => addSet(idx),
     onRemoveSet: coached ? null : () => removeSet(idx),

@@ -1,3 +1,4 @@
+import { validMeasurement, validMovementQuality } from '../../../api/coach/core/exercise-measurements.js'
 // Focused workout semantics shared by session, history, and strength views.
 // Legacy records have no explicit phase or mode, so the defaults preserve main's work/reps shape.
 
@@ -252,6 +253,9 @@ const sideOf = (value: unknown): SideRow => {
   const out: SideRow = { w: Number(v.w) || 0, r: Number(v.r) || 0, done: v.done === true }
   if (v.rir != null) out.rir = v.rir
   if (v.rpe != null) out.rpe = v.rpe
+  if (validMeasurement('jumpHeightCm', v.jumpHeightCm)) out.jumpHeightCm = v.jumpHeightCm
+  if (validMeasurement('rangeOfMotionDeg', v.rangeOfMotionDeg)) out.rangeOfMotionDeg = v.rangeOfMotionDeg
+  if (validMovementQuality(v.movementQuality)) out.movementQuality = v.movementQuality
   if (v.weightOrigin === WEIGHT_ORIGIN_MANUAL) out.weightOrigin = WEIGHT_ORIGIN_MANUAL
   // A side can carry its own intensifier (issue #60): drop-sets and rest-pause bursts are logged
   // per limb, exactly like the main set, so the same {type, drops, clusters} shape rides on the
@@ -307,7 +311,7 @@ export function setSideField(row: unknown, side: string, field: string, value: u
   const base = objectOf(row)
   if (!isSideSet(base) || (side !== 'L' && side !== 'R')) return { ...base }
   const cur = { ...sideOf(base.sides[side]) }
-  if (value == null && (field === 'rir' || field === 'rpe')) delete cur[field]
+  if (value == null && ['rir', 'rpe', 'jumpHeightCm', 'rangeOfMotionDeg', 'movementQuality'].includes(field)) delete cur[field]
   else cur[field] = value
   return syncSideAggregate({ ...base, sides: { ...base.sides, [side]: cur } })
 }

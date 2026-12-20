@@ -1,5 +1,6 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "動作の質",
   "Excluded from training evidence": "トレーニングの証拠から除外済み",
   "Exclude from training evidence": "トレーニングの証拠から除外",
   "Classification": "分類",

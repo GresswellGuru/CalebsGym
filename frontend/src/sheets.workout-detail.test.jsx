@@ -285,3 +285,14 @@ it('classifies a saved workout without losing its actuals or unrelated workouts'
   expect(records[0]).toMatchObject({ evidence: { classification: 'invalid', reason: 'Synthetic trial' }, entries: w.entries })
   expect(records[1]).toEqual(other)
 })
+
+it('shows actual movement observations for the recorded side without inventing missing values', () => {
+  const w = workout([{ id: lifts[0], target: { mode: 'reps', side: true }, sets: [{
+    w: 20, r: 10, done: true, sides: { L: { w: 20, r: 5, done: true, rangeOfMotionDeg: 85, movementQuality: 'Controlled movement' },
+      R: { w: 20, r: 5, done: true } },
+  }] }])
+  workoutDetailSheet(w)
+  const host = mountTopSheet()
+  expect(host.textContent).toContain('Left · Range of motion (°) 85 · Movement quality Controlled movement')
+  expect(host.textContent).not.toContain('Right · Range of motion')
+})

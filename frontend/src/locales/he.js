@@ -1,5 +1,6 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "איכות התנועה",
   "Excluded from training evidence": "הוחרג מנתוני האימון",
   "Exclude from training evidence": "החרגה מנתוני האימון",
   "Classification": "סיווג",

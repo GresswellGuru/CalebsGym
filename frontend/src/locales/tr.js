@@ -1,5 +1,6 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Hareket kalitesi",
   "Excluded from training evidence": "Antrenman kanıtlarından çıkarıldı",
   "Exclude from training evidence": "Antrenman kanıtlarından çıkar",
   "Classification": "Sınıflandırma",
