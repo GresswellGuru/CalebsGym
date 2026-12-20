@@ -1,3 +1,5 @@
+export const SPORTS = ['run', 'ride', 'swim', 'hike', 'row', 'ski', 'football', 'racket', 'ball', 'climb', 'fight', 'yoga', 'dance', 'walk', 'skateboard', 'skate', 'work', 'other'];
+
 const SAME_START_MS = 5 * 60e3;
 
 function sameSession(a, b) {
@@ -27,13 +29,13 @@ function matchingIndex() {
       list.push({ activity, value });
       buckets.set(bucket, list);
     },
-    find(activity) {
+    find(activity, allows = () => true) {
       for (const source of sourceKeys(activity)) {
-        if (sources.has(source)) return sources.get(source);
+        if (sources.has(source) && allows(sources.get(source))) return sources.get(source);
       }
       if (!activity.at) return undefined;
       const matches = new Set([-1, 0, 1].flatMap(offset => buckets.get(key(activity, offset)) || [])
-        .filter(candidate => sameSession(candidate.activity, activity)).map(candidate => candidate.value));
+        .filter(candidate => sameSession(candidate.activity, activity) && allows(candidate.value)).map(candidate => candidate.value));
       return matches.size === 1 ? matches.values().next().value : undefined;
     },
   }
@@ -41,6 +43,8 @@ function matchingIndex() {
 
 // Used by History, planning and the server's streak summary so a late report
 // cannot revive a removed session on just one of those surfaces.
+const distinctPair = (a, b) => a.distinctFrom?.includes(b.id) || b.distinctFrom?.includes(a.id);
+
 export function groupActivityReports(map, rows) {
   const deleted = matchingIndex();
   for (const raw of Object.values(map)) if (raw?.removed?.at) deleted.add(raw.removed, true);
@@ -58,7 +62,12 @@ export function groupActivityReports(map, rows) {
   for (const row of rows) {
     const linked = map[row.id].duplicateOf;
     if (linked && linked !== row.id && Object.hasOwn(map, linked) && !map[linked]?.duplicateOf && byId.has(row.id)) {
-      byId.get(linked)?.push(row);
+      const group = byId.get(linked);
+      if (group?.some(report => distinctPair(report, row))) {
+        group[0].matchConflict = true;
+        continue;
+      }
+      group?.push(row);
       byId.delete(row.id);
     }
   }
@@ -66,7 +75,7 @@ export function groupActivityReports(map, rows) {
     const group = byId.get(row.id);
     if (!group) continue;
     const identity = map[row.id].originalTime ?? row;
-    const match = starts.find(identity);
+    const match = starts.find(identity, candidate => !group.some(a => candidate.some(b => distinctPair(a, b))));
     if (match) {
       match.push(...group);
       starts.add(identity, match, false);

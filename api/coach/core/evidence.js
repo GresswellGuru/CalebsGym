@@ -1,3 +1,5 @@
+import { SPORTS } from './activity-identity.js';
+
 // Invalidated records stay in history. A valid clinician-limited actual can
 // still count as evidence even if native progression is disabled.
 export function eligibleEvidence(record) {
@@ -56,7 +58,7 @@ export function classifyEvidence(state, { record, id, classification, reason }, 
 }
 
 const workoutFields = new Set(['r', 'w', 'sec', 'm', 'min', 'speed', 'km', 'jumpHeightCm', 'rangeOfMotionDeg']);
-const activityFields = new Set(['min', 'note', 'km', 'effort']);
+const activityFields = new Set(['d', 'sport', 'at', 'end', 'min', 'note', 'km', 'effort']);
 
 function correctionTarget(record, correction) {
   if (!Array.isArray(record.entries)) return correction.entry == null ? { row: record, fields: activityFields } : null;
@@ -76,12 +78,15 @@ function correctionTarget(record, correction) {
 // a newer ordinary edit, including one made by a client unaware of this metadata.
 export function preserveEvidenceAudit(record, unit, ...copies) {
   if (!record?.d) return false;
-  const before = JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime]);
+  const before = JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime, record.distinctFrom]);
   const excluded = [record, ...copies].filter(isClassified);
   excluded.sort((a, b) => (b.evidence.at || 0) - (a.evidence.at || 0)
     || JSON.stringify(a.evidence).localeCompare(JSON.stringify(b.evidence)));
   if (excluded.length) record.evidence = { ...excluded[0].evidence };
   if (copies.some(copy => copy?.correctionConflict)) record.correctionConflict = true;
+  const distinct = [...new Set([record, ...copies].flatMap(copy => Array.isArray(copy?.distinctFrom)
+    ? copy.distinctFrom.filter(id => typeof id === 'string' && id) : []))].sort();
+  if (distinct.length) record.distinctFrom = distinct;
   if (!record.originalTime) {
     const source = copies.find(copy => copy?.originalTime && Array.isArray(copy.corrections) && copy.corrections.length);
     if (source) record.originalTime = { ...source.originalTime };
@@ -110,9 +115,12 @@ export function preserveEvidenceAudit(record, unit, ...copies) {
     if (known.has(key)) continue;
     const target = correctionTarget(record, correction);
     const value = correction.changes[field];
-    const valid = field === 'note' ? typeof value === 'string' && value.length <= 2000
-      : field === 'effort' ? ['easy', 'moderate', 'hard'].includes(value)
-      : (field === 'min' && value === null) || (Number.isFinite(value) && value >= 0);
+    const valid = field === 'd' ? (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && Number.isFinite(Date.parse(value)) && new Date(Date.parse(value)).toISOString().slice(0, 10) === value)
+      : field === 'sport' ? SPORTS.includes(value)
+      : field === 'note' ? value === null || typeof value === 'string' && value.length <= 2000
+      : field === 'effort' ? value === null || ['easy', 'moderate', 'hard'].includes(value)
+      : (value === null && ['min', 'at', 'end', 'km'].includes(field) && !target?.entry) || (Number.isFinite(value) && value >= 0);
     if (!target || !target.fields.has(field) || !valid || (field === 'w' && correction.unit && correction.unit !== unit)
       || !values.includes(target.row[field] ?? null)) {
       record.correctionConflict = true;
@@ -125,5 +133,5 @@ export function preserveEvidenceAudit(record, unit, ...copies) {
     if (target.entry && !target.entry.noProg) { target.entry.noProg = true; changed = true; }
   }
   if (ordered.length) record.corrections = ordered.map(([, correction]) => correction);
-  return changed || before !== JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime]);
+  return changed || before !== JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime, record.distinctFrom]);
 }

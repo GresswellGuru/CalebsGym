@@ -1264,7 +1264,7 @@ paths:
       tags: [tokens]
       operationId: personalHqAction
       summary: Capture activity or recovery, propose a goal change, or apply a signed approval
-      description: See docs/fitness-coach/personal-hq.md for action fields and examples. Activity and recovery require fitness apply. Proposal and apply require fitness view and fitnessProgram apply. An apply also needs owner approval. History-batch corrections and test/invalid classifications require fitnessHistory apply in addition to fitness apply.
+      description: See docs/fitness-coach/personal-hq.md for action fields and examples. Activity and recovery require fitness apply. Proposal and apply require fitness view and fitnessProgram apply. An apply also needs owner approval. History-batch corrections, matching or distinct activity decisions, and test/invalid classifications require fitnessHistory apply in addition to fitness apply. Activity-range reports may omit both dates when unknown.
       security: [{ tokenAuth: [] }]
       requestBody:
         required: true

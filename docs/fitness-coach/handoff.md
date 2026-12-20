@@ -28,6 +28,10 @@ T04 must consume `prescription.programme`, `programme.occurrences` and the prese
 
 The Adaptive workout equipment checklist changes temporary availability for a single session. Personal HQ can pass the same `unavailable` equipment-name list in `recommend_workout`. The planner excludes those exercises and dependent work using existing clinical bounds and prescription timing. Native launch revalidates budget, equipment, recovery and the proposed rows, and the running session retains its temporary equipment exclusions for adaptation. The integrated code tip is `cef2faf7fc59fbbd5f6cb63f6247a0b06855d884`; native 70/70, nearby equipment/session-builder 67/67, MCP 221/221, typecheck, locale and plain-Node import checks passed. Independent review and release acceptance remain pending. This change requires no private configuration or gym profile migration.
 
+## External activity reconciliation (T09)
+
+Native activity details retain the provider identity, recording method, source timestamps and available offsets. Date-only manual reports with possible imported matches stay visible and separate until the owner confirms the same or a distinct session; numerical credit holds the unresolved possible duplicate while explicit reported hard effort can hold progression. Native and Personal HQ corrections share audit and original matching identity. An irreconcilable same/distinct decision is shown as needing review with the uncertain credit held. Aggregate date ranges and entirely unknown dates are stored as historical reports, visible in History and Personal HQ, and remain qualitative with no inferred occurrence or dose. The Health Connect read setting remains opt-in; revocation reports the permission error and retains existing history and manual entry. Android Java compilation passed and synthetic bridge/History tests passed. Actual S22 and live connector acceptance remain T12.
+
 ## Device and deployment acceptance
 
 Start with the [phone-only Android checklist](android-acceptance.md). Its local checks can run on the Galaxy S22 during travel. The connected checks below need the private laptop or Personal HQ.

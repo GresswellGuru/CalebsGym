@@ -12,6 +12,9 @@ import { recoverySessionsOf } from '../lib/recovery-sessions.js'
 import { recoverySheet, RecoveryRow } from '../components/RecoverySheet.jsx'
 import { activitiesOf } from '../lib/activities.js'
 import { ActivityRow } from '../components/ActivitySheet.jsx'
+import { historicalReports } from '../../../api/coach/core/fitness-profile.js'
+import { SPORT_LABEL, SPORT_ICON } from '../lib/activities.js'
+import { fmtDate } from '../lib/format.ts'
 
 // Newest first: every workout, and in between them the days off you left a note on (#261) and the
 // recovery sessions (sauna, ice bath, lib/recovery-sessions.js). A note on a day that has a workout
@@ -21,6 +24,10 @@ export function historyRows(S) {
   const trained = new Set((S.workouts || []).map(w => w?.d))
   const notes = Object.keys(S.dayNotes || {}).filter(d => !trained.has(d)).map(d => ({ d, note: dayNoteOf(S, d) })).filter(x => x.note)
   const rows = [...(S.workouts || []).map(w => ({ d: w.d, w })), ...notes, ...recoverySessionsOf(S).map(r => ({ d: r.d, rec: r })), ...activitiesOf(S).map(a => ({ d: a.d, act: a }))]
+  for (const range of historicalReports(S).filter(report => report.kind === 'activity-range')) {
+    const recordedDay = Number.isFinite(range.recordedAt) ? new Date(range.recordedAt).toISOString().slice(0, 10) : ''
+    rows.push({ d: range.to ?? recordedDay, range })
+  }
   // Stable, so workouts keep the order they are stored in (by day, then start) within a day.
   return rows.map((r, i) => [r, i]).sort((a, b) => (a[0].d < b[0].d ? 1 : a[0].d > b[0].d ? -1 : b[1] - a[1])).map(([r]) => r)
 }
@@ -60,6 +67,9 @@ export default function History() {
       ? <WorkoutRow key={r.w.id} w={r.w} tour={i === 0 ? 'history-row' : undefined} onClick={() => workoutDetailSheet(r.w)} />
       : r.rec ? <RecoveryRow key={'rec-' + r.rec.id} r={r.rec} />
       : r.act ? <ActivityRow key={'act-' + r.act.id} a={r.act} />
+      : r.range ? <div key={'range-' + r.range.id} className="item act-row"><span className="lrow-i act-i"><Icon name={SPORT_ICON[r.range.sport] || 'flag'} /></span>
+        <div className="grow"><div className="tt">{t(SPORT_LABEL[r.range.sport] || 'Other sport')} · {r.range.count} {t('Sessions')}</div>
+          <div className="ss">{r.range.from && r.range.to ? `${fmtDate(r.range.from, true)} – ${fmtDate(r.range.to, true)}` : t('Unknown date')}{' · '}{r.range.capturedVia === 'personal-hq' ? 'Personal HQ' : t('Manual')}{r.range.note ? ' · ' + r.range.note : ''}</div></div></div>
       : <DayNoteRow key={'note-' + r.d} iso={r.d} note={r.note} />)}</div>
       {more && <div ref={end} aria-hidden="true" style={{ height: 1 }} />}</>
       : <EmptyState icon="history" text={t('No workouts yet. Your first one will land here.')}>

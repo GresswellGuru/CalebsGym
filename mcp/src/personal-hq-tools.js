@@ -41,7 +41,8 @@ const actualRow = z.strictObject({
 })
 const operations = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('activity'), activity }),
-  z.strictObject({ kind: z.literal('activity-range'), ...dateRange, sport: z.enum(SPORTS), count: z.number().int().min(1).max(50) }),
+  z.strictObject({ kind: z.literal('activity-range'), from: isoDate().optional(), to: isoDate().optional(), utcOffsetMinutes: dateRange.utcOffsetMinutes,
+    sport: z.enum(SPORTS), count: z.number().int().min(1).max(50), note: z.string().max(2000).optional() }),
   z.strictObject({
     kind: z.literal('rehab'), ...dateRange, status,
     exceptions: z.array(z.strictObject({ exerciseId: recordId, opensAt: timestamp, status })).max(500).optional(),
@@ -57,6 +58,7 @@ const operations = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('classify-evidence'), record: z.enum(['workout', 'activity']), id: recordId, classification: z.enum(['test', 'invalid']), reason: z.string().min(1).max(500) }),
   z.strictObject({ kind: z.literal('link-activity'), id: recordId, importedId: recordId }),
+  z.strictObject({ kind: z.literal('distinct-activity'), id: recordId, importedId: recordId }),
   z.strictObject({
     kind: z.literal('correct-activity'), id: recordId,
     changes: z.strictObject({
@@ -202,7 +204,7 @@ export const PERSONAL_HQ_TOOLS = [
     handler: params => request('history', params),
   },
   write('log_fitness_history', 'history-batch', log,
-    'Atomically record dated fitness actuals, date ranges for uncertain activity, or reported rehabilitation completion. Omit unreported fields. Corrections, test/invalid evidence classification and confirmed report links also require the fitness history correction grant. Use fresh fitness_history revision and a stable requestId.',
+    'Atomically record dated fitness actuals, date ranges or entirely unknown dates for activity, or reported rehabilitation completion. Omit unreported fields. Corrections, test/invalid evidence classification and same/distinct activity decisions also require the fitness history correction grant. Use fresh fitness_history revision and a stable requestId.',
     { revision, wid, requestId, operations: z.array(operations).min(1).max(50) }, true),
   write('log_activity', 'activity', log, 'Record completed sport or incidental activity. Omit unknown duration or effort.',
     { revision, wid, requestId, activity }, true),

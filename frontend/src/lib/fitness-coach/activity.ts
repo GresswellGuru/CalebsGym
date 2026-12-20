@@ -34,10 +34,15 @@ export function activityContext(state: { activityRecovery?: boolean }, now: numb
     const end = activityEndedAt(activity, now)
     if (end <= now) completed.push({ activity, end })
   }
-  const holdProgression = state.activityRecovery !== false && completed.some(({ activity, end }) =>
-    end > now - DAY && (activity.effort === 'hard' || (activity.effort !== 'easy' && (
+  // A possible duplicate cannot earn numerical credit twice. An explicit hard
+  // effort report still calls for caution while its source identity is reviewed.
+  const observations = activitiesOf(state, { qualified: true, includeUnresolved: true }) as Activity[]
+  const holdProgression = state.activityRecovery !== false && observations.some(activity => {
+    const end = activityEndedAt(activity, now)
+    return end <= now && end > now - DAY && (activity.effort === 'hard' || (activity.effort !== 'easy' && (
       activity.sport === 'work' || (activity.min == null && !['walk', 'yoga'].includes(activity.sport))
-    ))))
+    )))
+  })
   return { completed, holdProgression }
 }
 

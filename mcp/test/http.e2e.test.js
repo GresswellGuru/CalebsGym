@@ -19,7 +19,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -57,7 +57,7 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
@@ -66,6 +66,16 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       id, name: id, prog: 'off', ex: [{ id: '0025', sets: 1, reps: 5, weight: 0 }]
     })) }
     fs.writeFileSync(path.join(dataDir, `state-${REHAB}.json`), JSON.stringify(rehab))
+    const activityDay = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+    const external = { ...DOC('Synthetic activity'), workouts: [], activities: {
+      manual: { d: activityDay, sport: 'ride', min: 35, src: 'manual', _ts: 1 },
+      imported: { d: activityDay, sport: 'ride', min: 30, src: 'hc', sourceId: 'synthetic-ride', origin: 'com.synthetic', at: Date.parse(activityDay + 'T12:00:00Z'), _ts: 1 },
+    } }
+    recordCoachEvent(external, { kind: 'goals', id: 'activity-goal', at: Date.now() - 1000, value: [{
+      exerciseIds: [], muscles: [], stimulus: 'conditioning', metric: 'sessions', windowDays: 7, minimum: 1, ideal: 3, priority: 1,
+      activity: { sports: ['ride'], minMinutes: 10 },
+    }] })
+    fs.writeFileSync(path.join(dataDir, `state-${ACTIVITY}.json`), JSON.stringify(external))
     child = spawn(process.execPath, ['server.js'], {
       cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', MCP: 'on' },
@@ -261,6 +271,41 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     } finally {
       for (const client of [reader, logger, programmer, foreign, exerciseLogger, corrector]) await client.close()
     }
+  })
+
+  test('external activity ambiguity and unknown-date reports read back without over-credit', async () => {
+    const reader = await connect((await makeToken(ACTIVITY, { fitness: 'view' })).token)
+    const logger = await connect((await makeToken(ACTIVITY, { fitness: 'apply' })).token)
+    const corrector = await connect((await makeToken(ACTIVITY, { fitness: 'apply', fitnessHistory: 'apply' })).token)
+    const day = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+    const period = { from: day, to: day }
+    try {
+      const initial = await call(reader, 'fitness_history', period)
+      expect(initial.activities).toHaveLength(2)
+      expect(initial.matches).toEqual([{ id: 'manual', candidates: ['imported'] }])
+      expect((await call(reader, 'fitness_summary')).goals[0].coverage).toBe(1)
+      const distinct = { revision: initial.revision, wid: initial.wid, requestId: 'review-distinct', operations: [{ kind: 'distinct-activity', id: 'manual', importedId: 'imported' }] }
+      expect(await call(logger, 'log_fitness_history', distinct)).toHaveProperty('error')
+      const receipt = await call(corrector, 'log_fitness_history', distinct)
+      expect(receipt).toMatchObject({ action: 'history-batch', replayed: false })
+      expect(await call(corrector, 'log_fitness_history', distinct)).toMatchObject({ replayed: true })
+      expect((await call(reader, 'fitness_summary')).goals[0].coverage).toBe(2)
+      const after = await call(reader, 'fitness_history', period)
+      expect(after.matches).toEqual([])
+      const undated = { revision: after.revision, wid: after.wid, requestId: 'unknown-activity', operations: [
+        { kind: 'activity-range', sport: 'skateboard', count: 1, note: 'Synthetic report' },
+        { kind: 'activity-range', sport: 'hike', count: 2, ...period },
+      ] }
+      expect(await call(logger, 'log_fitness_history', undated)).toMatchObject({ action: 'history-batch', replayed: false })
+      const readback = await call(reader, 'fitness_history', period)
+      expect(readback.activities).toHaveLength(2)
+      expect(readback.activityRanges).toEqual(expect.arrayContaining([
+        expect.objectContaining({ sport: 'skateboard', count: 1, note: 'Synthetic report', capturedVia: 'personal-hq' }),
+        expect.objectContaining({ sport: 'hike', count: 2, ...period }),
+      ]))
+      expect(readback.activityRanges.find(row => row.sport === 'skateboard').from).toBeUndefined()
+      expect((await call(reader, 'fitness_summary')).goals[0].coverage).toBe(2)
+    } finally { for (const client of [reader, logger, corrector]) await client.close() }
   })
 
   test('stage review is scoped, uses independent calendar anchors and leaves the profile unchanged', async () => {

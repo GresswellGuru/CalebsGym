@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { linkActivityReports } from './activities.js'
+import { linkActivityReports, correctActivity } from './activities.js'
 import { mergeStates } from './sync-merge.ts'
 import {
   readActivity, activitiesOf, withActivity, captureManualActivity, activityTotals, activityStimuli, activityFromHealth, mergeHealthActivities,
@@ -320,4 +320,70 @@ it('a matching valid report contributes only its own actuals when another source
   expect(activitiesOf(S)).toHaveLength(1)
   expect(activityTotals(S, d, d)).toMatchObject({ n: 1, min: 30, km: 10 })
   expect(activitiesOf(S, { qualified: true })[0]).toMatchObject({ id: 'imported', km: 10, effort: 'easy' })
+})
+
+it('holds a possible date-only duplicate from goal and recovery credit without merging reports', () => {
+  const d = '2026-11-02', start = at(d, 9), now = at(d, 18)
+  const S = { activities: {
+    manual: { d, sport: 'ride', min: 35, src: 'manual', effort: 'hard' },
+    imported: { d, sport: 'ride', min: 30, src: 'hc', at: start, sourceId: 'ride-one' },
+  } }
+  expect(activitiesOf(S)).toHaveLength(2)
+  expect(activityTotals(S, d, d)).toMatchObject({ n: 1, min: 30 })
+  expect(activityStimuli(S, now)).toHaveLength(1)
+  const linked = linkActivityReports(S.activities, 'manual', 'imported', now)
+  expect(linked).toBeTruthy()
+  expect(activitiesOf({ activities: linked })).toHaveLength(1)
+  expect(activityTotals({ activities: linked }, d, d)).toMatchObject({ n: 1, min: 35 })
+})
+
+it('preserves an explicit distinct-session decision through a later ordinary edit', () => {
+  const d = '2026-11-02', start = at(d, 9), now = at(d, 18)
+  const activities = { manual: { d, sport: 'ride', min: 35, src: 'manual', _ts: 10 },
+    imported: { d, sport: 'ride', min: 30, src: 'hc', at: start, sourceId: 'ride-one', _ts: 10 } }
+  const reviewed = { activities: linkActivityReports(activities, 'manual', 'imported', now, false), unit: 'kg' }
+  const stale = { activities: { ...activities, manual: { ...activities.manual, note: 'later note', _ts: now + 1 } }, unit: 'kg' }
+  const merged = mergeStates(reviewed, stale)
+  expect(merged.activities.manual).toMatchObject({ distinctFrom: ['imported'], note: 'later note' })
+  expect(activityTotals(merged, d, d)).toMatchObject({ n: 2, min: 65 })
+})
+
+it('preserves explicit skating and provider date information without inventing distance or effort', () => {
+  const start = Date.parse('2026-11-02T23:00:00Z'), now = start + 3600000
+  const S = { workouts: [{ id: 'test', start, end: now, evidence: { classification: 'test' } }] }
+  mergeHealthActivities(S, [{ id: 'skating', sport: 'skate', start, end: start + 30 * 60000, startOffsetMinutes: 120, origin: 'com.synthetic' }], { src: 'hc', now })
+  const [row] = activitiesOf(S)
+  expect(row).toMatchObject({ sport: 'skate', d: '2026-11-03', min: 30, startOffsetMinutes: 120, sourceId: 'skating' })
+  expect(row.km).toBeUndefined()
+  expect(row.effort).toBeUndefined()
+})
+
+it('retains reviewed native activity corrections and source identity through a stale edit and late import', () => {
+  const d = '2026-11-02', start = at(d, 9), now = at(d, 18)
+  const original = { d, sport: 'ride', min: 30, src: 'manual', at: start, _ts: 1 }
+  const corrected = correctActivity({ manual: original }, 'manual', { ...original, min: 20, at: start + 15 * 60000 }, { actor: 'owner', now })
+  const merged = mergeStates({ activities: corrected, unit: 'kg' }, { activities: { manual: { ...original, _ts: now + 1, note: 'later note' } }, unit: 'kg' })
+  expect(merged.activities.manual).toMatchObject({ min: 20, at: start + 15 * 60000, note: 'later note', originalTime: { at: start }, corrections: [{ actor: 'owner' }] })
+  mergeHealthActivities(merged, [{ id: 'ride', sport: 'ride', start, end: start + 30 * 60000 }], { src: 'hc', now: now + 2 })
+  expect(activitiesOf(merged)).toEqual([expect.objectContaining({ min: 20, provenance: expect.arrayContaining([expect.objectContaining({ sourceId: 'ride' })]) })])
+})
+
+it('holds credit if concurrently confirmed same and distinct decisions disagree', () => {
+  const d = '2026-11-02', start = at(d, 9)
+  const S = { activities: { manual: { d, sport: 'ride', min: 35, src: 'manual', distinctFrom: ['imported'] },
+    imported: { d, sport: 'ride', min: 30, at: start, src: 'hc', duplicateOf: 'manual' } } }
+  expect(activitiesOf(S)).toHaveLength(2)
+  expect(activitiesOf(S).find(row => row.id === 'manual').matchConflict).toBe(true)
+  expect(activityTotals(S, d, d)).toMatchObject({ n: 1, min: 30 })
+})
+
+it('retains brief deliberately recorded walks and cycling while ignoring automatic short sessions', () => {
+  const start = at('2026-11-02', 9), now = start + 3600000
+  const S = {}
+  mergeHealthActivities(S, [
+    { id: 'walk', sport: 'walk', start, end: start + 3 * 60000, recordingMethod: 'active' },
+    { id: 'ride', sport: 'ride', start, end: start + 2 * 60000, recordingMethod: 'manual' },
+    { id: 'automatic', sport: 'hike', start, end: start + 3 * 60000, recordingMethod: 'automatic' },
+  ], { src: 'hc', now })
+  expect(activitiesOf(S).map(row => [row.sport, row.min]).sort()).toEqual([['ride', 2], ['walk', 3]])
 })

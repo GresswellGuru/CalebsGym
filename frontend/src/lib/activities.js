@@ -25,21 +25,21 @@ import { eligibleEvidence } from '../../../api/coach/core/evidence.js'
 // matching fields so a late copy from another provider stays hidden. Health
 // reports keep a stable ID derived from the originating health store's ID.
 import {
-  SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, isMap, roundKm, isoLocal, readActivity, activityGroups, withActivity,
+  SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, isMap, roundKm, isoLocal, readActivity, activityGroups, qualifiedActivityGroups, withActivity,
 } from '../../../api/coach/core/manual-activity.js'
 import { hashId } from './weigh-ins.js'
 
-export { SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, readActivity, captureManualActivity, withActivity, activityMatchCandidates, linkActivityReports, activityGroups }
+export { SPORTS, ACTIVITY_MIN_MAX, ACTIVITY_EFFORTS, SOURCES, readActivity, captureManualActivity, captureActivityRange, activityRangeValue, correctActivity, withActivity, activityMatchCandidates, linkActivityReports, activityGroups }
   from '../../../api/coach/core/manual-activity.js'
 
 export const SPORT_LABEL = {
   run: 'Run', ride: 'Ride', swim: 'Swim', hike: 'Hike', row: 'Rowing', ski: 'Skiing', football: 'Football',
   racket: 'Racket sports', ball: 'Ball games', climb: 'Climbing', fight: 'Boxing & martial arts', yoga: 'Yoga & pilates',
-  dance: 'Dance', walk: 'Walking', skateboard: 'Skateboarding', work: 'Physical work', other: 'Other sport',
+  dance: 'Dance', walk: 'Walking', skateboard: 'Skateboarding', skate: 'Skating', work: 'Physical work', other: 'Other sport',
 }
 export const SPORT_ICON = {
   run: 'figureRun', ride: 'bike', swim: 'swim', hike: 'tree', row: 'arm', ski: 'snowflake', football: 'target',
-  racket: 'bolt', ball: 'trophy', climb: 'pullup', fight: 'boxing', yoga: 'stretch', dance: 'sparkles', walk: 'figureRun', skateboard: 'flag', work: 'arm', other: 'flag',
+  racket: 'bolt', ball: 'trophy', climb: 'pullup', fight: 'boxing', yoga: 'stretch', dance: 'sparkles', walk: 'figureRun', skateboard: 'flag', skate: 'flag', work: 'arm', other: 'flag',
 }
 // The durations the sheet offers in one tap, in minutes.
 export const SPORT_PRESETS = [30, 60, 90]
@@ -64,13 +64,14 @@ export const SPORT_LOAD = {
   dance: { sets: 1.5, muscles: { calves: 0.5, quadriceps: 0.4, gluteal: 0.3 } },
   walk: { sets: 0.5, muscles: { calves: 0.5, quadriceps: 0.3 } },
   skateboard: { sets: 2, muscles: { calves: 0.6, quadriceps: 0.6, gluteal: 0.4 } },
+  skate: { sets: 2, muscles: { calves: 0.5, quadriceps: 0.6, gluteal: 0.4 } },
   other: { sets: 1, muscles: { quadriceps: 0.3, calves: 0.3 } },
 }
 
 /** Every distinct activity, newest day first. Matched originals remain in the native map for sync. */
-export function activitiesOf(S, { qualified = false } = {}) {
-  const groups = activityGroups(S?.activities);
-  return groups.map(group => qualified ? group.filter(eligibleEvidence) : group).filter(group => group.length).map(([primary, ...matches]) => {
+export function activitiesOf(S, { qualified = false, includeUnresolved = false } = {}) {
+  const groups = activityGroups(S?.activities)
+  return (qualified ? qualifiedActivityGroups(groups, { includeUnresolved }) : groups).map(([primary, ...matches]) => {
     if (!matches.length) return primary
     const provenance = [primary, ...matches]
     const activity = { ...primary, provenance }
@@ -172,6 +173,7 @@ export const healthActivityId = (rec, src) => src + hashId(String(rec?.id || `${
 // A workout logged in openGym over the same time (a treadmill run the watch also saved as a run).
 function overlapsWorkout(S, start, end) {
   for (const w of Array.isArray(S?.workouts) ? S.workouts : []) {
+    if (!eligibleEvidence(w)) continue
     const ws = Number(w?.start), we = Number(w?.end) || ws
     if (ws > 0 && start < we && end > ws) return true
   }
@@ -181,22 +183,26 @@ function overlapsWorkout(S, start, end) {
 /**
  * One workout record from the health store (`{ id, sport, start, end, title?, km?, origin?, clientId? }`)
  * as an activity, or null when it is not one: openGym's own, strength or gym cardio, a walk, under
- * five minutes, in the future, or over a workout logged here. An actively recorded or manually
- * entered Android walking session can pass the same filters.
+ * five minutes unless deliberately recorded, in the future, or over a workout logged here.
+ * An actively recorded or manually entered Android walking session can pass the same filters.
  */
 export function activityFromHealth(rec, S, src, now = Date.now()) {
   if (!rec || isOwnRecord(rec)) return null
   const rawSport = String(rec.sport || '')
-  const sport = ['other', 'ski'].includes(rawSport) && /\bskateboard(?:ing)?\b/i.test(rec.title || '')
+  const sport = ['other', 'ski', 'skate'].includes(rawSport) && /\bskateboard(?:ing)?\b/i.test(rec.title || '')
     ? 'skateboard' : rawSport
-  const deliberateWalk = sport === 'walk' && src === 'hc' && ['active', 'manual'].includes(rec.recordingMethod)
-  if (NOT_ACTIVITY.has(sport) && !deliberateWalk) return null
+  const deliberate = src === 'hc' && ['active', 'manual'].includes(rec.recordingMethod)
+  if (NOT_ACTIVITY.has(sport) && !(sport === 'walk' && deliberate)) return null
   const start = Number(rec.start), end = Number(rec.end)
   if (!(start > 0) || !(end > start) || end > now + 60e3) return null
   const min = Math.round((end - start) / 60e3)
-  if (min < 5) return null
+  if (min < (deliberate ? 1 : 5)) return null
   if (overlapsWorkout(S, start, end)) return null
-  return readActivity({ d: isoLocal(start), sport, min, at: start, end, km: rec.km, title: rec.title,
+  const offset = rec.startOffsetMinutes
+  const d = Number.isInteger(offset) && offset >= -720 && offset <= 840
+    ? new Date(start + offset * 60000).toISOString().slice(0, 10) : isoLocal(start)
+  return readActivity({ d, sport, min, at: start, end, km: rec.km, title: rec.title,
+    startOffsetMinutes: offset, endOffsetMinutes: rec.endOffsetMinutes,
     src, sourceId: rec.id, origin: rec.origin, clientId: rec.clientId, effort: rec.effort,
     sourceStart: start, sourceEnd: end, recordingMethod: rec.recordingMethod,
     avgBpm: rec.avgBpm, maxBpm: rec.maxBpm })
@@ -239,6 +245,7 @@ const NAME_SPORT = [
   [/\b(yoga|pilates)\b/, 'yoga'],
   [/\b(dance|dancing|zumba|salsa|tanzen|danse|dan[cç]a)\b/, 'dance'],
   [/\b(skateboard|skateboarding)\b/, 'skateboard'],
+  [/\b(ice skating|inline skating|roller skating|skating)\b/, 'skate'],
   [/\b(hike|hiking|wandern|trekking|randonn[ée]e|senderismo)\b/, 'hike'],
   [/\b(ski|skiing|snowboard|snowboarding|skifahren|langlauf|cross.?country ski)\b/, 'ski'],
   [/\b(swim|swimming|schwimmen|natation|nata[cç][aã]o|nuoto)\b/, 'swim'],
@@ -263,7 +270,7 @@ export function sportOfName(name) {
 const HK_SPORT = {
   Running: 'run', Cycling: 'ride', HandCycling: 'ride', Swimming: 'swim', SwimBikeRun: 'swim', WaterSports: 'swim', SurfingSports: 'swim',
   Hiking: 'hike', Climbing: 'climb', Rowing: 'row', PaddleSports: 'row', Sailing: 'row',
-  DownhillSkiing: 'ski', CrossCountrySkiing: 'ski', Snowboarding: 'ski', SnowSports: 'ski', SkatingSports: 'ski',
+  DownhillSkiing: 'ski', CrossCountrySkiing: 'ski', Snowboarding: 'ski', SnowSports: 'ski', SkatingSports: 'skate',
   Soccer: 'football',
   Tennis: 'racket', Badminton: 'racket', Squash: 'racket', TableTennis: 'racket', Racquetball: 'racket', Pickleball: 'racket',
   Basketball: 'ball', Volleyball: 'ball', Handball: 'ball', Rugby: 'ball', Hockey: 'ball', Baseball: 'ball', Softball: 'ball',
@@ -325,7 +332,7 @@ const STRAVA_SPORT = {
   emountainbikeride: 'ride', handcycle: 'ride', velomobile: 'ride', swim: 'swim', surf: 'swim', surfing: 'swim',
   windsurf: 'swim', kitesurf: 'swim', hike: 'hike', rowing: 'row', kayaking: 'row', canoeing: 'row',
   standuppaddling: 'row', sail: 'row', alpineski: 'ski', backcountryski: 'ski', nordicski: 'ski', rollerski: 'ski',
-  snowboard: 'ski', snowshoe: 'ski', iceskate: 'ski', inlineskate: 'ski', soccer: 'football', football: 'football',
+  snowboard: 'ski', snowshoe: 'ski', iceskate: 'skate', inlineskate: 'skate', soccer: 'football', football: 'football',
   tennis: 'racket', badminton: 'racket', squash: 'racket', tabletennis: 'racket', pickleball: 'racket',
   racquetball: 'racket', padel: 'racket', basketball: 'ball', volleyball: 'ball', rugby: 'ball', hockey: 'ball',
   skateboard: 'skateboard', skateboarding: 'skateboard', rockclimb: 'climb', rockclimbing: 'climb', yoga: 'yoga', pilates: 'yoga', dance: 'dance', walk: 'walk',

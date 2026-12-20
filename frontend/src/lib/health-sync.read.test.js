@@ -392,3 +392,23 @@ it('imports an opted-in Android exercise session once and retains matched source
   expect(reads('readWorkouts')).toHaveLength(2)
   expect(applied).toBe(1)
 })
+
+it('keeps manual activity capture available through denied and revoked exercise access', async () => {
+  const { activitiesOf, captureManualActivity } = await import('./activities.js')
+  h.granted.exercise = false
+  expect(await hs.enableRead('sport', getState, { apply })).toMatchObject({ ok: false, reason: 'denied' })
+  expect(reads('readWorkouts')).toHaveLength(0)
+  expect(captureManualActivity(S, { id: 'manual-walk', at: NOW, activity: { d: '2026-10-15', sport: 'walk', min: null } })).toBe(true)
+  h.granted.exercise = true
+  h.workouts = [{ id: 'external-hike', sport: 'hike', start: s(1800), end: s(3300), origin: 'com.synthetic' }]
+  expect(await hs.enableRead('sport', getState, { apply })).toMatchObject({ ok: true })
+  expect(activitiesOf(S)).toHaveLength(2)
+  h.granted.exercise = false
+  h.workouts.push({ id: 'revoked-skate', sport: 'skate', start: s(1900), end: s(3200), origin: 'com.synthetic' })
+  await hs.readHealth(getState, { force: true, now: NOW + 5 * 60e3, apply })
+  expect(file().readError).toBe('permission')
+  expect(reads('readWorkouts')).toHaveLength(1)
+  expect(activitiesOf(S)).toHaveLength(2)
+  expect(captureManualActivity(S, { id: 'manual-skate', at: NOW, activity: { d: '2026-10-15', sport: 'skateboard' } })).toBe(true)
+  expect(activitiesOf(S)).toHaveLength(3)
+})
