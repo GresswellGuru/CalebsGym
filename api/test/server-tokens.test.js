@@ -379,12 +379,24 @@ test('retrospective weeks use historical rehab, preserve uncertain activity, and
   assert.equal((await post(correct, { ...invalidation, requestId: 'stale-classification' })).body.code, 'stale-revision');
 
   const oldClient = (await h.call('GET', '/api/data', { headers: owner })).body.state;
-  delete oldClient.workouts.find(w => w.id === reported.id).evidence;
-  delete oldClient.activities[history.activities[0].id].evidence;
+  const staleWorkout = oldClient.workouts.find(w => w.id === reported.id);
+  delete staleWorkout.evidence;
+  delete staleWorkout.corrections;
+  staleWorkout.entries[0].sets[0].rangeOfMotionDeg = 81;
+  staleWorkout.note = 'Later device note';
+  const staleActivity = oldClient.activities[history.activities[0].id];
+  delete staleActivity.evidence;
+  delete staleActivity.corrections;
+  staleActivity.min = history.activities[0].min;
+  staleActivity.note = 'Later device activity note';
   assert.equal((await h.call('PUT', '/api/data', { headers: owner, body: { state: oldClient, baseRev: oldClient._rev } })).status, 200);
   const retained = (await post(read, { action: 'history', from, to })).body;
   assert.equal(retained.workouts.find(w => w.id === reported.id).evidence.classification, 'test');
   assert.equal(retained.activities.find(a => a.id === history.activities[0].id).evidence.classification, 'invalid');
+  assert.equal(retained.workouts.find(w => w.id === reported.id).entries[0].sets[0].rangeOfMotionDeg, 85);
+  assert.equal(retained.workouts.find(w => w.id === reported.id).note, 'Later device note');
+  assert.equal(retained.activities.find(a => a.id === history.activities[0].id).min, 35);
+  assert.equal(retained.activities.find(a => a.id === history.activities[0].id).note, 'Later device activity note');
 
   const secondWeek = { from: '2026-11-09', to: '2026-11-15' };
   const later = (await post(read, { action: 'history', ...secondWeek })).body;

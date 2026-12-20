@@ -11,8 +11,10 @@ export default function EvidenceClassification({ record, item, close }) {
   const [reason, setReason] = useState('')
   const [classification, setClassification] = useState('invalid')
   if (!item?.id) return null
-  if (!eligibleEvidence(item)) return <p className="muted small">{t('Excluded from training evidence')} · {item.evidence.reason}</p>
-  return <details>
+  if (item.evidence && !eligibleEvidence(item)) return <p className="muted small">{t('Excluded from training evidence')} · {item.evidence.reason}</p>
+  return <>
+    {item.correctionConflict && <p className="muted small">{t('Excluded from training evidence')} · {t('Needs attention')}</p>}
+    <details>
     <summary>{t('Exclude from training evidence')}</summary>
     <label className="measure-date"><span>{t('Classification')}</span>
       <select className="input" value={classification} onChange={e => setClassification(e.target.value)}>
@@ -33,5 +35,6 @@ export default function EvidenceClassification({ record, item, close }) {
       if (saved) close()
       else toast(t('The activity changed. Review the reports again.'))
     }}>{t('Confirm exclusion')}</Button>
-  </details>
+    </details>
+  </>
 }

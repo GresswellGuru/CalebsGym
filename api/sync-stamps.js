@@ -605,9 +605,9 @@ export function stampPut(cur, next, { overRead = false, stamped = false, now = D
   if (!reset) {
     const previousWorkouts = new Map(list(cur?.workouts).map(workout => [workout?.id, workout]));
     for (const workout of list(next.workouts)) if (workout?.id
-      && preserveEvidenceAudit(workout, previousWorkouts.get(workout.id)) && report) report.changed = true;
+      && preserveEvidenceAudit(workout, next.unit, previousWorkouts.get(workout.id)) && report) report.changed = true;
     for (const [id, activity] of Object.entries(next.activities || {})) {
-      if (preserveEvidenceAudit(activity, cur?.activities?.[id]) && report) report.changed = true;
+      if (preserveEvidenceAudit(activity, next.unit, cur?.activities?.[id]) && report) report.changed = true;
     }
   }
   const sent = isMap(next.edited) ? { ...next.edited } : null;

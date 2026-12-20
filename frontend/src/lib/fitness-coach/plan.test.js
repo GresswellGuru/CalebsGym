@@ -301,6 +301,7 @@ it('excludes test records from goal coverage while retaining genuine no-progress
   expect(planWorkout({ ...state, workouts: [workout] }, request).entries[0].id).toBe(alternate)
   const invalid = { ...workout, evidence: { classification: 'test', reason: 'Synthetic trial' } }
   expect(planWorkout({ ...state, workouts: [invalid] }, request).entries[0].id).toBe(chest)
+  expect(planWorkout({ ...state, workouts: [{ ...workout, correctionConflict: true }] }, request).entries[0].id).toBe(chest)
 })
 
 it('defers unavailable prescribed work and retains an approved equipment-free goal', () => {

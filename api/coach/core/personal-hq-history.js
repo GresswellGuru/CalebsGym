@@ -171,6 +171,8 @@ function correctWorkout(state, op, { actor, now }) {
   const entries = workout.entries.map((item, i) => i !== op.entry ? item : { ...item, noProg: true,
     sets: item.sets.map((set, j) => j === op.row ? corrected : set) });
   const correction = { actor, at: now, entry: op.entry, row: op.row,
+    exerciseId: entry.id, entryCount: workout.entries.length, rowCount: entry.sets.length,
+    ...(row.sid ? { sid: row.sid } : {}), unit: state.unit === 'lb' ? 'lb' : 'kg',
     before: Object.fromEntries(Object.keys(op.changes).map(field => [field, row[field] ?? null])),
     changes: op.changes };
   state.workouts = state.workouts.map((item, i) => i === index

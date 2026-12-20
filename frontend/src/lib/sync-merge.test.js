@@ -1020,3 +1020,30 @@ it('preserves an evidence classification despite a later ordinary record edit', 
   expect(merged.workouts[0]).toMatchObject({ evidence, note: 'later note' })
   expect(merged.activities.a).toMatchObject({ evidence, min: 25 })
 })
+
+it('retains reviewed corrected actuals through a stale record edit while keeping unrelated fields', () => {
+  const correction = { actor: 'owner', at: 100, entry: 0, row: 0, exerciseId: 'sq', sid: 'set-1',
+    before: { r: 5 }, changes: { r: 8 } }
+  const activityCorrection = { actor: 'owner', at: 100, before: { min: 30 }, changes: { min: 15 } }
+  const row = { sid: 'set-1', done: true, r: 5, w: 20 }
+  const logged = { ...workout('a'), entries: [{ id: 'sq', sets: [row, { done: true, r: 10 }] }] }
+  const corrected = { ...logged, corrections: [correction], entries: [{ id: 'sq', noProg: true, sets: [{ ...row, r: 8 }, logged.entries[0].sets[1]] }], _ts: 100 }
+  const a = base({ workouts: [corrected], activities: { a: { d: '2026-09-01', sport: 'ride', min: 15, src: 'manual', corrections: [activityCorrection], _ts: 100 } } })
+  const b = base({ workouts: [{ ...logged, note: 'later note', _ts: 200 }], activities: { a: { d: '2026-09-01', sport: 'ride', min: 30, src: 'manual', note: 'later note', _ts: 200 } } })
+  const merged = mergeStates(a, b)
+  expect(merged.workouts[0]).toMatchObject({ note: 'later note', corrections: [correction],
+    entries: [{ id: 'sq', noProg: true, sets: [{ ...row, r: 8 }, logged.entries[0].sets[1]] }] })
+  expect(merged.activities.a).toMatchObject({ min: 15, note: 'later note', corrections: [activityCorrection] })
+})
+
+it('holds evidence if a concurrent edit cannot be reconciled to the corrected actual', () => {
+  const correction = { actor: 'owner', at: 100, entry: 0, row: 0, exerciseId: 'sq', sid: 'set-1',
+    before: { r: 5 }, changes: { r: 8 } }
+  const a = base({ workouts: [{ ...workout('a'), corrections: [correction], _ts: 100,
+    entries: [{ id: 'sq', sets: [{ sid: 'set-1', done: true, r: 8 }] }] }] })
+  const b = base({ workouts: [{ ...workout('a'), _ts: 200, entries: [{ id: 'sq', sets: [{ sid: 'set-2', done: true, r: 12 }] }] }, workout('b')] })
+  const merged = mergeStates(a, b)
+  expect(merged.workouts.find(w => w.id === 'a')).toMatchObject({ correctionConflict: true, corrections: [correction],
+    entries: [{ id: 'sq', sets: [{ sid: 'set-2', done: true, r: 12 }] }] })
+  expect(merged.workouts.find(w => w.id === 'b')).toEqual(workout('b'))
+})

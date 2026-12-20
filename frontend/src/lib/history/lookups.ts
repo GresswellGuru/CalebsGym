@@ -1,4 +1,4 @@
-import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
+import { eligibleEvidence, recordedWork } from '../../../../api/coach/core/evidence.js'
 // Reading history back: when a workout happened, which routine an entry belongs to, the last
 // counting session of an exercise, pinned and standing notes, and the best weight ever lifted.
 import { gymSplitView } from '../gym-split.js'
@@ -103,7 +103,7 @@ function lastEntryIn(S: HistoryState, exId: string, rid: string | null | undefin
     // 3x5 come back as a 5-set exercise. Warm-ups are already excluded from volume, records and
     // progression; this is the same rule one level up.
     const work = en.sets.filter(s => !isWarmupRow(s))
-    const done = work.filter(s => s.done)
+    const done = work.filter(recordedWork)
     // `target` is what the session prescribed; finished workouts carry it so labels and the
     // progression engine can read a session back the way it was logged. Older workouts have
     // none — modeOf() falls back to the body part for them, which is what they were.

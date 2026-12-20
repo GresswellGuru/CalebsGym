@@ -1,8 +1,10 @@
 // Invalidated records stay in history. A valid clinician-limited actual can
 // still count as evidence even if native progression is disabled.
 export function eligibleEvidence(record) {
-  return record != null && !['test', 'invalid'].includes(record.evidence?.classification);
+  return record != null && !record.correctionConflict && !isClassified(record);
 }
+
+const isClassified = record => ['test', 'invalid'].includes(record?.evidence?.classification);
 
 function hasMeasuredDose(row) {
   if (!row) return false;
@@ -10,12 +12,24 @@ function hasMeasuredDose(row) {
   return ['r', 'sec', 'min', 'm', 'km'].some(field => Number.isFinite(row[field]) && row[field] > 0);
 }
 
-export function measuredWork(row) {
-  const warmup = row?.phase != null && row.phase !== ''
+function warmupRow(row) {
+  return row?.phase != null && row.phase !== ''
     ? typeof row.phase === 'string' && ['warmup', 'warm-up', 'warm_up'].includes(row.phase.trim().toLowerCase())
     : row?.warmup === true;
-  if (row?.done !== true || warmup) return false;
+}
+
+export function measuredWork(row) {
+  if (row?.done !== true || warmupRow(row)) return false;
   return hasMeasuredDose(row);
+}
+
+// Native historical progression also recognises a measured zero-rep failure and
+// old unilateral aggregate completion flags. Clinical dose qualification uses
+// measuredWork, which requires positive completed actuals.
+export function recordedWork(row) {
+  if (row?.done !== true || warmupRow(row)) return false;
+  return [row, row.sides?.L, row.sides?.R].some(value => value
+    && ['r', 'sec', 'min', 'm', 'km'].some(field => Number.isFinite(value[field]) && value[field] >= 0));
 }
 
 // A classification is a targeted, monotonic exclusion. Preserve the actual
@@ -28,32 +42,88 @@ export function classifyEvidence(state, { record, id, classification, reason }, 
     const index = (state.workouts || []).findIndex(workout => workout.id === id);
     if (index < 0) return false;
     const old = state.workouts[index];
-    if (!eligibleEvidence(old)) return old.evidence.classification === classification && old.evidence.reason === evidence.reason;
+    if (isClassified(old)) return old.evidence.classification === classification && old.evidence.reason === evidence.reason;
     state.workouts = state.workouts.map((workout, i) => i === index ? { ...workout, evidence, _ts: now } : workout);
     return true;
   }
   if (record === 'activity' && Object.hasOwn(state.activities || {}, id) && state.activities[id].d) {
     const old = state.activities[id];
-    if (!eligibleEvidence(old)) return old.evidence.classification === classification && old.evidence.reason === evidence.reason;
+    if (isClassified(old)) return old.evidence.classification === classification && old.evidence.reason === evidence.reason;
     state.activities = { ...state.activities, [id]: { ...old, evidence, _ts: now } };
     return true;
   }
   return false;
 }
 
-// The exclusion is independently monotonic; a later edit of the record or an
-// older client omitting the field cannot silently restore its eligibility.
-export function preserveEvidenceAudit(record, ...copies) {
+const workoutFields = new Set(['r', 'w', 'sec', 'm', 'min', 'speed', 'km', 'jumpHeightCm', 'rangeOfMotionDeg']);
+const activityFields = new Set(['min', 'note', 'km', 'effort']);
+
+function correctionTarget(record, correction) {
+  if (!Array.isArray(record.entries)) return correction.entry == null ? { row: record, fields: activityFields } : null;
+  if (!Number.isInteger(correction.entry) || !Number.isInteger(correction.row)) return null;
+  const entries = record.entries;
+  if (correction.sid) {
+    const matches = entries.flatMap(entry => entry?.id === correction.exerciseId && Array.isArray(entry.sets)
+      ? entry.sets.filter(row => row?.sid === correction.sid && row.done === true && !row.sides).map(row => ({ entry, row })) : []);
+    return matches.length === 1 ? { ...matches[0], fields: workoutFields } : null;
+  }
+  const entry = entries[correction.entry], row = entry?.sets?.[correction.row];
+  return entry?.id === correction.exerciseId && entries.length === correction.entryCount
+    && entry.sets?.length === correction.rowCount && row?.done && !row.sides ? { entry, row, fields: workoutFields } : null;
+}
+
+// A classified record and independently reviewed actual corrections must survive
+// a newer ordinary edit, including one made by a client unaware of this metadata.
+export function preserveEvidenceAudit(record, unit, ...copies) {
   if (!record?.d) return false;
-  const before = JSON.stringify([record.evidence, record.corrections]);
-  const excluded = [record, ...copies].filter(item => item && !eligibleEvidence(item));
+  const before = JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime]);
+  const excluded = [record, ...copies].filter(isClassified);
   excluded.sort((a, b) => (b.evidence.at || 0) - (a.evidence.at || 0)
     || JSON.stringify(a.evidence).localeCompare(JSON.stringify(b.evidence)));
   if (excluded.length) record.evidence = { ...excluded[0].evidence };
+  if (copies.some(copy => copy?.correctionConflict)) record.correctionConflict = true;
+  if (!record.originalTime) {
+    const source = copies.find(copy => copy?.originalTime && Array.isArray(copy.corrections) && copy.corrections.length);
+    if (source) record.originalTime = { ...source.originalTime };
+  }
+  const known = new Set((Array.isArray(record.corrections) ? record.corrections : []).map(correction => JSON.stringify(correction)));
   const corrections = new Map([record, ...copies].flatMap(item => Array.isArray(item?.corrections)
     ? item.corrections.map(correction => [JSON.stringify(correction), correction]) : []));
-  if (corrections.size) record.corrections = [...corrections.entries()]
-    .sort(([a, first], [b, second]) => (first?.at || 0) - (second?.at || 0) || a.localeCompare(b))
-    .map(([, correction]) => correction);
-  return before !== JSON.stringify([record.evidence, record.corrections]);
+  const ordered = [...corrections.entries()].sort(([a, first], [b, second]) =>
+    (first?.at || 0) - (second?.at || 0) || a.localeCompare(b));
+  const latest = new Map();
+  const destination = correction => JSON.stringify([correction.sid ?? correction.entry, correction.sid ? null : correction.row]);
+  for (const [key, correction] of ordered) {
+    if (!correction || typeof correction !== 'object' || !Number.isFinite(correction.at)
+      || !correction.changes || typeof correction.changes !== 'object' || Array.isArray(correction.changes)) {
+      record.correctionConflict = true;
+      continue;
+    }
+    for (const field of Object.keys(correction.changes)) {
+      const id = destination(correction) + field;
+      const values = latest.get(id)?.values || [];
+      latest.set(id, { key, correction, field, values: [...values, correction.before?.[field] ?? null, correction.changes[field] ?? null] });
+    }
+  }
+  let changed = false;
+  for (const { key, correction, field, values } of latest.values()) {
+    if (known.has(key)) continue;
+    const target = correctionTarget(record, correction);
+    const value = correction.changes[field];
+    const valid = field === 'note' ? typeof value === 'string' && value.length <= 2000
+      : field === 'effort' ? ['easy', 'moderate', 'hard'].includes(value)
+      : (field === 'min' && value === null) || (Number.isFinite(value) && value >= 0);
+    if (!target || !target.fields.has(field) || !valid || (field === 'w' && correction.unit && correction.unit !== unit)
+      || !values.includes(target.row[field] ?? null)) {
+      record.correctionConflict = true;
+      continue;
+    }
+    if (target.row[field] !== correction.changes[field]) {
+      target.row[field] = correction.changes[field];
+      changed = true;
+    }
+    if (target.entry && !target.entry.noProg) { target.entry.noProg = true; changed = true; }
+  }
+  if (ordered.length) record.corrections = ordered.map(([, correction]) => correction);
+  return changed || before !== JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime]);
 }

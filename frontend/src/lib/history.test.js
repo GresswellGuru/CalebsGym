@@ -1897,3 +1897,12 @@ describe('setLabel — with a weight unit', () => {
     expect(setLabel(CARDIO, { min: 20, speed: 10, done: true }, { id: CARDIO, mode: 'cardio' }, undefined, 'kg')).toBe('20 min @ 10 km/h')
   })
 })
+
+it('last entry ignores a bare checkbox but retains an explicitly recorded zero-rep attempt', () => {
+  const workout = (d, set) => ({ d, entries: [{ id: LIFT, sets: [set] }] })
+  const measured = workout('2026-01-01', { done: true, r: 8, w: 20 })
+  const uncheckedDose = workout('2026-01-02', { done: true })
+  expect(lastEntryFor({ workouts: [measured, uncheckedDose] }, LIFT)?.d).toBe('2026-01-01')
+  const attempted = workout('2026-01-03', { done: true, r: 0, w: 20 })
+  expect(lastEntryFor({ workouts: [measured, uncheckedDose, attempted] }, LIFT)?.d).toBe('2026-01-03')
+})

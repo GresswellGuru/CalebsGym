@@ -124,3 +124,8 @@ The existing connector can request the **Personal exercises, routines and goals*
 Use `personal_edit_records` for current routines and custom exercises and `fitness_summary` for goals and restrictions. Each save requires the current revision and write ID, plus a stable request ID. Use `save_custom_exercise`, `save_personal_routine` (routineId for an edit), or `save_personal_goal` (index for an edit). An exact retry returns its existing receipt. Readback identifies whether the record is still as saved. Qualitative goals use metric qualitative and the user's own label. They are assessed manually and stored as versioned personal goal events so existing Android planners continue to use numeric goals. Clinical conflicts require review.
 
 Offer advice without calling save tools. An explicit request to save is sufficient authorization for the narrow grant.
+
+
+### Evidence correction conflicts
+
+The history result carries a record’s evidence classification and the audit of reviewed actual corrections. Corrections through Personal HQ are ordered by the server’s revision-bound write workflow. A stale client cannot erase those corrections by replaying the original values. Backup/reset reconciliation of the correction audit remains part of the T11 integrated acceptance scenario. If the corrected row no longer matches the reviewed identity or a competing value cannot be reconciled, the record has `correctionConflict: true`. All its measurements and the correction audit remain visible, with coaching credit held. The owner can classify the record as invalid or test after reviewing it. A disputed record stays held until its historical attribution has been verified; general edits and unrelated corrections do not silently restore eligibility.
