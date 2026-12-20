@@ -180,6 +180,7 @@ export const PERSONAL_HQ_TOOLS = [
     schema: z.strictObject({
       day: isoDate().describe('Current local date YYYY-MM-DD in the user’s time zone.'),
       minutes: z.number().int().min(1).max(1440).describe('Available minutes after accounting for the user’s scheduling constraints.'),
+      unavailable: z.array(z.string().min(1).max(100)).max(100).optional().describe('Equipment unavailable for this session, using catalogue or custom kit names.'),
     }),
     handler: params => fromSnapshot((state, now) => {
       const workout = planFromProfile(state, { ...params, now })

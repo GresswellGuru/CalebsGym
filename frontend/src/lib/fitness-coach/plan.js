@@ -1,4 +1,5 @@
 import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
+import { requiredEquipment } from '../equipment.js'
 import { isoLocal } from '../../../../api/coach/core/manual-activity.js'
 import { measurementFields, measurementMetric, measurementAllowsProgression } from './measurements.js'
 import { stackOf } from '../dumbbells.ts'
@@ -204,7 +205,7 @@ function assessEntry(state, cfg, limits, day, remaining, dose) {
   return { entry: { id: cfg.id, ...built, target, sets, ...(noProg || deload ? { noProg: true } : {}) }, minutes }
 }
 
-export function planWorkout(state, { now, day, minutes, goals, prescription, remaining, prescribedExercises }) {
+export function planWorkout(state, { now, day, minutes, goals, prescription, remaining, prescribedExercises, unavailable = [] }) {
   if (!Number.isFinite(now) || !Array.isArray(goals) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || !Number.isFinite(minutes) || minutes <= 0)
     return empty('invalid-request')
   goals = goals.filter(goal => goal?.metric !== 'qualitative')
@@ -212,6 +213,11 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
   const configured = prescribedExercises || prescription.exercises
   const rules = readRehabRules({ ...prescription, exercises: configured })
   if (!rules) return empty('invalid-rehab-prescription')
+  if (!Array.isArray(unavailable) || unavailable.some(name => typeof name !== 'string' || !name.trim())) return empty('invalid-request')
+  const missing = new Set(unavailable.map(name => name.trim().toLowerCase()))
+  const unavailableIds = new Set(missing.size ? allExercises(state)
+    .filter(ex => requiredEquipment(ex).some(name => missing.has(name.toLowerCase()))).map(ex => ex.id) : [])
+  const exclude = [...(remaining?.exclude || []), ...unavailableIds]
   const active = remaining ? state.active : null
   const activities = activityContext(state, now)
   const activityCredits = goals.map(goal => goal ? activityCredit(activities, goal, now) : 0)
@@ -261,9 +267,13 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
   const explicit = new Set(), required = new Set()
   const finished = id => prerequisiteDone(active, id, rules, configured, state.unit)
   const eligible = id => Object.hasOwn(prescription.exercises, id)
-    && !remaining?.exclude?.includes(id) && (!rules.timing.has(id) || rehab.available.has(id))
+    && !exclude.includes(id) && (!rules.timing.has(id) || rehab.available.has(id))
+  let equipmentBlocked = false
   function collectPrerequisites(id, needed) {
-    if (!eligible(id)) return false
+    if (!eligible(id)) {
+      if (unavailableIds.has(id)) equipmentBlocked = true
+      return false
+    }
     for (const prerequisite of rules.dependencies.get(id) || []) {
       if (finished(prerequisite) || needed.has(prerequisite)) continue
       if (!collectPrerequisites(prerequisite, needed)) return false
@@ -306,7 +316,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     if (!ex || !explicitlySelected(id)) continue
     for (const [muscle, weight] of Object.entries(musclesOf(ex))) if (weight >= 1) terms.add(muscle)
   }
-  if (!priorities.size) return { ...empty('no-approved-deficit'), ...report([]),
+  if (!priorities.size) return { ...empty(equipmentBlocked ? 'equipment-unavailable' : 'no-approved-deficit'), ...report([]),
     ...(remaining ? { minimumShortfalls: deferredMinimums + outstanding.filter(x => x.minimum > x.coverage).length } : {}) }
   const previous = new Map(remaining ? state.active.entries.map(entry => [entry.id, entry]) : [])
   const ranked = [...priorities.entries()].sort(([, a], [, b]) => comparePriority(a, b))
@@ -330,7 +340,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     ? projected(picks, goal) < goal.target
     : projected(picks, goal) < deficit
   const session = buildSession(state, {
-    now, today: day, minutes, terms: [...terms], exclude: remaining?.exclude,
+    now, today: day, minutes, terms: [...terms], exclude,
     selection: {
       priority: id => (ranks.get(id) || 0) * 2 + (ranks.has(id) && previous.has(id) ? 1 : 0),
       prescribed: explicitlySelected,

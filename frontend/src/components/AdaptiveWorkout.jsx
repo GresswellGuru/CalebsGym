@@ -7,6 +7,7 @@ import { todayISO, uid } from '../lib/format.ts'
 import { exerciseNameFor, t, tn } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
 import { isWarmupRow } from '../lib/workout-model.ts'
+import { adaptationEquipment } from '../lib/fitness-coach/adapt.ts'
 import { planFromProfile } from '../lib/fitness-coach/plan.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
@@ -64,6 +65,7 @@ function AdaptiveWorkout({ close }) {
   const [draft, setDraft] = useState(() => recovery.status === 'fresh' ? null : { pain: '', swelling: 'unknown' })
   const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
+  const [unavailable, setUnavailable] = useState([])
   const [preview, setPreview] = useState(null)
   const [blocked, setBlocked] = useState(null)
   const [rehab, setRehab] = useState(null)
@@ -92,8 +94,8 @@ function AdaptiveWorkout({ close }) {
     }
     try { localStorage.setItem(durationKey, minutes) } catch { /* optional preference */ }
     const day = todayISO()
-    const proposal = planFromProfile(useStore.getState().S, { minutes: Number(minutes), now, day })
-    setPreview(proposal.entries.length ? { ...proposal, day, unit: useStore.getState().S.unit } : null)
+    const proposal = planFromProfile(useStore.getState().S, { minutes: Number(minutes), now, day, unavailable })
+    setPreview(proposal.entries.length ? { ...proposal, requestedMinutes: Number(minutes), unavailable, day, recovery: readCoachProfile(useStore.getState().S, now).recovery, unit: useStore.getState().S.unit } : null)
     setBlocked(proposal.reason)
     setRehab(proposal.rehab)
     setActivity({ held: proposal.recentActivity === 'hold-progression', credited: proposal.activityCredits?.some(Boolean) })
@@ -127,6 +129,14 @@ function AdaptiveWorkout({ close }) {
       <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>
       <ul>{[...new Set(prescriptionRevisions)].map(id => <li key={id}>{id}</li>)}</ul>
     </details>}
+    <details className="small" style={{ marginTop: 8 }}>
+      <summary>{t('Equipment')}{unavailable.length ? ` (${unavailable.length})` : ''}</summary>
+      {adaptationEquipment(state, Date.now()).map(item => <label className="row" key={item}>
+        <input type="checkbox" checked={!unavailable.includes(item)} aria-label={t(item)} onChange={e => change(() => {
+          setUnavailable(e.target.checked ? unavailable.filter(x => x !== item) : [...unavailable, item])
+        })} /> {t(item)}
+      </label>)}
+    </details>
     {activity?.held && <p className="small muted">{preview ? 'Progression paused after recent activity.'
       : 'Recent activity was considered for recovery.'}</p>}
     {activity?.credited && <p className="small muted">Logged activity counts toward your configured goals.</p>}
@@ -152,7 +162,7 @@ function AdaptiveWorkout({ close }) {
       })}</div>
     </div>}
     <div className="sb-actions">
-      {preview ? <Button variant="primary" icon="play" onClick={() => startCoachedSession({ minutes: Number(minutes), preview }, {
+      {preview ? <Button variant="primary" icon="play" onClick={() => startCoachedSession({ minutes: Number(minutes), unavailable, preview }, {
         close, onBlocked: (reason, slots) => { setPreview(null); setBlocked(reason); setRehab(slots); setActivity(null) },
       })}>{t('Start workout')}</Button>
         : <Button variant="primary" disabled={!validMinutes(Number(minutes))} onClick={generate}>Generate workout</Button>}
