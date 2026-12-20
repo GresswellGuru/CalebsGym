@@ -3,6 +3,7 @@ import { programmeDay, programmeDayBoundary, programmeExerciseIds } from '../../
 import { activityGroups, readActivity } from '../../../../api/coach/core/manual-activity.js'
 import { coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
 import { LB_TO_KG } from '../recovery.ts'
+import { hasCompletedWork, isWarmupRow } from '../workout-model.ts'
 import { isOneLimb, isAssisted } from '../exercises.ts'
 import { meetsDose, withinRowBounds } from './rehab.js'
 
@@ -78,18 +79,22 @@ export function calendarProgress(state, profile, now, active = null, { historica
       || links.some(report => earlier(report.occurrence) && eligibleEvidence(report.record === 'activity'
         ? state.activities?.[report.recordId] : (state.workouts || []).find(workout => workout.id === report.recordId)))
     if (!block.dose || block.sport) {
+      const cycleExpiry = Math.min(prescription.validUntil, prescription.priorValidUntil ?? prescription.validUntil)
+      const cycleValid = Number.isFinite(cycleExpiry) && now < cycleExpiry && current?.id === link.revisionId && occurrence.status === 'due'
       const activities = block.sport && block.dose ? links.filter(report => report.record === 'activity' && sameOccurrence(report.occurrence, link) && !disputedLink(report)).map(report => {
         const group = activityGroupsById.get(report.recordId)
-        const raw = eligibleEvidence(state.activities?.[report.recordId]) ? state.activities?.[group?.[0]?.id] : null
-        const activity = eligibleEvidence(raw) && !raw.duplicateOf && readActivity(raw)
+        const raw = group ? state.activities?.[report.recordId] : null
+        const activity = eligibleEvidence(raw) && readActivity(raw)
         const end = activity && (activity.end ?? (activity.at + (activity.min ?? 0) * 60000))
-        return activity && activity.sport === 'ride' && activity.at >= current?.at && end <= evidenceNow
+        return activity && activity.sport === 'ride' && activity.at >= current?.at && end <= evidenceNow && end <= cycleExpiry
+          && coachRevisionAt(state, 'prescription', activity.at)?.id === link.revisionId
+          && coachRevisionAt(state, 'prescription', end - 1)?.id === link.revisionId
           && programmeDay(value.timeZone, activity.at) === link.day && programmeDay(value.timeZone, end - 1) === link.day ? activity.min : null
       }).filter(Number.isFinite) : []
       const actualMinutes = Math.max(0, ...activities)
       const exceeded = block.dose && actualMinutes > block.dose.minutes
-      const completed = block.dose && !exceeded && !linkConflict && !priorReportedActual && reportedStatus !== 'conflict' && (actualMinutes === block.dose.minutes || (reportedStatus === 'complete' && block.allowReportedCompletion))
-      const status = completed ? 'completed' : occurrence.status === 'held' || exceeded || linkConflict || priorReportedActual || reportedStatus === 'conflict' ? 'held' : actualMinutes > 0 || reportedStatus === 'partial' ? 'partial'
+      const completed = block.dose && !value.hold && !exceeded && !linkConflict && !priorReportedActual && reportedStatus !== 'conflict' && (actualMinutes === block.dose.minutes || (reportedStatus === 'complete' && block.allowReportedCompletion && cycleValid))
+      const status = completed ? 'completed' : occurrence.status === 'held' || !cycleValid || exceeded || linkConflict || priorReportedActual || reportedStatus === 'conflict' ? 'held' : actualMinutes > 0 || reportedStatus === 'partial' ? 'partial'
         : reportedStatus === 'missed' ? (closed ? 'missed' : 'deferred') : reportedStatus ? 'held' : closed ? 'missed' : occurrence.status
       statuses.push({ ...occurrence, status, ...(exceeded ? { reason: 'dose-exceeded' } : linkConflict ? { reason: 'attribution-conflict' } : priorReportedActual ? { reason: 'prior-revision-actual' } : {}), ...(block.sport ? { actualMinutes } : {}), ...(reportedStatus ? { reportedStatus } : {}) })
       continue
@@ -118,7 +123,7 @@ export function calendarProgress(state, profile, now, active = null, { historica
             && report.exerciseId === entry.id && sameOccurrence(report.occurrence, link))))
         if (workout !== active && entries.some(entry => entry.sets?.some(measuredWork))) latest = Math.max(latest, workout.end)
         if (!relevant.length) continue
-        const rows = relevant.flatMap(entry => (entry.sets || []).filter(row => measuredWork(row)).map(row => ({ entry, row })))
+        const rows = relevant.flatMap(entry => (entry.sets || []).filter(row => !isWarmupRow(row) && hasCompletedWork(row)).map(row => ({ entry, row })))
         const done = limits ? rows.filter(({ entry, row }) => {
           const at = Number.isFinite(row.at) ? row.at : workout.start
           return at >= (current?.at ?? Infinity) && at <= now && at < Math.min(prescription.validUntil, prescription.priorValidUntil ?? 0) && programmeDay(value.timeZone, at) === link.day
@@ -146,7 +151,7 @@ export function calendarProgress(state, profile, now, active = null, { historica
       configured[ex.id] = limits
       candidates.push([ex.id, { ...ex, minimum: ex.rows, count, end, target, occurrence: link, limits }])
     }
-    const completed = !invalidDose && !attributionConflict && reportedStatus !== 'conflict' && progress.every(ex => ex.completedRows >= ex.minimum)
+    const completed = !value.hold && !invalidDose && !attributionConflict && reportedStatus !== 'conflict' && progress.every(ex => ex.completedRows >= ex.minimum)
     const partial = progress.some(ex => ex.completedRows > 0)
     const held = occurrence.status === 'held' || !valid || (!historical && recovery.status !== 'fresh') || priorRevisionActual || attributionConflict || invalidDose
       || block.dose.exercises.some(ex => occurrencesByExercise.get(ex.id) !== 1 || !doseLimits(ex, prior[ex.id]))

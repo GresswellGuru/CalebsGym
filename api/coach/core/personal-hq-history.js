@@ -1,7 +1,7 @@
 import { currentLimits } from '../../../frontend/src/lib/fitness-coach/plan.js';
 import { calendarProgress, occurrenceLink, sameOccurrence } from '../../../frontend/src/lib/fitness-coach/calendar-rehab.js';
 import { calendarProgramme, programmeDayBoundary, programmeExerciseIds, validProgramme } from './rehab-programme.js';
-import { eligibleEvidence, classifyEvidence } from './evidence.js';
+import { eligibleEvidence, measuredWork, classifyEvidence } from './evidence.js';
 import { measurementFields, validMeasurement } from './exercise-measurements.js';
 import { libraryHas } from './library.js';
 import { activityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, readActivity, withActivity, SPORTS } from './manual-activity.js';
@@ -290,12 +290,15 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
           && aliases.includes(report.recordId) && report.exerciseId === op.exerciseId);
         if (existing.some(report => !sameOccurrence(report.occurrence, occurrence))) return conflict('This actual already has another occurrence attribution.');
         if (existing.length) break;
+        const revision = (next.fitnessCoachEvents || []).find(event => event.id === occurrence.revisionId && event.kind === 'prescription');
+        const expiry = Math.min(occurrence.closesAt, revision?.value?.priorValidUntil ?? (op.record === 'activity' ? occurrence.closesAt : 0));
+        if (revision?.value?.programme?.hold) return conflict('A held programme cannot qualify prescribed actuals. Keep ordinary logging available.');
         if (op.record === 'workout') {
           const workout = (next.workouts || []).find(item => item.id === op.recordId);
           const entries = workout?.entries?.filter(entry => entry.id === op.exerciseId);
           if (!eligibleEvidence(workout) || !Number.isFinite(workout.start) || !Number.isFinite(workout.end)
-            || workout.start < occurrence.opensAt || workout.end > Math.min(occurrence.closesAt, now)
-            || entries?.length !== 1 || entries[0].target?.calendarOccurrence
+            || workout.start < occurrence.opensAt || workout.end > Math.min(expiry, now)
+            || entries?.length !== 1 || !entries[0].sets?.some(measuredWork) || entries[0].target?.calendarOccurrence
             || !occurrence.block.dose.exercises?.some(ex => ex.id === op.exerciseId)) return conflict('Choose an eligible, precisely dated, unlinked exercise actual for this dose.');
         } else {
           const group = activityGroups(next.activities).find(items => items.some(item => item.id === op.recordId));
@@ -303,7 +306,7 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
           const end = activity?.end ?? (activity?.at + activity?.min * MINUTE);
           if (op.exerciseId || occurrence.block.sport !== 'cycling' || !eligibleEvidence(activity) || activity.duplicateOf || activity.sport !== 'ride'
             || !Number.isFinite(activity.at) || !Number.isFinite(activity.min) || activity.min <= 0 || !(end > activity.at)
-            || activity.at < occurrence.opensAt || end > Math.min(occurrence.closesAt, now)) return conflict('Choose a measured, precisely dated, unlinked cycling actual.');
+            || activity.at < occurrence.opensAt || end > Math.min(expiry, now)) return conflict('Choose a measured, precisely dated, unlinked cycling actual.');
         }
         append({ kind: op.kind, occurrence: occurrenceLink(occurrence), record: op.record, recordId: op.recordId, ...(op.exerciseId ? { exerciseId: op.exerciseId } : {}) });
         break;

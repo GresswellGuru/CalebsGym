@@ -110,3 +110,30 @@ it('reconciles native measured cycling only after explicit owner attribution and
   state.activities['m-cycle'].min = 15
   expect(currentLimits(state, after + 5 * 60000).programme.occurrences.find(o => o.blockId === 'cycle')).toMatchObject({ status: 'held', reason: 'dose-exceeded' })
 })
+
+it('holds linked checked work without a measured dose instead of repeating it', () => {
+  const state = fixture(), entry = plan(state).entries[0]
+  state.workouts = [{ id: 'ambiguous', d: day, start: now, end: now + 100, entries: [{ ...entry, sets: [{ done: true, at: now + 50 }] }] }]
+  expect(currentLimits(state, now + 200).programme.occurrences[0]).toMatchObject({ status: 'held', reason: 'dose-outside-prescription' })
+  expect(plan(state, now + 200).entries).toEqual([])
+})
+
+it('does not credit a held or expired cycling prescription even through a completion report', async () => {
+  const { attributeCalendarActivity } = await import('./calendar-activity.js')
+  const state = fixture()
+  const value = structuredClone(state.fitnessCoachEvents.find(event => event.id === 'program').value)
+  value.programme.hold = true
+  value.programme.stages[0].blocks[1].allowReportedCompletion = true
+  recordCoachEvent(state, { id: 'held', kind: 'prescription', at: now, value })
+  const link = { id: `held:activation:cycle:${day}`, revisionId: 'held', activationId: 'activation', blockId: 'cycle', day }
+  state.fitnessCoachEvents.push({ id: 'report', epoch: 0, at: now + 100, kind: 'hqHistorical', value: { kind: 'calendar-rehab', occurrence: link, status: 'complete' } })
+  expect(currentLimits(state, now + 200).programme.occurrences.find(o => o.blockId === 'cycle')).toMatchObject({ status: 'held', reportedStatus: 'complete' })
+  const expired = fixture()
+  const prescription = structuredClone(expired.fitnessCoachEvents.find(event => event.id === 'program').value)
+  prescription.priorValidUntil = now + 30000
+  recordCoachEvent(expired, { id: 'expiry', kind: 'prescription', at: now, value: prescription })
+  expired.activities = { 'm-cycle': { d: day, sport: 'ride', min: 10, at: now + 1000, src: 'manual' } }
+  const occurrence = currentLimits(expired, now + 11 * 60000).programme.occurrences.find(o => o.blockId === 'cycle')
+  expect(attributeCalendarActivity(expired, occurrence, 'm-cycle', { actor: 'synthetic-owner', now: now + 11 * 60000 })).toBe(false)
+  expect(occurrence.status).toBe('held')
+})

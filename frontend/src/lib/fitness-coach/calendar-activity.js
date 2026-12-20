@@ -10,10 +10,10 @@ export function calendarActivityCandidates(state, occurrence, now) {
   if (occurrence?.block?.sport !== 'cycling' || !occurrence.block.dose || occurrence.status === 'completed') return []
   const revision = (state.fitnessCoachEvents || []).find(event => event.kind === 'prescription' && event.id === occurrence.revisionId)
   const zone = revision?.value?.programme?.timeZone
-  if (!zone) return []
+  if (!zone || revision.value.programme.hold) return []
   const opensAt = Math.max(revision.at, programmeDayBoundary(zone, occurrence.day))
   const tomorrow = new Date(Date.parse(occurrence.day) + 86400000).toISOString().slice(0, 10)
-  const closesAt = Math.min(revision.value.validUntil, programmeDayBoundary(zone, tomorrow), now)
+  const closesAt = Math.min(revision.value.validUntil, revision.value.priorValidUntil ?? revision.value.validUntil, programmeDayBoundary(zone, tomorrow), now)
   const known = historicalReports(state).filter(report => report.kind === 'calendar-attribution' && report.record === 'activity')
   return activityGroups(state.activities).filter(group => !known.some(report => group.some(item => item.id === report.recordId))).map(group => group[0]).filter(activity => {
     const raw = state.activities[activity.id]
