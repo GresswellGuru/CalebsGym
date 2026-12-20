@@ -123,7 +123,7 @@ export const PERSONAL_HQ_TOOLS = [
     description: 'Get the last synced fitness snapshot, including rolling goal progress, recent training and activity, recovery observations, clinician restrictions and revision. Devices may have newer unsynced data.',
     needs: read, schema: z.strictObject({}),
     handler: () => fromSnapshot((state, now) => {
-      const { goals, personalGoals, recovery, conflicts, prescription, prescriptionRevisions, exercises } = currentLimits(state, now)
+      const { goals, personalGoals, recovery, conflicts, prescription, prescriptionRevisions, exercises, programme } = currentLimits(state, now)
       const context = activityContext(state, now)
       const weekAgo = now - 7 * 86400000
       const completed = (state.workouts || []).filter(w => w.reported && w.start == null
@@ -133,6 +133,7 @@ export const PERSONAL_HQ_TOOLS = [
         goals: goalProgress(state, [...(goals || []), ...(personalGoals || [])], prescription, now),
         recovery: { ...recovery, holdProgressionForActivity: context.holdProgression },
         conflicts,
+        ...(programme ? { programme } : {}),
         restrictions: {
           validUntil: prescription?.validUntil ?? null, exercises: prescription?.exercises ?? {},
           eligibleExerciseIds: Object.keys(exercises), prescriptionRevisions,

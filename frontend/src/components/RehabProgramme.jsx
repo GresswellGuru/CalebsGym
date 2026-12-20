@@ -1,0 +1,133 @@
+import { useState } from 'react'
+import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
+import { exerciseNameFor } from '../lib/i18n.js'
+import { exOr } from '../lib/exercises.ts'
+import { uid } from '../lib/format.ts'
+import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
+import { programmeLinksValid, calendarProgramme } from '../../../api/coach/core/rehab-programme.js'
+import { Button } from './ui.jsx'
+
+const newBlock = () => ({ id: uid(), label: '', cadence: 'daily', anchor: '', routineId: '', dose: null })
+const newStage = () => ({ id: uid(), label: '', blocks: [newBlock()] })
+function initialProgramme(prescription) {
+  if (prescription?.programme) return structuredClone(prescription.programme)
+  const stage = newStage()
+  return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, effectiveOn: '', activeStage: stage.id,
+    activationId: uid(), source: '', hold: true, stages: [stage], transitionRule: null }
+}
+
+export function RehabProgramme({ state }) {
+  const user = useStore(s => s.user)
+  const { programme } = readCoachProfile(state, Date.now())
+  return <>
+    {programme && <div className="sb-note small" role="status">
+      {programme.stage ? <><strong>{programme.stage.label} · {programme.day}</strong>
+        <ul>{programme.occurrences.map(o => <li key={o.id}>{o.block.label} · {o.status}{o.block.dose === null ? ' (dose unconfirmed)' : o.reason === 'invalid-block-link' ? ' (review linked routine)' : ''}</li>)}</ul>
+        {!programme.occurrences.length && <p>No prescribed block due today.</p>}
+      </> : <p>Clinical programme needs review.</p>}
+    </div>}
+    {user && <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />)}>
+      {programme ? 'Review rehabilitation programme' : 'Set rehabilitation programme'}
+    </Button>}
+  </>
+}
+
+function ProgrammeEditor({ close }) {
+  const state = useStore(s => s.S)
+  const profile = readCoachProfile(state, Date.now())
+  const [revisions] = useState(() => profile.prescriptionRevisions)
+  const [owner] = useState(() => useStore.getState().user?.id)
+  const [epoch] = useState(() => Number(state.resetAt) || 0)
+  const [baseRevision, setBaseRevision] = useState(() => profile.conflicts.includes('prescription') ? '' : revisions[0] ?? '')
+  const [draft, setDraft] = useState(() => initialProgramme(profile.prescription))
+  const [until, setUntil] = useState(() => profile.prescription?.validUntil ? new Date(profile.prescription.validUntil).toISOString().slice(0, 10) : '')
+  const [preview, setPreview] = useState(null)
+  const [recoveryHours, setRecoveryHours] = useState(() => profile.prescription?.maxCheckInAgeMs ? profile.prescription.maxCheckInAgeMs / 3600000 : '')
+  const [error, setError] = useState('')
+  const patch = fields => { setDraft(value => ({ ...value, ...fields })); setPreview(null) }
+  const editStage = (index, fields) => patch({ stages: draft.stages.map((stage, i) => i === index ? { ...stage, ...fields } : stage) })
+  const editBlock = (si, bi, fields) => editStage(si, { blocks: draft.stages[si].blocks.map((block, i) => i === bi ? { ...block, ...fields } : block) })
+  const now = Date.now()
+  const validUntil = Date.parse(until + 'T00:00:00Z')
+  const review = () => {
+    if (!programmeLinksValid(state, draft) || (profile.conflicts.includes('prescription') && !baseRevision) || !(validUntil > now) || (recoveryHours !== '' && !(Number.isFinite(recoveryHours) && recoveryHours > 0))) { setError('Confirm valid dates, known doses and linked routines with progression off.'); return }
+    setError('')
+    setPreview(calendarProgramme(draft, 'preview', now, validUntil, state))
+  }
+  const confirm = () => {
+    const current = useStore.getState()
+    if (!current.user || current.user.id !== owner || (Number(current.S.resetAt) || 0) !== epoch) { setError('Profile changed. Reopen and review again.'); return }
+    try {
+      if (!(validUntil > Date.now())) throw new Error('Programme validity expired. Review again.')
+      const id = uid()
+      current.update(s => {
+        const fresh = readCoachProfile(s, Date.now())
+        if (JSON.stringify(fresh.prescriptionRevisions) !== JSON.stringify(revisions)) throw new Error('Clinical records changed. Reopen and review again.')
+        if (!programmeLinksValid(s, draft)) throw new Error('Linked routines changed. Reopen and review again.')
+        const base = fresh.prescription || s.fitnessCoachEvents.find(event => event.id === baseRevision)?.value
+        if (fresh.conflicts.includes('prescription') && !base) throw new Error('Review and select the clinical revision to retain.')
+        recordCoachEvent(s, { kind: 'prescription', id, at: Date.now(), resolves: revisions,
+          provenance: { via: 'owner-confirmed-programme' }, value: { exercises: {}, validUntil, programme: draft,
+            maxCheckInAgeMs: recoveryHours === '' ? 0 : recoveryHours * 3600000,
+            priorLimits: base?.priorLimits || base?.exercises || {},
+            priorBlocks: base?.priorBlocks || base?.blocks || {},
+            priorValidUntil: base?.priorValidUntil ?? base?.validUntil ?? null,
+            legacySchedule: base?.legacySchedule || { week: s.week, dayPlan: s.dayPlan, dayPlanIds: s.dayPlanIds, queue: s.queue, rotation: s.rotation, programme: s.programme } } })
+      })
+      if (!readCoachProfile(useStore.getState().S, Date.now()).prescriptionRevisions.includes(id)) throw new Error('Programme was not saved.')
+      close()
+    } catch (err) { setError(err.message) }
+  }
+  return <div className="stack">
+    <h2>Rehabilitation programme</h2>
+    {profile.conflicts.includes('prescription') && <div role="alert"><p>Review the competing prescriptions before replacing them.</p>{state.fitnessCoachEvents.filter(event => revisions.includes(event.id)).map(event => <details key={event.id}><summary>{event.id}</summary><pre>{JSON.stringify(event.value, null, 2)}</pre></details>)}<label>Clinical revision to retain <select value={baseRevision} onChange={e => { setBaseRevision(e.target.value); setPreview(null) }}><option value="">Review and choose</option>{revisions.map(id => <option key={id} value={id}>{id}</option>)}</select></label></div>}
+    <label>Clinician instruction source <input value={draft.source} onChange={e => patch({ source: e.target.value })} /></label>
+    <label>Programme time zone <input value={draft.timeZone} onChange={e => patch({ timeZone: e.target.value })} /></label>
+    <label>Effective date <input type="date" value={draft.effectiveOn} onChange={e => patch({ effectiveOn: e.target.value, activationId: uid() })} /></label>
+    <label>Valid until (UTC date) <input type="date" value={until} onChange={e => { setUntil(e.target.value); setPreview(null) }} /></label>
+    <label>Confirmed recovery freshness (hours, blank if unknown) <input type="number" min="0" value={recoveryHours} onChange={e => { setRecoveryHours(e.target.value === '' ? '' : e.target.valueAsNumber); setPreview(null) }} /></label>
+    <label><input type="checkbox" checked={draft.hold} onChange={e => patch({ hold: e.target.checked })} /> Hold programme</label>
+    {draft.stages.map((stage, si) => <fieldset key={stage.id}>
+      <legend>Stage {si + 1}</legend>
+      <label>Stage name <input value={stage.label} onChange={e => editStage(si, { label: e.target.value })} /></label>
+      <label><input type="radio" name="stage" checked={draft.activeStage === stage.id} onChange={() => patch({ activeStage: stage.id, activationId: uid() })} /> Active stage</label>
+      {stage.blocks.map((block, bi) => <fieldset key={block.id}>
+        <legend>Block {bi + 1}</legend>
+        <label>Block name <input value={block.label} onChange={e => editBlock(si, bi, { label: e.target.value })} /></label>
+        <label>Routine or activity <select value={block.sport || block.routineId} onChange={e => {
+          const { sport, routineId, ...rest } = block
+          const link = e.target.value === 'cycling' ? { sport: 'cycling' } : { routineId: e.target.value }
+          editStage(si, { blocks: stage.blocks.map((b, i) => i === bi ? { ...rest, ...link, dose: null } : b) })
+        }}><option value="">Choose</option><option value="cycling">Cycling</option>{state.routines.filter(r => r.prog === 'off' && r.ex?.length && r.ex.every(ex => !ex.prog || ex.prog === 'off')).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+        <label>Cadence <select value={block.cadence} onChange={e => editBlock(si, bi, { cadence: e.target.value })}><option value="daily">Daily</option><option value="alternate">Alternate days</option></select></label>
+        <label>Independent anchor <input type="date" value={block.anchor} onChange={e => editBlock(si, bi, { anchor: e.target.value })} /></label>
+        <label><input type="checkbox" checked={block.dose !== null} onChange={e => editBlock(si, bi, { dose: e.target.checked ? block.sport ? { minutes: '' } : { exercises: (state.routines.find(r => r.id === block.routineId)?.ex || []).map(ex => ({ id: ex.id })) } : null })} /> Dose confirmed</label>
+        {block.dose && (block.sport ? <label>Minutes <input type="number" min="1" value={block.dose.minutes} onChange={e => editBlock(si, bi, { dose: { minutes: e.target.valueAsNumber } })} /></label> : block.dose.exercises?.map((ex, ei) => <div key={ei}>
+          <span>{exerciseNameFor(exOr(ex.id))}</span>{[['rows', 'Work rows'], ['reps', 'Reps'], ['seconds', 'Hold seconds'], ['kg', 'Load (kg)']].map(([key, label]) => <label key={key}>{label} <input type="number" min="0" value={ex[key] ?? ''} onChange={e => editBlock(si, bi, { dose: { exercises: block.dose.exercises.map((row, i) => i === ei ? { ...row, [key]: e.target.value === '' ? undefined : e.target.valueAsNumber } : row) } })} /></label>)}
+        </div>))}
+        <Button size="sm" onClick={() => editStage(si, { blocks: stage.blocks.filter((_, i) => i !== bi) })}>Remove block</Button>
+      </fieldset>)}
+      <Button size="sm" onClick={() => editStage(si, { blocks: [...stage.blocks, newBlock()] })}>Add block</Button>
+    </fieldset>)}
+    <Button size="sm" onClick={() => patch({ stages: [...draft.stages, newStage()] })}>Add stage</Button>
+    <label><input type="checkbox" checked={!!draft.transitionRule} onChange={e => patch({ transitionRule: e.target.checked ? { id: uid(), fromStage: draft.activeStage, toStage: '', authorised: false, source: '', periodDays: '', minimumRecoveryObservations: '', requiredToleranceSports: [] } : null })} /> Document transition rule</label>
+    {draft.transitionRule && <fieldset><legend>Transition authority</legend>
+      <label>From stage <select value={draft.transitionRule.fromStage} onChange={e => patch({ transitionRule: { ...draft.transitionRule, fromStage: e.target.value } })}>{draft.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.label}</option>)}</select></label>
+      <label>Next stage <select value={draft.transitionRule.toStage} onChange={e => patch({ transitionRule: { ...draft.transitionRule, toStage: e.target.value } })}><option value="">Choose</option>{draft.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.label}</option>)}</select></label>
+      <label>Rule source <input value={draft.transitionRule.source} onChange={e => patch({ transitionRule: { ...draft.transitionRule, source: e.target.value } })} /></label>
+      <label>Required completed period (days) <input type="number" min="1" value={draft.transitionRule.periodDays} onChange={e => patch({ transitionRule: { ...draft.transitionRule, periodDays: e.target.valueAsNumber } })} /></label>
+      <label>Required recovery observations <input type="number" min="1" value={draft.transitionRule.minimumRecoveryObservations} onChange={e => patch({ transitionRule: { ...draft.transitionRule, minimumRecoveryObservations: e.target.valueAsNumber } })} /></label>
+      {['walking', 'cycling'].map(sport => <label key={sport}><input type="checkbox" checked={draft.transitionRule.requiredToleranceSports.includes(sport)} onChange={e => patch({ transitionRule: { ...draft.transitionRule, requiredToleranceSports: e.target.checked ? [...draft.transitionRule.requiredToleranceSports, sport] : draft.transitionRule.requiredToleranceSports.filter(s => s !== sport) } })} /> {sport} tolerance required</label>)}
+      <label><input type="checkbox" checked={draft.transitionRule.authorised} onChange={e => patch({ transitionRule: { ...draft.transitionRule, authorised: e.target.checked } })} /> Clinician explicitly authorises automatic transition under these conditions</label>
+    </fieldset>}
+    {error && <p role="alert">{error}</p>}
+    <Button onClick={review}>Preview programme</Button>
+    {preview && <div role="status"><p>{preview.stage.label} · {preview.day} · {preview.status}</p><ul>{preview.occurrences.map(o => <li key={o.id}>{o.block.label} · {o.status}</li>)}</ul>
+      <p>{draft.timeZone} · Effective {draft.effectiveOn} · Valid until {until} UTC</p>
+      {draft.stages.map(stage => <div key={stage.id}><strong>{stage.label}{stage.id === draft.activeStage ? ' (active)' : ''}</strong><ul>{stage.blocks.map(block => <li key={block.id}>{block.label} · {block.cadence} · Anchor {block.anchor} · {block.dose === null ? 'Dose unconfirmed' : block.sport ? `${block.dose.minutes} minutes` : block.dose.exercises.map(ex => `${exerciseNameFor(exOr(ex.id))}: ${ex.rows} rows, ${ex.reps || ex.seconds + ' seconds'}, ${ex.kg} kg`).join('; ')}</li>)}</ul></div>)}
+      {draft.transitionRule && <p>Transition {draft.transitionRule.authorised ? 'authorised' : 'requires approval'} · {draft.transitionRule.periodDays} days · {draft.transitionRule.minimumRecoveryObservations} recovery observations · {draft.transitionRule.requiredToleranceSports.join(', ') || 'No separate tolerance sport recorded'} · {draft.transitionRule.source}</p>}
+      <p>Confirm this matches the clinician instructions. Linked routines lose their old weekly and rotation scheduling assignments. Any running fixed-week programme using them also ends. Their routines and actual records are retained. Coached launch is held until programme scheduling is supported. Ordinary workout logging remains available.</p>
+      <Button onClick={confirm}>Confirm programme</Button></div>}
+  </div>
+}

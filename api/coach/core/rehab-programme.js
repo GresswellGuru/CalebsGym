@@ -1,0 +1,134 @@
+import { validDate, offset } from './rehab-stage-review.js'
+
+const identifier = value => typeof value === 'string' && /^[\w-]{1,80}$/.test(value)
+const text = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 500
+const positive = value => Number.isFinite(value) && value > 0
+const uniqueIds = records => new Set(records.map(record => record?.id)).size === records.length
+
+export function programmeDay(timeZone, now) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+function validTransition(rule, stages) {
+  if (rule == null) return true
+  return identifier(rule.id) && stages.some(stage => stage.id === rule.fromStage)
+    && stages.some(stage => stage.id === rule.toStage) && rule.fromStage !== rule.toStage
+    && typeof rule.authorised === 'boolean' && text(rule.source)
+    && Number.isSafeInteger(rule.periodDays) && rule.periodDays > 0
+    && Number.isSafeInteger(rule.minimumRecoveryObservations) && rule.minimumRecoveryObservations > 0
+    && Array.isArray(rule.requiredToleranceSports) && rule.requiredToleranceSports.every(sport => ['walking', 'cycling'].includes(sport))
+}
+
+function validBlock(block) {
+  if (!block || !identifier(block.id) || !text(block.label) || !['daily', 'alternate'].includes(block.cadence)
+    || !validDate(block.anchor) || !(identifier(block.routineId) && block.sport == null
+      || block.sport === 'cycling' && block.routineId == null)) return false
+  if (block.dose === null) return true
+  if (block.sport) return positive(block.dose?.minutes)
+  return Array.isArray(block.dose?.exercises) && block.dose.exercises.length > 0 && uniqueIds(block.dose.exercises)
+    && block.dose.exercises.every(ex => ex && identifier(ex.id) && Number.isSafeInteger(ex.rows) && ex.rows > 0
+      && ((Number.isSafeInteger(ex.reps) && ex.reps > 0 && ex.seconds == null) || (positive(ex.seconds) && ex.reps == null)) && Number.isFinite(ex.kg) && ex.kg >= 0)
+}
+
+export function validProgramme(value) {
+  try { programmeDay(value?.timeZone, 0) } catch { return false }
+  return Boolean(typeof value?.timeZone === 'string' && validDate(value.effectiveOn) && identifier(value.activationId)
+    && text(value.source) && typeof value.hold === 'boolean' && Array.isArray(value.stages) && value.stages.length
+    && value.stages.every(stage => stage && identifier(stage.id) && text(stage.label) && Array.isArray(stage.blocks)
+      && stage.blocks.length && stage.blocks.every(validBlock) && uniqueIds(stage.blocks)) && uniqueIds(value.stages)
+    && value.stages.some(stage => stage.id === value.activeStage) && validTransition(value.transitionRule, value.stages))
+}
+
+function blockLinksValid(state, block) {
+  if (!block.routineId) return true
+  const routine = (state.routines || []).find(item => item.id === block.routineId)
+  if (!routine?.ex?.length || routine.prog !== 'off' || routine.ex.some(ex => ex.prog && ex.prog !== 'off')) return false
+  if (block.dose === null) return true
+  const ids = new Set(routine.ex.map(ex => ex.id))
+  return ids.size === block.dose.exercises.length && block.dose.exercises.every(ex => ids.has(ex.id))
+}
+
+export function programmeLinksValid(state, value) {
+  return validProgramme(value) && value.stages.every(stage => stage.blocks.every(block => blockLinksValid(state, block)))
+}
+
+export function calendarProgramme(value, revisionId, now, validUntil, state) {
+  if (!validProgramme(value)) return { status: 'invalid', occurrences: [] }
+  const day = programmeDay(value.timeZone, now)
+  const stage = value.stages.find(stage => stage.id === value.activeStage)
+  const status = value.hold ? 'held' : day < value.effectiveOn ? 'pending' : now >= validUntil ? 'expired' : 'active'
+  const occurrences = day < value.effectiveOn ? [] : stage.blocks.filter(block => {
+    const days = offset(day, block.anchor)
+    return days >= 0 && (block.cadence === 'daily' || days % 2 === 0)
+  }).map(block => {
+    const invalidLink = state && !blockLinksValid(state, block)
+    const held = status !== 'active' || block.dose === null || invalidLink
+    return { id: `${revisionId}:${value.activationId}:${block.id}:${day}`, blockId: block.id, block,
+      day, revisionId, activationId: value.activationId, status: held ? 'held' : 'due',
+      reason: status !== 'active' ? status : block.dose === null ? 'unknown-dose' : invalidLink ? 'invalid-block-link' : null }
+  })
+  return { status, day, stage, revisionId, activationId: value.activationId, occurrences }
+}
+
+// The calendar programme owns its linked routines. Remove only their old scheduling pointers;
+// routines and logged sessions remain available for ordinary user-directed actual logging.
+export function suppressProgrammeSchedule(state) {
+  const records = (Array.isArray(state.fitnessCoachEvents) ? state.fitnessCoachEvents : []).filter(event => event?.kind === 'prescription'
+    && event.epoch === (Number(state.resetAt) || 0))
+  const replaced = new Set(records.flatMap(event => Array.isArray(event.parents) ? event.parents : []))
+  const current = records.filter(event => !replaced.has(event.id))
+  const ids = new Set(current.flatMap(event =>
+    Array.isArray(event.value?.programme?.stages) ? event.value.programme.stages.flatMap(stage =>
+      Array.isArray(stage?.blocks) ? stage.blocks.map(block => block?.routineId).filter(Boolean) : []) : []))
+  if (!ids.size) return false
+  let changed = false
+  const run = state.programmes?.[state.programme?.id]
+  const runRoutines = [...(Array.isArray(run?.sequence) ? run.sequence : []), ...Object.values(run?.days || {}).flat()]
+  if (state.programme && runRoutines.some(id => ids.has(id))) {
+    state.programme = null
+    changed = true
+  }
+  const without = old => {
+    const list = Array.isArray(old) ? old : [old]
+    const next = list.filter(id => !ids.has(id))
+    if (next.length !== list.length) changed = true
+    return next
+  }
+  for (const [day, old] of Object.entries(state.week || {})) {
+    const list = without(old)
+    if (list.length === (Array.isArray(old) ? old.length : 1)) continue
+    state.week = { ...state.week }
+    if (list.length) state.week[day] = list
+    else delete state.week[day]
+  }
+  const from = current.filter(event => validProgramme(event.value?.programme) && Number.isFinite(event.at))
+    .map(event => [event.value.programme.effectiveOn, programmeDay(event.value.programme.timeZone, event.at)].sort()[0]).sort()[0]
+  for (const [day, old] of Object.entries(state.dayPlan || {})) {
+    if (from && day < from) continue
+    const existing = state.dayPlanIds?.[day]
+    const list = Array.isArray(existing) && existing[0] === old ? existing : [old]
+    const remaining = without(list)
+    if (remaining.length === list.length) continue
+    state.dayPlan = { ...state.dayPlan }
+    state.dayPlanIds = { ...state.dayPlanIds }
+    if (remaining.length) state.dayPlan[day] = remaining[0]
+    else delete state.dayPlan[day]
+    if (remaining.length > 1) state.dayPlanIds[day] = remaining
+    else delete state.dayPlanIds[day]
+  }
+  if (Array.isArray(state.queue?.ids)) {
+    const list = without(state.queue.ids)
+    if (list.length !== state.queue.ids.length) state.queue = list.length ? { ...state.queue, ids: list } : null
+  }
+  if (Array.isArray(state.rotation?.sequence)) {
+    const list = without(state.rotation.sequence)
+    if (list.length !== state.rotation.sequence.length) {
+      const previousAt = Number.isInteger(state.rotation.at) ? state.rotation.at : 0
+      const at = state.rotation.sequence.slice(0, previousAt).filter(id => !ids.has(id)).length
+      state.rotation = { ...state.rotation, sequence: list, at: list.length ? at % list.length : 0 }
+    }
+  }
+  return changed
+}

@@ -341,3 +341,25 @@ it('restores a brief manual activity from the native profile with the network of
     fetch.mockRestore()
   }
 }, 30000)
+
+it('restores persisted calendar programme while offline with held dose and stable occurrence', async () => {
+  await localPhone()
+  const initial = await freshStore()
+  await initial.getState().boot()
+  const { recordCoachEvent, readCoachProfile } = await import('../lib/fitness-coach/profile.js')
+  const at = Date.now(), day = new Date(at).toISOString().slice(0, 10)
+  const programme = { timeZone: 'UTC', effectiveOn: day, activeStage: 'one', activationId: 'activation', source: 'Synthetic', hold: false,
+    stages: [{ id: 'one', label: 'Stage one', blocks: [{ id: 'cycle', label: 'Independent cycle', sport: 'cycling', cadence: 'alternate', anchor: day, dose: null }] }] }
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'))
+  try {
+    initial.getState().update(s => recordCoachEvent(s, { id: 'calendar', kind: 'prescription', at, value: { exercises: {}, validUntil: at + 86400000, programme } }))
+    const before = readCoachProfile(initial.getState().S, at).programme
+    expect(before.occurrences[0]).toMatchObject({ status: 'held', id: `calendar:activation:cycle:${day}` })
+    await initial.getState().saveNow()
+    localStorage.clear()
+    const restarted = await freshStore()
+    await restarted.getState().boot()
+    expect(readCoachProfile(restarted.getState().S, at).programme).toEqual(before)
+    expect(fetch).not.toHaveBeenCalled()
+  } finally { fetch.mockRestore() }
+})

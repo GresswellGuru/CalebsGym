@@ -18,6 +18,12 @@ Use normal profile updates to append events. Competing clinical revisions block 
 
 The pinned upstream baseline had two reproducible StreakCalendar failures at a month boundary. Calendar code remains outside these changes. See the first-slice commit and onboarding history for full baseline checks.
 
+## Calendar rehabilitation programme (T02)
+
+A signed-in owner can open the programme editor from Home, enter clinician source, fixed time zone, effective and validity dates, stages, explicit independent anchors, linked progression-off routines, confirmed or unknown doses, holds and transition authority, review the preview, and confirm a versioned prescription revision. Existing clinical heads are reviewed before resolution. The current stage and today’s due/held blocks use the same persisted calendar function in Home and Personal HQ. Unknown or invalidated routine links are held. Prior limits, prior block dependencies, original expiry and displaced schedule context are retained within the revision. Incompatible old synced clients read empty exercise approvals, while ordinary actual logging remains available. The release must ensure old clients have upgraded or received the hold before activating real clinical programmes.
+
+T04 must consume `prescription.programme`, `programme.occurrences` and the preserved `priorLimits`, `priorBlocks`, `priorValidUntil` without weakening clinical caps or reviving expired approvals. Occurrence identity is `revisionId:activationId:blockId:programmeLocalDate`; the block dose is explicit or null (unknown), and `status` is due or held pending actual qualification. Programme revisions and transitions retain earlier actual attribution. The transition rule is a documented, explicitly authorised from/to stage, period and recovery/tolerance requirements; incomplete conditions must hold. T02 does not execute a calendar dose or transition. New coaching copy follows the existing English coaching UI until T10 localisation; real Android and live connector acceptance remain T12.
+
 ## Device and deployment acceptance
 
 Start with the [phone-only Android checklist](android-acceptance.md). Its local checks can run on the Galaxy S22 during travel. The connected checks below need the private laptop or Personal HQ.

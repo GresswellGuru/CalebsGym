@@ -1,3 +1,5 @@
+import { readCoachProfile } from '../lib/fitness-coach/profile.js'
+import { RehabProgramme } from '../components/RehabProgramme.jsx'
 import { AdaptiveWorkoutDoor } from '../components/AdaptiveWorkout.jsx'
 import TrainerNotice from '../components/TrainerNotice.jsx'
 import { lookOnStart } from '../components/WhatsNew.jsx'
@@ -58,6 +60,7 @@ export default function Home() {
   useEffect(() => { if (ready) lookOnStart(useStore.getState().S, () => nav('/settings/about')) }, [ready])
 
   const today = new Date()
+  const hasClinicalProgramme = !!readCoachProfile(S, today.getTime()).programme
   // A weekday can hold several routines. `todayRoutines` is the whole day; `routine` is the
   // first, kept for the one-routine glyph. The derived session name joins them (§9).
   const todayRoutines = effectiveRoutines(S, todayISO())
@@ -144,6 +147,7 @@ export default function Home() {
     if (S.active) nav('/workout')
     else if (doneToday) workoutDetailSheet(doneToday, againOpts())
     else if (todayRoutines.length) startOrPreview(effectiveRoutineIds(S, todayISO()))
+    else if (hasClinicalProgramme) startPickerSheet()
     else dayOverrideSheet(todayISO())
   }
   // A chip on the coach week's progress row starts that one routine, in any order. A session
@@ -166,6 +170,7 @@ export default function Home() {
       <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
     </div>
     <TrainerNotice />
+    <RehabProgramme state={S} />
 
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
@@ -185,7 +190,7 @@ export default function Home() {
         <div className="week">{strip}</div>
       </>}
       {/* The week's plan as a countdown (#753, lib/week-left.js): "2 of 4 left this week". */}
-      {left && <div className={'small dim wkleft' + (left.left > 0 ? '' : ' done')}>
+      {!hasClinicalProgramme && left && <div className={'small dim wkleft' + (left.left > 0 ? '' : ' done')}>
         {left.left > 0 ? tn('{0} of {1} left this week', '{0} of {1} left this week', left.left, left.of) : t('All done this week. Nice.')}
       </div>}
       {/* Once today's session is logged the row stops asking for it. The week strip already
@@ -231,7 +236,7 @@ export default function Home() {
             <div className="lbl2">{t('Today')}{todayOvr && routine && !doneToday ? ' · ' + t('rescheduled') : ''}</div>
             <div className="ttl">{S.active ? (editingSaved ? S.active.name : t('{0} (in progress)', S.active.name))
               : doneToday ? (doneToday.name ? t('{0} (done)', doneToday.name) : t('Workout done'))
-              : routine ? todayName : t('Rest day')}</div>
+              : routine ? todayName : hasClinicalProgramme ? 'Log an ordinary workout' : t('Rest day')}</div>
             {next && !doneToday && <div className="ss">{t('Next session: {0}, {1}', t(DAYN[next.weekday]), next.routine.name)}</div>}
           </div>
         </div>
@@ -268,7 +273,7 @@ export default function Home() {
     {/* December and January: the year in openGym is ready (lib/wrapped.js homeCardYear). */}
     {on('motivation') && <WrappedHomeCard S={S} />}
 
-    {!S.routines.length && !S.active && (
+    {!hasClinicalProgramme && !S.routines.length && !S.active && (
       <div className="card">
         <CardHead icon="calendar" title={t('Welcome!')} sub={t('Set up your weekly routine to get going, or grab a ready-made starter plan.')} />
         <Button variant="primary" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>

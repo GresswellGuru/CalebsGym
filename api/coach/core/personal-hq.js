@@ -54,8 +54,9 @@ function goalChange(state, change, now) {
   if (digest(before) === digest(after)) return invalid('The proposed goal already has those values.');
   // Targets remain subordinate to current clinical constraints. Leave prescribed goal targets
   // to the clinician review path, including when the prescription has expired.
-  if (before.exerciseIds?.some(id => Object.hasOwn(prescription?.exercises || {}, id)
-    && prescription.exercises[id]?.rehab !== undefined))
+  if (before.clinicianControlled || before.stimulus === 'rehab' || before.exerciseIds?.some(id =>
+    (prescription?.priorLimits ?? prescription?.exercises)?.[id]?.rehab !== undefined
+    || prescription?.programme?.stages?.some(stage => stage.blocks.some(block => block.dose?.exercises?.some(ex => ex.id === id)))))
     return fail(409, 'restriction-conflict', 'This goal includes prescribed rehabilitation. Review it through the clinician workflow.');
   return { index, before, after, goals: goals.map((goal, i) => i === index ? after : goal) };
 }

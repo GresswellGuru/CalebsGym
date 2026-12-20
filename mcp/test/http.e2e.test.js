@@ -284,6 +284,28 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     }
   })
 
+  test('persisted programme is visible through authenticated summary and survives a legacy write', async () => {
+    const headers = { Cookie: cookie(REHAB), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }
+    const state = (await (await fetch(apiBase + '/api/data', { headers })).json()).state
+    const now = Date.now(), day = new Date(now).toISOString().slice(0, 10)
+    recordCoachEvent(state, { kind: 'prescription', id: 'calendar', at: now, value: { exercises: {}, validUntil: now + 86400000,
+      programme: { timeZone: 'UTC', effectiveOn: day, activeStage: 'one', activationId: 'activation', source: 'Synthetic', hold: false,
+        stages: [{ id: 'one', label: 'Stage one', blocks: [{ id: 'daily', label: 'Daily rehab', routineId: 'daily', cadence: 'daily', anchor: day, dose: null }] }] } } })
+    const put = data => fetch(apiBase + '/api/data', { method: 'PUT', headers, body: JSON.stringify({ state: data, baseRev: data._rev, baseWid: data._wid }) })
+    expect((await put(state)).status).toBe(200)
+    const reader = await connect((await makeToken(REHAB, { fitness: 'view' })).token)
+    try {
+      const summary = await call(reader, 'fitness_summary')
+      expect(summary.programme).toMatchObject({ stage: { label: 'Stage one' }, day, occurrences: [{ id: `calendar:activation:daily:${day}`, status: 'held' }] })
+      const legacy = (await (await fetch(apiBase + '/api/data', { headers })).json()).state
+      delete legacy.fitnessCoachEvents
+      legacy.week = { 1: ['daily'] }
+      expect((await put(legacy)).status).toBe(200)
+      expect((await call(reader, 'fitness_summary')).programme).toEqual(summary.programme)
+      expect(stored(REHAB).week[1]).toBeUndefined()
+    } finally { await reader.close() }
+  })
+
   test('no token, a junk one or a paired session: 401 with a Bearer challenge', async () => {
     for (const h of [{}, { Authorization: 'Bearer ogt_nope' }, { Authorization: 'Bearer ' + session(A) }, { Authorization: 'Bearer ogt_' + 'a'.repeat(43) }]) {
       const r = await post(h)
