@@ -1,4 +1,5 @@
 import { mergeFitnessEvents } from './fitness-events.js'
+import { calendarProgramme, programmeLinksValid, suppressProgrammeSchedule } from './rehab-programme.js'
 
 const kinds = ['goals', 'personalGoals', 'prescription', 'checkIn']
 const epochOf = state => Number(state.resetAt) || 0
@@ -49,7 +50,8 @@ export function recordCoachEvent(state, { kind, value, id, at, resolves = [], pr
   if (!kinds.includes(kind) || typeof id !== 'string' || !id || !Number.isFinite(at)
     || (kind === 'checkIn' && !checkInValid(value))
     || (['goals', 'personalGoals'].includes(kind) && !Array.isArray(value))
-    || (kind === 'prescription' && (!value?.exercises || !Number.isFinite(value.validUntil))))
+    || (kind === 'prescription' && (!value?.exercises || !Number.isFinite(value.validUntil)
+      || (value.programme !== undefined && (!programmeLinksValid(state, value.programme) || Object.keys(value.exercises).length)))))
     throw new Error('Invalid fitness coach record')
   const events = eventsOf(state)
   if (events.some(event => event.id === id)) throw new Error('Fitness coach event ID already exists')
@@ -63,6 +65,7 @@ export function recordCoachEvent(state, { kind, value, id, at, resolves = [], pr
   state.fitnessCoachEvents = mergeFitnessEvents(epochOf(state), events, [
     { kind, id, at, parents, epoch: epochOf(state), value, ...(provenance ? { provenance } : {}) },
   ])
+  if (kind === 'prescription' && value.programme) suppressProgrammeSchedule(state)
 }
 
 export function readCoachProfile(state, now) {
@@ -79,7 +82,12 @@ export function readCoachProfile(state, now) {
   else if (!observation) status = 'missing'
   else if (!Number.isFinite(at) || at > now || !(Number.isFinite(maxAge) && maxAge > 0) || now - at >= maxAge) status = 'stale'
   else if (!checkInValid(observation) || observation.pain === null || observation.swelling === 'unknown') status = 'unknown'
+  const programme = prescription?.programme
+    ? calendarProgramme(prescription.programme, current.prescription[0].id, now, prescription.validUntil, state)
+    : conflicts.includes('prescription') && current.prescription.some(event => event.value?.programme)
+      ? { status: 'conflict', occurrences: [] } : null
   return {
+    ...(programme ? { programme } : {}),
     goals: value('goals'), personalGoals: value('personalGoals'), prescription, conflicts, recovery: { status, at, observation },
     prescriptionRevisions: current.prescription.map(event => event.id),
   }

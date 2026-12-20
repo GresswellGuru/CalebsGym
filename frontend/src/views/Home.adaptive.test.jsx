@@ -372,6 +372,47 @@ it('imports the Android acceptance backup and launches its protected workout off
   expect(fetch).not.toHaveBeenCalled()
 })
 
+it('signed-in owner can preview and confirm a held programme from Home', () => {
+  seed()
+  act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  mount()
+  click('Set rehabilitation programme')
+  const field = (label, value) => {
+    const node = [...host.querySelectorAll('label')].find(el => el.firstChild?.textContent.trim() === label)?.querySelector('input,select')
+    expect(node).toBeTruthy()
+    act(() => {
+      const proto = node.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(node, value)
+      node.dispatchEvent(new Event(node.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+    })
+  }
+  field('Clinician instruction source', 'Synthetic reviewed instructions')
+  const day = new Date().toISOString().slice(0, 10)
+  field('Effective date', day)
+  field('Independent anchor', day)
+  field('Valid until (UTC date)', '2099-01-01')
+  field('Stage name', 'Synthetic Stage')
+  field('Block name', 'Synthetic Cycle')
+  field('Routine or activity', 'cycling')
+  click('Preview programme')
+  expect(host.textContent).toContain('Synthetic Stage')
+  click('Confirm programme')
+  expect(host.textContent).toContain('Synthetic Cycle · held (dose unconfirmed)')
+  const events = useStore.getState().S.fitnessCoachEvents
+  const programme = events.find(e => e.value?.programme)
+  expect(programme.value.exercises).toEqual({})
+  expect(programme.value.programme.source).toBe('Synthetic reviewed instructions')
+  click('Review rehabilitation programme')
+  field('Stage name', 'Synthetic Stage revised')
+  click('Preview programme')
+  click('Confirm programme')
+  expect(host.textContent).toContain('Synthetic Stage revised')
+  const revised = useStore.getState().S.fitnessCoachEvents.find(e => e.value?.programme?.stages[0].label === 'Synthetic Stage revised')
+  expect(revised.parents).toEqual([programme.id])
+  expect(revised.value.programme.activationId).toBe(programme.value.programme.activationId)
+})
+
 it('updates the initial preview when travel equipment changes and retains restrictions at launch', () => {
   seed()
   mount()

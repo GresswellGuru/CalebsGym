@@ -97,6 +97,31 @@ it('credits one completed workout to every linked goal once, even with repeated 
   expect(plan(state).entries.map(entry => entry.id)).toEqual(['0289'])
 })
 
+it('retains a calendar programme and schedule suppression through concurrent clinical edits and legacy writes', () => {
+  const original = base()
+  original.routines = [{ id: 'clinical', prog: 'off', ex: [{ id: '0025' }] }, { id: 'ordinary', ex: [] }]
+  original.week = { 5: ['clinical', 'ordinary'] }
+  const programme = { timeZone: 'Australia/Melbourne', effectiveOn: '2026-11-06', activationId: 'activation',
+    activeStage: 'first', source: 'Synthetic', hold: false, stages: [{ id: 'first', label: 'First stage', blocks: [
+      { id: 'daily', label: 'Daily rehab', cadence: 'daily', anchor: '2026-11-06', routineId: 'clinical', dose: null },
+    ] }] }
+  const left = add(structuredClone(original), 'prescription', { ...prescription, exercises: {}, programme }, 'calendar')
+  expect(left.week[5]).toEqual(['ordinary'])
+  expect(plan(left).entries).toEqual([])
+  expect(readCoachProfile(left, now).programme).toMatchObject({ stage: { label: 'First stage' }, occurrences: [{ status: 'held' }] })
+  const old = { ...structuredClone(original), workouts: [{ id: 'old-actual', d: '2026-11-06' }], fitnessCoachEvents: undefined }
+  const stored = stampPut(left, old, { stamped: true })
+  expect(stored.week[5]).toEqual(['ordinary'])
+  expect(stored.workouts).toContainEqual(expect.objectContaining({ id: 'old-actual' }))
+  expect(readCoachProfile(stored, now).programme).toEqual(readCoachProfile(left, now).programme)
+  const right = add(structuredClone(original), 'prescription', prescription, 'legacy-concurrent')
+  const merged = mergeStates(left, right)
+  expect(readCoachProfile(merged, now).programme.status).toBe('conflict')
+  expect(merged.week[5]).toEqual(['ordinary'])
+  expect(plan(merged).entries).toEqual([])
+  expect(merged.routines.map(r => r.id)).toEqual(['clinical', 'ordinary'])
+})
+
 it('uses available travel equipment without changing the saved gym', () => {
   const state = add(base(), 'checkIn', { pain: 2, swelling: 'same' }, 's')
   const before = structuredClone(state)

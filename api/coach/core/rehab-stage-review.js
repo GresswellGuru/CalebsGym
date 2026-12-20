@@ -2,9 +2,9 @@ import { eligibleEvidence, measuredWork } from './evidence.js';
 // Calendar dates, not elapsed training sessions, govern the alternate-day cadence.
 // This is a review, never a prescription, clearance, or mutation of the native plan.
 const DAY = 86400000;
-const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+export const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
-const offset = (date, anchor) => (Date.parse(date) - Date.parse(anchor)) / DAY;
+export const offset = (date, anchor) => (Date.parse(date) - Date.parse(anchor)) / DAY;
 const plus = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 const routineIds = workout => Array.isArray(workout.routineIds) ? workout.routineIds : [workout.routineId];
 

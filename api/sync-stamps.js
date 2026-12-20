@@ -1,4 +1,5 @@
 import { preserveEvidenceAudit } from './coach/core/evidence.js';
+import { suppressProgrammeSchedule } from './coach/core/rehab-programme.js';
 import { mergeFitnessEvents } from './coach/core/fitness-events.js';
 
 // The server's half of the sync stamps. Hand-copied (not imported) from
@@ -642,6 +643,7 @@ export function stampPut(cur, next, { overRead = false, stamped = false, now = D
     if (before != null && content(next) !== before) report.changed = true;
   }
   keepHeld(next, t);
+  if (suppressProgrammeSchedule(next) && report) report.changed = true;
   if (cur && !reset) notePrior(cur, next);
   return next;
 }

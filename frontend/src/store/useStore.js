@@ -14,6 +14,7 @@ import { initHealthSync, syncHealth, readHealth } from '../lib/health-sync.js'
 import { refillIfComplete } from '../lib/rotation.js'
 import { liftLegacy } from '../lib/sync-legacy.js'
 import { markPutBack } from '../lib/gym-marker.ts'
+import { suppressProgrammeSchedule } from '../../../api/coach/core/rehab-programme.js'
 import { mergeStates, localExtras, stampChange, highestStamp, stampRestore, stampReplace, inUnitOf, keepReset, resetIdsOf, mergeResetIds, entryKey } from '../lib/sync-merge.ts'
 import { convertStateUnit } from '../lib/units.js'
 import { pendingRefCount, settleMedia, loadPending } from '../lib/media-owed.js'
@@ -1639,6 +1640,7 @@ export const useStore = create((set, get) => {
       const prevJson = import.meta.env?.MODE === 'test' ? JSON.stringify(prev) : null
       const draft = draftOf(prev)
       mut(draft.S)
+      suppressProgrammeSchedule(draft.S)
       const S = draft.done()
       if (source !== coachedAdaptation && !coachedEditAllowed(prev, S, Date.now())) return false
       // The stamps below write the change's records into these two maps in place (stampDeletions,

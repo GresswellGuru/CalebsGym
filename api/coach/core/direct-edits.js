@@ -19,7 +19,10 @@ export function directEdit(next, body, { now, provenance, id }) {
   const { goals, personalGoals, prescription, conflicts } = readCoachProfile(next, now);
   if (conflicts.includes('prescription') || conflicts.includes('goals') || conflicts.includes('personalGoals'))
     return reject('Resolve competing clinical or goal records first.', 409);
-  const protectedId = exerciseId => prescription?.exercises?.[exerciseId]?.rehab !== undefined;
+  const protectedId = exerciseId => (prescription?.priorLimits ?? prescription?.exercises)?.[exerciseId]?.rehab !== undefined
+    || prescription?.programme?.stages?.some(stage => stage.blocks.some(block =>
+      block.dose?.exercises?.some(ex => ex.id === exerciseId)
+      || next.routines?.find(routine => routine.id === block.routineId)?.ex?.some(ex => ex.id === exerciseId)));
   const protectedGoal = goal => goal?.exerciseIds?.some(protectedId) || goal?.clinicianControlled || goal?.stimulus === 'rehab';
   if (body.action === 'save-goal') {
     const numeric = goals || [];

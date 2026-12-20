@@ -1,4 +1,5 @@
 import { preserveEvidenceAudit } from '../../../api/coach/core/evidence.js'
+import { suppressProgrammeSchedule } from '../../../api/coach/core/rehab-programme.js'
 import { mergeFitnessEvents } from '../../../api/coach/core/fitness-events.js'
 
 /* Two copies of the account state, one merged copy.
@@ -1029,6 +1030,7 @@ export function mergeStates(a0: SyncDoc | null | undefined, b0: SyncDoc | null |
   applyExerciseMerges(out)
   // A gym's lists, entry by entry where both copies say when theirs was edited (#1723).
   if (!prefer) mergeGymLists(out, n, o)
+  suppressProgrammeSchedule(out)
   return out
 }
 
