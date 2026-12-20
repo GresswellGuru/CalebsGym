@@ -412,3 +412,31 @@ it('signed-in owner can preview and confirm a held programme from Home', () => {
   expect(revised.parents).toEqual([programme.id])
   expect(revised.value.programme.activationId).toBe(programme.value.programme.activationId)
 })
+
+it('updates the initial preview when travel equipment changes and retains restrictions at launch', () => {
+  seed()
+  mount()
+  click('Adaptive workout')
+  click('Generate workout')
+  const bench = host.querySelector('input[aria-label="adjustable bench"]')
+  act(() => bench.click())
+  expect(button('Start workout')).toBeUndefined()
+  click('Generate workout')
+  expect([...host.querySelectorAll('[data-coach-exercise]')].map(el => el.dataset.coachExercise)).toEqual(['0025'])
+  click('Start workout')
+  expect(useStore.getState().S.active.coach.unavailable).toEqual(['adjustable bench'])
+})
+
+it('asks for another preview when a new recovery observation arrives with the same planned rows', () => {
+  seed()
+  mount()
+  click('Adaptive workout')
+  click('Generate workout')
+  expect(button('Start workout')).toBeTruthy()
+  act(() => useStore.getState().update(s => recordCoachEvent(s, {
+    id: 'new-observation', kind: 'checkIn', at: Date.now(), value: { pain: 1, swelling: 'same' },
+  })))
+  click('Start workout')
+  expect(host.textContent).toContain('Generate a new preview')
+  expect(useStore.getState().S.active).toBeNull()
+})

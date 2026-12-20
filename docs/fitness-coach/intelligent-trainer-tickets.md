@@ -1,6 +1,6 @@
 # Intelligent personal trainer — build backlog
 
-Status: approved 20 December 2026. T01 implemented and independently approved; T02–T12 pending implementation. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
+Status: approved 20 December 2026. T01 implemented and independently approved; T07 integrated and verified; other ticket statuses are recorded below. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
 
 ## Order and integration rules
 
@@ -67,6 +67,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 - Compatibility: existing clinical profiles without conditional rule cannot auto-advance; old client must not erase stage/hold or silently widen constraints; verify mixed-version upgrade and reject incompatible coached changes while retaining ordinary logging. Done when automatic and explicit paths share the same hard constraints and auditable state; no duplicate transition and no extra permission beyond justified operation.
 
 ## T07 — Adjust initial recommendation to available time and equipment
+
+**Status: integrated and verified (20 December 2026), pending independent review.** Baseline `f0e907b5924b07cb870b4f3ef82f50be69ec26c7`. Shared planner accepts an optional `unavailable` list of equipment names, applies it to native initial preview, guarded launch, remaining-work adaptation and MCP recommendations, and retains the choices on the active workout only. Approved equipment-free alternatives and deferred prescribed doses use existing planning rules. New recovery observations invalidate a prior preview even when its rows match. Planner red regression failed on the baseline; native planner, Home and durability tests 70/70, MCP full suite 221/221 and final HTTP suite 13/13, typecheck, locale and plain-Node MCP import checks passed. Integration code tip `cef2faf7fc59fbbd5f6cb63f6247a0b06855d884` also binds the reviewed requested minutes even when planned rows would match. On the integration branch the native suite passed 70/70, nearby equipment and session-builder suite 67/67, full MCP suite 221/221, typecheck, locale and plain-Node import checks passed. Browser/device release acceptance remains T10/T12. No deployment or live changes.
 
 - Outcome/problem: user can request a useful session while travelling or short on time without editing routine/gym configuration.
 - Dependencies: T01; coordinate planner interface with T04 and T10.

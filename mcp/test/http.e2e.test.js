@@ -161,6 +161,7 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect(await call(reader, 'recommend_workout', plan)).toMatchObject({
         unit: 'kg', workout: { entries: [{ id: '0025', name: 'barbell bench press' }] },
       })
+      expect((await call(reader, 'recommend_workout', { ...plan, unavailable: ['barbell'] })).workout.entries).toEqual([])
       const base = { revision: summary.revision, wid: summary.wid }
       const log = { ...base, requestId: 'synthetic-ride', activity: { d: day, sport: 'ride', at: now - 30 * 60000, min: 25, effort: 'hard' } }
       const receipt = await call(logger, 'log_activity', log)

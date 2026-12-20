@@ -238,6 +238,13 @@ it('restores coach inputs offline, then launches and records through the native 
     startCoachedSession({ minutes: 1 }, { onBlocked })
     expect(onBlocked).toHaveBeenCalledWith('no-safe-session')
     expect(store.getState().S.active).toBeNull()
+    const { planFromProfile } = await import('../lib/fitness-coach/plan.js')
+    const { todayISO } = await import('../lib/format.ts')
+    const day = todayISO()
+    const review = planFromProfile(store.getState().S, { now: Date.now(), day, minutes: 15 })
+    startCoachedSession({ minutes: 30, preview: { ...review, day, unit: store.getState().S.unit, requestedMinutes: 15 } }, { onBlocked })
+    expect(onBlocked).toHaveBeenLastCalledWith('preview-changed')
+    expect(store.getState().S.active).toBeNull()
     startCoachedSession({ minutes: 15 })
     const active = store.getState().S.active
     expect(active.entries.map(e => e.id)).toEqual(['0025'])

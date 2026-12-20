@@ -24,6 +24,10 @@ A signed-in owner can open the programme editor from Home, enter clinician sourc
 
 T04 must consume `prescription.programme`, `programme.occurrences` and the preserved `priorLimits`, `priorBlocks`, `priorValidUntil` without weakening clinical caps or reviving expired approvals. Occurrence identity is `revisionId:activationId:blockId:programmeLocalDate`; the block dose is explicit or null (unknown), and `status` is due or held pending actual qualification. Programme revisions and transitions retain earlier actual attribution. The transition rule is a documented, explicitly authorised from/to stage, period and recovery/tolerance requirements; incomplete conditions must hold. T02 does not execute a calendar dose or transition. New coaching copy follows the existing English coaching UI until T10 localisation; real Android and live connector acceptance remain T12.
 
+## Initial session equipment adjustment (T07)
+
+The Adaptive workout equipment checklist changes temporary availability for a single session. Personal HQ can pass the same `unavailable` equipment-name list in `recommend_workout`. The planner excludes those exercises and dependent work using existing clinical bounds and prescription timing. Native launch revalidates budget, equipment, recovery and the proposed rows, and the running session retains its temporary equipment exclusions for adaptation. The integrated code tip is `cef2faf7fc59fbbd5f6cb63f6247a0b06855d884`; native 70/70, nearby equipment/session-builder 67/67, MCP 221/221, typecheck, locale and plain-Node import checks passed. Independent review and release acceptance remain pending. This change requires no private configuration or gym profile migration.
+
 ## Device and deployment acceptance
 
 Start with the [phone-only Android checklist](android-acceptance.md). Its local checks can run on the Galaxy S22 during travel. The connected checks below need the private laptop or Personal HQ.
