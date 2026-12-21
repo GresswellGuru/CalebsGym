@@ -1,5 +1,6 @@
 // Polish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Jakość ruchu",
   "Excluded from training evidence": "Wykluczono z danych treningowych",
   "Exclude from training evidence": "Wyklucz z danych treningowych",
   "Classification": "Klasyfikacja",

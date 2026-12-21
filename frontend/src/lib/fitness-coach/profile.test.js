@@ -131,3 +131,10 @@ it('uses available travel equipment without changing the saved gym', () => {
   expect(state).toEqual(before)
   expect(planFromProfile(state, request).entries[0].id).toBe('0025')
 })
+
+it('recommends an approved opportunity from persisted qualitative goals without a numeric target', () => {
+  const state = add({ unit: 'kg', workouts: [], routines: [] }, 'prescription', { ...prescription, validUntil: now + 3600000 }, 'p')
+  add(state, 'personalGoals', [{ label: 'Comfortable movement', metric: 'qualitative', exerciseIds: ['0025'], priority: 2 }], 'quality')
+  add(state, 'checkIn', { pain: 0, swelling: 'same' }, 's')
+  expect(plan(state).entries.map(entry => entry.id)).toEqual(['0025'])
+})

@@ -1,5 +1,6 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Movement quality": "کیفیت حرکت",
   "Excluded from training evidence": "از شواهد تمرین حذف شده",
   "Exclude from training evidence": "حذف از شواهد تمرین",
   "Classification": "طبقه‌بندی",

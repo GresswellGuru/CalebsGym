@@ -1,5 +1,6 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "움직임의 질",
   "Excluded from training evidence": "훈련 증거에서 제외됨",
   "Exclude from training evidence": "훈련 증거에서 제외",
   "Classification": "분류",

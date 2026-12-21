@@ -284,6 +284,10 @@ test('retrospective weeks use historical rehab, preserve uncertain activity, and
   const day = 86400000;
   const from = '2026-11-01', to = '2026-11-07';
   const initial = (await h.call('GET', '/api/data', { headers: owner })).body.state;
+  initial.workouts = [...(initial.workouts || []), { id: 'side-observation', d: '2026-11-05', start: start + 4 * day, end: start + 4 * day + 60000,
+    entries: [{ id: '0025', sets: [{ sid: 'synthetic-side', w: 10, r: 10, done: true,
+      sides: { L: { w: 10, r: 5, done: true, rangeOfMotionDeg: 75, movementQuality: 'Controlled' },
+        R: { w: 10, r: 5, done: true, rangeOfMotionDeg: 90 } } }] }] }];
   const makeRule = id => ({ validUntil: start + 30 * day, exercises: {
     [id]: { minWorkRows: 2, maxRows: 2, maxKg: 10, maxReps: 8,
       rehab: { startsAt: start, intervalHours: 24, windowHours: 3, reps: 8 } }
@@ -355,12 +359,17 @@ test('retrospective weeks use historical rehab, preserve uncertain activity, and
   assert.deepEqual(afterRejection.activities, history.activities);
   assert.deepEqual(afterRejection.workouts, history.workouts);
   correction.operations.push({ ...correctReps, changes: { r: 8 } });
+  correction.operations.push({ kind: 'correct-workout', id: 'side-observation', entry: 0, row: 0, side: 'L',
+    changes: { rangeOfMotionDeg: 95, movementQuality: null } });
   assert.equal((await post(correct, correction)).status, 200);
   const revised = (await post(read, { action: 'history', from, to })).body;
   assert.equal(revised.activities.find(activity => activity.id === history.activities[0].id).min, 35);
   assert.equal(revised.workouts.length, history.workouts.length);
   assert.equal(revised.workouts.find(workout => workout.id === reported.id).entries[0].sets[0].rangeOfMotionDeg, 85);
   assert.deepEqual(revised.workouts.find(workout => workout.id === repWorkout.id).entries[0].sets[0], { r: 8, done: true });
+  const sides = revised.workouts.find(workout => workout.id === 'side-observation').entries[0].sets[0].sides;
+  assert.deepEqual(sides.L, { w: 10, r: 5, done: true, rangeOfMotionDeg: 95 });
+  assert.deepEqual(sides.R, { w: 10, r: 5, done: true, rangeOfMotionDeg: 90 });
 
   assert.deepEqual(revised.workouts.find(workout => workout.id === reported.id).corrections[0].before, { rangeOfMotionDeg: 81 });
   assert.deepEqual(revised.activities.find(activity => activity.id === history.activities[0].id).corrections[0].before, { min: history.activities[0].min });

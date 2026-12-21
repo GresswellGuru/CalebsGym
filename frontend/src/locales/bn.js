@@ -1,5 +1,6 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "নড়াচড়ার গুণমান",
   "Excluded from training evidence": "প্রশিক্ষণের প্রমাণ থেকে বাদ",
   "Exclude from training evidence": "প্রশিক্ষণের প্রমাণ থেকে বাদ দিন",
   "Classification": "শ্রেণিবিভাগ",

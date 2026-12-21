@@ -4,6 +4,7 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Movement quality": "Qualidade do movimento",
   "Excluded from training evidence": "Excluído das evidências de treino",
   "Exclude from training evidence": "Excluir das evidências de treino",
   "Classification": "Classificação",

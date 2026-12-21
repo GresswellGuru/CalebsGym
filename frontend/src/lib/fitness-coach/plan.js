@@ -1,3 +1,6 @@
+import { modeProgression } from './mode-progression.js'
+import { validQualitativeGoal } from '../../../../api/coach/core/qualitative-goals.js'
+import { linkedOpportunity, participated, qualitativeProgress } from './qualitative.js'
 import { calendarProgress } from './calendar-rehab.js'
 import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 import { requiredEquipment } from '../equipment.js'
@@ -16,7 +19,7 @@ import { LB_TO_KG } from '../recovery.ts'
 import { REP_HOLD_BACK, REP_HOLD_MAX, repHoldOf } from '../rep-hold.ts'
 import { defaultConfig } from '../history.ts'
 import { activityContext, activityCredit } from './activity.ts'
-import { combineCredit, metresOf, metricNames, secondsOf, workoutCredit } from './metrics.js'
+import { combineCredit, metresOf, metricNames, measuredGoalActuals, secondsOf, workoutCredit } from './metrics.js'
 
 const DAY = 86400000
 const empty = reason => ({ entries: [], minutes: 0, reason })
@@ -26,6 +29,7 @@ function goalCoverage(state, goal, now, active, configured) {
   const metric = goal.metric ?? 'sessions'
   const seen = new Set()
   let coverage = 0
+  const measurements = {}
   for (const workout of [active, ...(state.workouts || [])]) {
     if (!eligibleEvidence(workout) || !workout?.id || seen.has(workout.id)) continue
     const datedReport = workout.reported === true && workout.start == null && workout.end == null
@@ -34,8 +38,9 @@ function goalCoverage(state, goal, now, active, configured) {
     if (!inWindow) continue
     seen.add(workout.id)
     coverage = combineCredit(metric, coverage, workoutCredit(workout.entries, goal, state.unit, configured))
+    measuredGoalActuals(workout.entries, goal, configured, measurements)
   }
-  return { coverage, credited: metric === 'sessions' && eligibleEvidence(active) && active?.start >= since && active.start <= now
+  return { coverage, measurements, credited: metric === 'sessions' && eligibleEvidence(active) && active?.start >= since && active.start <= now
     && workoutCredit(active.entries, goal, state.unit, configured) > 0 }
 }
 
@@ -49,21 +54,23 @@ function validGoal(goal, target) {
 }
 
 function coverageOf(state, goal, now, active, configured, activity) {
-  const { coverage, credited } = goalCoverage(state, goal, now, active, configured)
+  const { coverage, credited, measurements } = goalCoverage(state, goal, now, active, configured)
   return {
     coverage: combineCredit(goal.metric ?? 'sessions', coverage, activity),
-    credited,
+    credited, measurements,
   }
 }
 
 export function goalProgress(state, goals, prescription, now) {
   const activities = activityContext(state, now)
   return (Array.isArray(goals) ? goals : []).map((goal, index) => {
-    if (goal?.metric === 'qualitative') return { ...goal, index, assessment: 'manual' }
+    if (goal?.metric === 'qualitative') return validQualitativeGoal(goal)
+      ? { ...goal, index, ...qualitativeProgress(state, goal, now, activities, prescription?.exercises ?? {}) } : { index, invalid: true }
     if (!validGoal(goal, goal?.ideal)) return { index, invalid: true }
-    const { coverage } = coverageOf(state, goal, now, null, prescription?.exercises ?? {}, activityCredit(activities, goal, now))
+    const { coverage, measurements } = coverageOf(state, goal, now, null, prescription?.exercises ?? {}, activityCredit(activities, goal, now))
     return {
       ...goal, index, coverage,
+      ...(Object.hasOwn(measurementMetric, goal.metric) ? { measurements: { field: measurementMetric[goal.metric], ...measurements } } : {}),
       minimumRemaining: Math.max(0, (goal.minimum ?? 0) - coverage),
       idealRemaining: Math.max(0, (goal.ideal ?? 0) - coverage),
     }
@@ -83,8 +90,8 @@ function coachConfig(ex, cfg, limits, state) {
   ) }
 }
 
-function assessEntry(state, cfg, limits, day, remaining, dose) {
-  if (!limits || (limits.measurement != null && (!measurementFields.includes(limits.measurement) || cfg.side))
+function assessEntry(state, cfg, limits, day, remaining, dose, now) {
+  if (!limits || (limits.measurement != null && !measurementFields.includes(limits.measurement))
     || !['kg', 'lb'].includes(state.unit)
     || !['reps', 'time', 'distance', 'cardio'].includes(cfg.mode)
     || (cfg.side && !['reps', 'time'].includes(cfg.mode))
@@ -109,12 +116,17 @@ function assessEntry(state, cfg, limits, day, remaining, dose) {
   if (assisted) cfg = { ...cfg, assisted: true, weight: Math.max(limits.assistanceKg, limits.minAssistanceKg) / kg }
   const workouts = limits.measurement == null ? state.workouts : (state.workouts || []).map(workout => ({
     ...workout, entries: (workout.entries || []).map(entry => entry.id === cfg.id
-      && (entry.sets || []).some(row => row.done && !measurementAllowsProgression(row, limits))
+      && (entry.sets || []).some(row => hasCompletedWork(row) && !measurementAllowsProgression(row, limits))
       ? { ...entry, noProg: true } : entry),
   }))
   const snapshot = { ...state, workouts, active: { d: day } }
-  let noProg = limits.allowProgression !== true || limits.reduced === true || !!dose || (limits.measurement != null && limits.progressionMinimum == null) || (cfg.mode !== 'reps' && cfg.mode !== 'time')
-  let entry = buildPlannedEntry(snapshot, cfg, null, { noProg })
+  const blocked = limits.allowProgression !== true || limits.reduced === true || !!dose
+    || (limits.measurement != null && limits.progressionMinimum == null)
+  const modeRule = !blocked && ['distance', 'cardio'].includes(cfg.mode) ? modeProgression(state, cfg, limits, now) : null
+  let noProg = blocked || (!modeRule && cfg.mode !== 'reps' && cfg.mode !== 'time')
+  if (modeRule) cfg = modeRule.cfg
+  let entry = buildPlannedEntry(snapshot, cfg, null, { noProg: noProg || !!modeRule })
+  if (modeRule) entry = { ...entry, plan: { policy: 'linear', kind: modeRule.kind, reason: modeRule.reason } }
   if (limits.reducedKg != null) {
     const workingLoad = Math.max(0, ...entry.sets.filter(row => !isWarmupRow(row)).map(row => row.w || 0))
     noProg = true
@@ -202,6 +214,7 @@ function assessEntry(state, cfg, limits, day, remaining, dose) {
   const target = { ...built.target,
     ...(limits.stimulus != null ? { coachStimulus: limits.stimulus } : {}),
     ...(limits.measurement != null ? { measurement: limits.measurement } : {}),
+    ...(modeRule && !noProg ? { coachProgression: modeRule.policy, coachProgressionBaseline: modeRule.baseline, coachProgressionMinRows: modeRule.minRows } : {}),
     ...(dose?.occurrence ? { calendarOccurrence: dose.occurrence } : {}),
   }
   return { entry: { id: cfg.id, ...built, target, sets, ...(noProg || deload ? { noProg: true } : {}) }, minutes }
@@ -210,7 +223,6 @@ function assessEntry(state, cfg, limits, day, remaining, dose) {
 export function planWorkout(state, { now, day, minutes, goals, prescription, remaining, prescribedExercises, unavailable = [], calendar }) {
   if (!Number.isFinite(now) || !Array.isArray(goals) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || !Number.isFinite(minutes) || minutes <= 0)
     return empty('invalid-request')
-  goals = goals.filter(goal => goal?.metric !== 'qualitative')
   if (!prescription?.exercises) return empty('approval-unavailable')
   const configured = prescribedExercises || prescription.exercises
   const rules = readRehabRules({ ...prescription, exercises: configured })
@@ -236,10 +248,26 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
   if (!Number.isFinite(prescription.validUntil) || now >= prescription.validUntil)
     return { ...empty('approval-unavailable'), ...report([]) }
   const priorities = new Map()
+  const qualitativeIds = new Set()
   const terms = new Set()
   const outstanding = []
   let deferredMinimums = 0
   for (const [index, goal] of goals.entries()) {
+    if (goal?.metric === 'qualitative') {
+      if (!validQualitativeGoal(goal)) return empty('invalid-request')
+      if (participated(goal, active, configured)) continue
+      outstanding.push({ goal, qualitative: true })
+      for (const term of goal.muscles || []) terms.add(term)
+      for (const id of new Set(goal.exerciseIds || [])) {
+        if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id) || calendar?.linked.has(id)
+          || !linkedOpportunity(goal, { id }, configured)) continue
+        const score = priorities.get(id) || { minimum: 0, ideal: 0 }
+        score.ideal += goal.priority ?? 1
+        qualitativeIds.add(id)
+        priorities.set(id, score)
+      }
+      continue
+    }
     if (!validGoal(goal, goal?.target)) return empty('invalid-request')
     const minimum = goal.minimum ?? 0
     const { coverage, credited } = coverageOf(state, goal, now, active, configured, activityCredits[index])
@@ -263,7 +291,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
   if (remaining) for (const [id, minimum] of remaining.minimums) {
     if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id) || calendar?.linked.has(id)) continue
     for (const goal of goals) {
-      if (goal.exerciseIds.includes(id)) goal.muscles.forEach(term => terms.add(term))
+      if (goal.exerciseIds?.includes(id)) (goal.muscles || []).forEach(term => terms.add(term))
     }
     priorities.set(id, { ...priorities.get(id), required: minimum })
   }
@@ -311,7 +339,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
   const library = new Map(allExercises(state).map(ex => [ex.id, ex]))
   const explicitlySelected = id => {
     const ex = library.get(id)
-    return explicit.has(id) || !!configured[id]?.stimulus || !!configured[id]?.mode
+    return explicit.has(id) || qualitativeIds.has(id) || !!configured[id]?.stimulus || !!configured[id]?.mode
       || isCardio(ex) || isDistanceEx(ex) || !!ex?.hd || isOneLimb(ex)
   }
   for (const id of priorities.keys()) {
@@ -336,7 +364,9 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
       R: row.sides.R.done ? { r: 0, w: 0 } : row.sides.R,
     } } : row),
   })), goal, state.unit, configured, true)
-  const unmet = ({ goal, deficit }, picks) => Object.hasOwn(measurementMetric, goal.metric)
+  const unmet = ({ goal, deficit, qualitative }, picks) => qualitative
+    ? !picks.some(({ assessed }) => linkedOpportunity(goal, assessed.entry, configured))
+    : Object.hasOwn(measurementMetric, goal.metric)
     ? !picks.some(({ assessed }) => goal.exerciseIds.includes(assessed.entry.id)
       && assessed.entry.target?.measurement === measurementMetric[goal.metric])
     : goal.metric?.startsWith('best')
@@ -356,7 +386,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
       assess: (cfg, budget, picks) => {
         const dose = rehab.available.get(cfg.id)
         const needed = required.has(cfg.id) || priorities.get(cfg.id)?.required
-        const goalsForPick = outstanding.filter(item => item.goal.exerciseIds.includes(cfg.id) && unmet(item, picks))
+        const goalsForPick = outstanding.filter(item => item.goal.exerciseIds?.includes(cfg.id) && unmet(item, picks))
         if (!needed && !goalsForPick.length) return null
         const entry = previous.get(cfg.id)
         const approved = prescription.exercises[cfg.id]
@@ -364,10 +394,11 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
         const assessed = assessEntry(state, cfg, bounds, day, remaining && {
           budget, leadingRestSec: picks.length ? 0 : remaining.leadingRestSec, previous: entry,
           completed: (entry?.sets || []).filter(hasCompletedWork),
-        }, dose)
+        }, dose, now)
         if (dose?.occurrence && assessed && assessed.entry.sets.some(row => !isWarmupRow(row) && Math.abs(row.w - dose.target.weight) > 1e-5)) return null
         if (dose && assessed && now + (minutes - budget + assessed.minutes) * 60000 >= Math.min(dose.end, prescription.validUntil)) return null
-        if (!needed && assessed && !goalsForPick.some(({ goal, coverage }) => {
+        if (!needed && assessed && !goalsForPick.some(({ goal, coverage, qualitative }) => {
+          if (qualitative) return linkedOpportunity(goal, assessed.entry, configured)
           if (Object.hasOwn(measurementMetric, goal.metric))
             return assessed.entry.target?.measurement === measurementMetric[goal.metric]
           const credit = projected([{ assessed }], goal)
@@ -377,7 +408,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
       },
     },
   })
-  const minimumShortfalls = deferredMinimums + outstanding.filter(({ goal, coverage, minimum }) => minimum > combineCredit(goal.metric ?? 'sessions', coverage, projected(session.picks, goal))).length
+  const minimumShortfalls = deferredMinimums + outstanding.filter(({ goal, coverage, minimum, qualitative }) => !qualitative && minimum > combineCredit(goal.metric ?? 'sessions', coverage, projected(session.picks, goal))).length
   if (!session.picks.length) return { ...empty('no-safe-session'), ...report([]), ...(remaining ? { minimumShortfalls } : {}) }
   return {
     ...report(session.picks),

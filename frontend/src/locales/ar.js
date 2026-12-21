@@ -1,5 +1,6 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "جودة الحركة",
   "Excluded from training evidence": "مستبعد من أدلة التدريب",
   "Exclude from training evidence": "استبعاد من أدلة التدريب",
   "Classification": "التصنيف",

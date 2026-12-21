@@ -415,3 +415,14 @@ describe('cluster sets (1.4.5)', () => {
     expect(isClusterSet(row)).toBe(true)
   })
 })
+
+it('clears one side’s optional measurement without inventing an actual for the other side', () => {
+  let row = makeSideSet({ w: 10, r: 10 })
+  row = setSideField(row, 'L', 'rangeOfMotionDeg', 85)
+  row = setSideField(row, 'L', 'movementQuality', 'Controlled motion')
+  expect(row.sides.L).toMatchObject({ rangeOfMotionDeg: 85, movementQuality: 'Controlled motion' })
+  expect(row.sides.R).not.toHaveProperty('rangeOfMotionDeg')
+  row = setSideField(row, 'L', 'rangeOfMotionDeg', null)
+  expect(row.sides.L).not.toHaveProperty('rangeOfMotionDeg')
+  expect(row.sides.L.movementQuality).toBe('Controlled motion')
+})

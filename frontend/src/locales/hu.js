@@ -1,5 +1,6 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Mozgásminőség",
   "Excluded from training evidence": "Kizárva az edzésadatokból",
   "Exclude from training evidence": "Kizárás az edzésadatokból",
   "Classification": "Besorolás",
