@@ -4,6 +4,21 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  " · {0} min recorded": " · {0} min registrados",
+  "Check-ins disagree. Record a new observation.": "As avaliações são contraditórias. Registre uma nova observação.",
+  " (earlier revision recorded today; review before repeating)": " (versão anterior registrada hoje; revise antes de repetir)",
+  " (recorded work needs dose review)": " (trabalho registrado requer revisão da dose)",
+  " · Planned": " · Planejado",
+  "A newer check-in is already recorded. Check the device time and reopen this sheet.": "Já foi registrada uma avaliação mais recente. Verifique a hora do dispositivo e abra esta janela novamente.",
+  "Ask your clinician to review the rehabilitation timing or dependencies.": "Peça ao seu profissional de saúde para revisar os prazos ou pré-requisitos da reabilitação.",
+  "Goal settings disagree. Review your goal revisions in your coaching setup.": "As configurações dos objetivos são contraditórias. Revise as versões dos objetivos nas configurações do treinador.",
+  "No current prescription is available. Ask your clinician to review or renew it.": "Não há nenhuma prescrição em vigor. Peça ao seu profissional de saúde para revisá-la ou renová-la.",
+  "No eligible workout fits right now. Check your recovery, equipment, or available time.": "Não há um treino adequado no momento. Verifique sua recuperação, seus equipamentos ou o tempo disponível.",
+  "Prescriptions disagree. Ask your clinician to review the competing revisions before starting a coached workout.": "As prescrições são contraditórias. Peça ao seu profissional de saúde para revisar as versões em conflito antes de começar um treino orientado.",
+  "Recovery information is missing, uncertain, or out of date. Update your check-in to try again.": "As informações sobre recuperação estão incompletas, incertas ou desatualizadas. Atualize sua avaliação e tente novamente.",
+  "Set training goals in your coaching setup first.": "Defina primeiro objetivos de treino nas configurações do treinador.",
+  "The prescription or workout inputs changed. Generate a new preview before starting.": "A prescrição ou os dados de treino mudaram. Gere uma nova prévia antes de começar.",
+  "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "As regras da sua avaliação excluem os exercícios disponíveis. Revise a avaliação ou peça alternativas ao seu profissional de saúde.",
   "Movement quality": "Qualidade do movimento",
   "Excluded from training evidence": "Excluído das evidências de treino",
   "Exclude from training evidence": "Excluir das evidências de treino",
