@@ -192,3 +192,5 @@ Independently reviewed and integrated at `9fe1a18f3875f719bbb5022530caef951afc8a
 ### T11 — Shared snapshot and cross-client regression
 
 Home and Personal HQ now share the deterministic daily snapshot. Connector freshness explicitly leaves device-local evidence unknown. A real authenticated fourteen-day scenario verifies concurrent sync and correction, and native simulated storage preserves offline symptoms after restart. Concurrent connector writes exposed an immutable fitness-event merge bug, fixed in both native and API stamp handling. T12 retains the physical device and approval gates.
+
+Independent integration verification at `ad05af06a5afc3f5b78b0655be51aa0bfad2d430` passed native Home, durable storage and sync tests 126/126, API token and sync tests 32/32, and authenticated MCP HTTP tests 20/20. T12 release preparation can proceed using isolated synthetic instances. Live deployment and private configuration require owner approval.
