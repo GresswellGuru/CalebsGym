@@ -11,6 +11,8 @@ import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { todaySnapshot } from '../../frontend/src/lib/fitness-coach/today.js'
+import { mergeStates } from '../../frontend/src/lib/sync-merge.ts'
 import { calendarFixture } from '../../frontend/src/lib/fitness-coach/calendar-rehab.fixture.js'
 import { recordCoachEvent } from '../../frontend/src/lib/fitness-coach/profile.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -20,7 +22,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar', QUALITY = 'u_http_quality', TRANSITION = 'u_http_transition', APPROVAL = 'u_http_approval'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar', QUALITY = 'u_http_quality', TRANSITION = 'u_http_transition', APPROVAL = 'u_http_approval', FORTNIGHT = 'u_http_fortnight'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -58,7 +60,7 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR, QUALITY, TRANSITION, APPROVAL].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR, QUALITY, TRANSITION, APPROVAL, FORTNIGHT].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
@@ -103,6 +105,21 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     transition.workouts[0].entries[0].target.calendarOccurrence = { id: `program:activation:daily:${yesterday}`, revisionId: 'program', activationId: 'activation', blockId: 'daily', day: yesterday }
     transition.activities = {}
     fs.writeFileSync(path.join(dataDir, `state-${TRANSITION}.json`), JSON.stringify(transition))
+    const fortnightStart = new Date(now - 14 * 86400000).toISOString().slice(0, 10)
+    const fortnight = { ...DOC('Synthetic fortnight'), ...calendarFixture(Date.parse(fortnightStart + 'T00:00:00Z')) }
+    const rule = fortnight.fitnessCoachEvents.find(event => event.id === 'program')
+    rule.value.validUntil = rule.value.priorValidUntil = now + 7 * 86400000
+    const stage = rule.value.programme.stages[0]
+    stage.blocks = stage.blocks.filter(block => !block.sport)
+    rule.value.programme.stages.push({ ...structuredClone(stage), id: 'two' })
+    rule.value.programme.transitionRule = { id: 'rule-fortnight', fromStage: 'one', toStage: 'two', authorised: true, source: 'Synthetic', periodDays: 14, minimumRecoveryObservations: 14, requiredToleranceSports: [] }
+    for (let i = 0; i < 13; i++) {
+      const at = Date.parse(fortnightStart + 'T08:00:00Z') + i * 86400000
+      const day = new Date(at).toISOString().slice(0, 10)
+      fortnight.workouts.push({ id: `day-${i}`, d: day, start: at, end: at + 1000, entries: [{ id: '0025', target: { mode: 'reps', calendarOccurrence: { id: `program:activation:daily:${day}`, revisionId: 'program', activationId: 'activation', blockId: 'daily', day } }, sets: [{ done: true, r: 5, w: 10 }, { done: true, r: 5, w: 10 }] }] })
+      recordCoachEvent(fortnight, { id: `check-${i}`, kind: 'checkIn', at, value: { pain: 0, swelling: 'same' } })
+    }
+    fs.writeFileSync(path.join(dataDir, `state-${FORTNIGHT}.json`), JSON.stringify(fortnight))
     const approval = structuredClone(transition)
     approval.fitnessCoachEvents.find(event => event.id === 'program').value.programme.transitionRule.authorised = false
     fs.writeFileSync(path.join(dataDir, `state-${APPROVAL}.json`), JSON.stringify(approval))
@@ -460,6 +477,47 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect((await call(reader, 'fitness_summary')).programme.stage.id).toBe('two')
       expect((await reader.listTools()).tools.map(tool => tool.name)).not.toContain('propose_stage_transition')
     } finally { await reader.close() }
+  })
+
+  test('fourteen-day native offline actual, connector edits and retry converge on one authorised stage', async () => {
+    const reader = await connect((await makeToken(FORTNIGHT, { fitness: 'view' })).token)
+    const corrector = await connect((await makeToken(FORTNIGHT, { fitness: 'apply', fitnessHistory: 'apply' })).token)
+    const headers = { Cookie: cookie(FORTNIGHT), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }
+    const get = async () => (await (await fetch(apiBase + '/api/data', { headers })).json()).state
+    const put = state => fetch(apiBase + '/api/data', { method: 'PUT', headers, body: JSON.stringify({ state, baseRev: state._rev, baseWid: state._wid, trainerSync: true, stamped: true }) })
+    try {
+      const now = Date.now(), day = new Date(now).toISOString().slice(0, 10), previous = new Date(now - 86400000).toISOString().slice(0, 10)
+      const local = await get()
+      expect((await call(reader, 'review_rehab_stage', {})).status).toBe('hold')
+      const at = Date.parse(previous + 'T08:00:00Z')
+      local.workouts.push({ id: 'offline-last-dose', d: previous, start: at, end: at + 1000, entries: [{ id: '0025', target: { mode: 'reps', calendarOccurrence: { id: `program:activation:daily:${previous}`, revisionId: 'program', activationId: 'activation', blockId: 'daily', day: previous } }, sets: [{ done: true, r: 5, w: 10 }, { done: true, r: 5, w: 10 }] }] })
+      recordCoachEvent(local, { id: 'offline-last-check', kind: 'checkIn', at, value: { pain: 0, swelling: 'same' } })
+      recordCoachEvent(local, { id: 'current-check', kind: 'checkIn', at: now - 100, value: { pain: 0, swelling: 'same' } })
+      const initial = await call(reader, 'fitness_summary', { day, minutes: 15 })
+      expect(initial.freshness.deviceEvidence).toBe('unknown')
+      const report = { revision: initial.revision, wid: initial.wid, requestId: 'fortnight-uncertain', operations: [{ kind: 'activity-range', sport: 'hike', count: 1 }] }
+      expect(await call(corrector, 'log_fitness_history', report)).toMatchObject({ replayed: false })
+      expect(await call(corrector, 'log_fitness_history', report)).toMatchObject({ replayed: true })
+      expect((await put(local)).status).toBe(409)
+      const remote = await get()
+      const merged = mergeStates(remote, local)
+      expect(merged.fitnessCoachEvents.map(event => event.id)).toContain("offline-last-check")
+      merged._rev = remote._rev; merged._wid = remote._wid
+      expect((await put(merged)).status).toBe(200)
+      const synced = await get()
+      expect(synced.fitnessCoachEvents.map(event => event.id)).toContain("offline-last-check")
+      const after = await call(reader, 'fitness_summary', { day, minutes: 15 })
+      const native = todaySnapshot(synced, { now: after.serverTime, day, minutes: 15 })
+      expect(after.today).toEqual(JSON.parse(JSON.stringify(native)))
+      expect(after.today.transition, JSON.stringify(after.today.programmeReview)).toMatchObject({ fromStage: 'one', toStage: 'two' })
+      expect(synced.workouts).toHaveLength(14)
+      const correction = { revision: after.revision, wid: after.wid, requestId: 'fortnight-correction', operations: [{ kind: 'classify-evidence', record: 'workout', id: 'offline-last-dose', classification: 'invalid', reason: 'Synthetic correction' }] }
+      expect(await call(corrector, 'log_fitness_history', correction)).toMatchObject({ replayed: false })
+      expect(await call(corrector, 'log_fitness_history', correction)).toMatchObject({ replayed: true })
+      const corrected = await call(reader, 'fitness_summary', { day, minutes: 15 })
+      expect(corrected.today.programme.status).toBe('held')
+      expect((await get()).fitnessCoachEvents.filter(event => event.kind === 'prescription')).toHaveLength(2)
+    } finally { await Promise.all([reader.close(), corrector.close()]) }
   })
 
   test('explicit stage proposal requires exact owner sync acknowledgement and signed connector binding', async () => {
