@@ -1,3 +1,4 @@
+import { todaySnapshot } from '../../frontend/src/lib/fitness-coach/today.js'
 import { reviewProgramme } from '../../frontend/src/lib/fitness-coach/programme-review.js'
 import { eligibleEvidence } from '../../api/coach/core/evidence.js'
 import { createExerciseTool, createRoutineTool, updateRoutineTool } from './routine-tools.js'
@@ -133,8 +134,8 @@ export const PERSONAL_HQ_TOOLS = [
   {
     name: 'fitness_summary',
     description: 'Get the last synced fitness snapshot, including rolling goal progress, recent training and activity, recovery observations, clinician restrictions and revision. Devices may have newer unsynced data.',
-    needs: read, schema: z.strictObject({}),
-    handler: () => fromSnapshot((state, now) => {
+    needs: read, schema: z.strictObject({ day: isoDate().optional(), minutes: z.number().int().min(1).max(180).optional(), unavailable: z.array(z.string().min(1).max(100)).max(100).optional() }),
+    handler: params => fromSnapshot((state, now) => {
       const { goals, personalGoals, recovery, conflicts, prescription, prescriptionRevisions, exercises, programme } = currentLimits(state, now)
       const context = activityContext(state, now)
       const weekAgo = now - 7 * 86400000
@@ -142,6 +143,8 @@ export const PERSONAL_HQ_TOOLS = [
         ? w.d >= new Date(weekAgo).toISOString().slice(0, 10)
         : w.start >= weekAgo && w.end >= w.start && w.end <= now)
       return {
+        today: todaySnapshot(state, { now, day: params.day ?? programme?.day ?? new Date(now).toISOString().slice(0, 10), minutes: params.minutes ?? 30, unavailable: params.unavailable }),
+        freshness: { source: 'server-snapshot', deviceEvidence: 'unknown', syncedAt: state._ts || null },
         goals: goalProgress(state, [...(goals || []), ...(personalGoals || [])], prescription, now),
         recovery: { ...recovery, holdProgressionForActivity: context.holdProgression },
         conflicts,

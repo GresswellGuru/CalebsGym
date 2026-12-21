@@ -8,7 +8,8 @@ import { exerciseNameFor, t, tn } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
 import { isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment } from '../lib/fitness-coach/adapt.ts'
-import { planFromProfile, goalProgress, currentLimits } from '../lib/fitness-coach/plan.js'
+import { planFromProfile } from '../lib/fitness-coach/plan.js'
+import { todaySnapshot } from '../lib/fitness-coach/today.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
 import { CoachRecoveryFields, swellingLabels } from './CoachRecoveryFields.jsx'
@@ -43,10 +44,8 @@ export function DailyTrainer() {
   const [blocked, setBlocked] = useState(null)
   if (!state.fitnessCoachEvents?.some(event => ['goals', 'personalGoals', 'prescription'].includes(event.kind))) return null
   const now = Date.now(), minutes = rememberedMinutes(), day = todayISO()
-  const profile = currentLimits(state, now, state.active)
-  const proposal = planFromProfile(state, { minutes, now, day })
-  const recovery = profile.recovery
-  const goals = goalProgress(state, [...(profile.goals || []), ...(profile.personalGoals || [])], profile.prescription, now)
+  const { workout: proposal, recovery, goals: dailyGoals } = todaySnapshot(state, { minutes, now, day })
+  const goals = dailyGoals
     .filter(goal => !goal.invalid).sort((a, b) => b.priority - a.priority)
   const preview = { ...proposal, requestedMinutes: minutes, unavailable: [], day,
     recovery: readCoachProfile(state, now).recovery, unit: state.unit }

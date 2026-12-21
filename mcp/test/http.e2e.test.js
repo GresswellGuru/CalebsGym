@@ -133,6 +133,10 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect(result.workout.entries.map(entry => entry.id)).toEqual(['0025'])
       expect(result.goals[0]).toMatchObject({ metric: 'qualitative', label: 'Comfortable movement' })
       expect(result.goals[0]).not.toHaveProperty('coverage')
+      const summary = await call(reader, 'fitness_summary', { day: new Date().toISOString().slice(0, 10), minutes: 15 })
+      expect(summary.today.workout.entries.map(entry => entry.id)).toEqual(result.workout.entries.map(entry => entry.id))
+      expect(summary.today.goals).toEqual(result.goals)
+      expect(summary.freshness).toMatchObject({ source: 'server-snapshot', deviceEvidence: 'unknown' })
     } finally { await reader.close() }
   })
 
