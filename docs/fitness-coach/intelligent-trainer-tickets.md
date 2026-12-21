@@ -65,7 +65,7 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T06 — Apply authorised conditional stage transitions
 
-**Status: implementation candidate awaiting independent integration review.** Authorised conditional native sync, stable transition replay, next-day activation, owner pause/reverse/resume, signed exact stage approval and evidence correction hold. Native regressions 26/26, final conflict regression 2/2, authenticated MCP HTTP 19/19, typecheck passed. Physical release acceptance pending.
+**Status: independently reviewed, integrated and verified (21 December 2026).** Code tip `ca739572c59c9a5790fd7f7c3695f9b655945b91`. Authorised conditional native sync, stable transition replay, next-day activation, owner pause/reverse/resume, signed exact stage approval and evidence correction hold. Native regressions 26/26, final conflict and recovery predicate regression 2/2, authenticated MCP HTTP 19/19, typecheck passed. Independent review resolved late offline attribution and symptom conflicts, strict recovery freshness, reviewed dose overlap, targeted evidence storage, clean daily refreshed sync and device revision acknowledgement. A broader authored test run during the predicate edit failed with a transient missing export; final frozen native integration passed 65/65, API 23/23, MCP HTTP 19/19 and typecheck. Physical release acceptance pending.
 
 - Outcome/problem: routine clinician-authorised progression happens automatically, with notification and owner control.
 - Dependencies: T05.
