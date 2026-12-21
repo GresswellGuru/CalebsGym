@@ -1,5 +1,5 @@
 import { preserveEvidenceAudit } from './coach/core/evidence.js';
-import { suppressProgrammeSchedule } from './coach/core/rehab-programme.js';
+import { preserveCalendarAttribution, suppressProgrammeSchedule } from './coach/core/rehab-programme.js';
 import { mergeFitnessEvents } from './coach/core/fitness-events.js';
 
 // The server's half of the sync stamps. Hand-copied (not imported) from
@@ -604,8 +604,12 @@ export function stampPut(cur, next, { overRead = false, stamped = false, now = D
   }
   if (!reset) {
     const previousWorkouts = new Map(list(cur?.workouts).map(workout => [workout?.id, workout]));
-    for (const workout of list(next.workouts)) if (workout?.id
-      && preserveEvidenceAudit(workout, next.unit, previousWorkouts.get(workout.id)) && report) report.changed = true;
+    for (const workout of list(next.workouts)) if (workout?.id) {
+      const old = previousWorkouts.get(workout.id);
+      const evidenceChanged = preserveEvidenceAudit(workout, next.unit, old);
+      const calendarChanged = preserveCalendarAttribution(workout, old);
+      if ((evidenceChanged || calendarChanged) && report) report.changed = true;
+    }
     for (const [id, activity] of Object.entries(next.activities || {})) {
       if (preserveEvidenceAudit(activity, next.unit, cur?.activities?.[id]) && report) report.changed = true;
     }

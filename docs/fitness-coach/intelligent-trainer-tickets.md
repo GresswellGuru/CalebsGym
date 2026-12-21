@@ -1,6 +1,6 @@
 # Intelligent personal trainer — build backlog
 
-Status: approved 20 December 2026. T01 implemented and independently approved; T02 and T07 integrated and verified; other ticket statuses are recorded below. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
+Status: approved 20 December 2026. T01 implemented and independently approved; T02, T03 and T07 integrated and verified; other ticket statuses are recorded below. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
 
 ## Order and integration rules
 
@@ -42,6 +42,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 - Compatibility: old flags retain original meanings, absent classification does not imply test; explicit legacy exclusions require owner evidence. Done when every listed consumer has a behaviour regression and both clients see matching correction.
 
 ## T04 — Complete today's prescribed work in native Workout
+
+**Status: implemented on `personal-hq/trainer-t04`, verification captured, awaiting independent integration review.** Baseline `253231cd3731b31ef2993277d5ab04afa026b86a` (T02/T03/T07 integrated). First calendar workout public regression failed before implementation, then passed. Frontend planner, adaptation, Home, native durable and sync regressions 91/91, review-corrected calendar/adaptation guards 22/22, Home/calendar 22/22, full MCP 223/223, review-corrected authenticated MCP HTTP 15/15, API stage/calendar/token 23/23 and TypeScript passed. Calendar work uses exact confirmed reps or hold duration, load and row count within prior clinical bounds; an immutable occurrence link stays with the native entry target through finish and legacy merge. A partial finished attempt is deferred because no cross-session continuation rule is configured. Expired windows are historical missed/partial/completed evidence without catch-up. Independent cycling remains due until an explicit owner link to a precisely timed qualifying activity or an expressly authorised attestation. Historical links use the existing narrow correction grant and stable request receipt. Unknown approval, invalid link, ambiguous overlaps, conflicting/invalid evidence and unsupported clinical modes hold. No stage transition, deployment or live profile changes. Physical acceptance remains T12.
 
 - Outcome/problem: due blocks drive actual sessions, with correct partial, missed and deferred state and no catch-up.
 - Dependencies: T02, T03.

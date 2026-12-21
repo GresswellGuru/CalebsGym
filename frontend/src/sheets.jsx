@@ -4484,6 +4484,7 @@ export function startCoachedSession({ minutes, unavailable = [], preview }, { cl
       || JSON.stringify(preview.entries) !== JSON.stringify(proposal.entries)
       || (preview.prescriptionRevisions && JSON.stringify(preview.prescriptionRevisions) !== JSON.stringify(proposal.prescriptionRevisions))
       || JSON.stringify(preview.rehab) !== JSON.stringify(proposal.rehab)
+      || JSON.stringify(preview.programme) !== JSON.stringify(proposal.programme)
       || preview.recentActivity !== proposal.recentActivity
       || JSON.stringify(preview.activityCredits) !== JSON.stringify(proposal.activityCredits))) {
       onBlocked?.('preview-changed')

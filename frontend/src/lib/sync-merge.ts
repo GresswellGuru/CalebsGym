@@ -1,5 +1,5 @@
 import { preserveEvidenceAudit } from '../../../api/coach/core/evidence.js'
-import { suppressProgrammeSchedule } from '../../../api/coach/core/rehab-programme.js'
+import { preserveCalendarAttribution, suppressProgrammeSchedule } from '../../../api/coach/core/rehab-programme.js'
 import { mergeFitnessEvents } from '../../../api/coach/core/fitness-events.js'
 
 /* Two copies of the account state, one merged copy.
@@ -911,7 +911,7 @@ export function mergeStates(a0: SyncDoc | null | undefined, b0: SyncDoc | null |
     for (const w of out.workouts) {
       const key = workoutKey(w)
       const x = nBy.get(key), y = oBy.get(key)
-      if (x && y) { mergeWorkoutMedia(w, x); mergeWorkoutMedia(w, y); preserveEvidenceAudit(w, out.unit, x, y) }
+      if (x && y) { mergeWorkoutMedia(w, x); mergeWorkoutMedia(w, y); preserveEvidenceAudit(w, out.unit, x, y); preserveCalendarAttribution(w, x, y) }
     }
   }
   out.workouts.sort(byDayStart)
