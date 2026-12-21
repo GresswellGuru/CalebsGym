@@ -6,7 +6,8 @@ import { useUI } from '../store/useUI.js'
 import { exerciseNameFor, t } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
 import { uid, todayISO } from '../lib/format.ts'
-import { currentLimits, planFromProfile } from '../lib/fitness-coach/plan.js'
+import { currentLimits } from '../lib/fitness-coach/plan.js'
+import { todaySnapshot } from '../lib/fitness-coach/today.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { programmeLinksValid, calendarProgramme } from '../../../api/coach/core/rehab-programme.js'
 import { attributeCalendarActivity, calendarActivityCandidates } from '../lib/fitness-coach/calendar-activity.js'
@@ -41,10 +42,10 @@ const reviewReasons = () => ({
 export function RehabProgramme({ state }) {
   const user = useStore(s => s.user)
   const { programme } = currentLimits(state, Date.now(), state.active)
-  const proposal = !state.active && planFromProfile(state, { minutes: rememberedMinutes(), now: Date.now(), day: todayISO() })
-  const dailyProgramme = proposal?.programme || programme
+  const daily = todaySnapshot(state, { minutes: rememberedMinutes(), now: Date.now(), day: todayISO() })
+  const dailyProgramme = daily.programme || programme
   const transition = readCoachProfile(state, Date.now()).prescription?.transition
-  const review = reviewProgramme(state, Date.now())
+  const review = daily.programmeReview
   return <>
     {review && <details className="small"><summary>{review.status === 'hold' ? t('Stage review held') : t('Ready for stage review')}</summary><ul>{review.blockers.map(reason => <li key={reason}>{reviewReasons()[reason] || reason}</li>)}</ul><p>{t('{0}/{1} completed doses · {2} recovery observations', review.occurrences.filter(item => item.status === 'completed').length, review.occurrences.length, review.observations.length)}</p></details>}
     {user && programme?.stage && <div className="small">

@@ -407,3 +407,37 @@ it('restores an active calendar prescription offline and retains actual attribut
     setNav(() => {})
   } finally { fetch.mockRestore() }
 })
+
+
+it('retains an unsynced symptom observation beside concurrent connector evidence through native restart', { timeout: 30000 }, async () => {
+  const { calendarFixture } = await import('../lib/fitness-coach/calendar-rehab.fixture.js')
+  const { recordCoachEvent } = await import('../lib/fitness-coach/profile.js')
+  const { mergeStates } = await import('../lib/sync-merge.ts')
+  const { todaySnapshot } = await import('../lib/fitness-coach/today.js')
+  await localPhone()
+  const phone = await freshStore()
+  await phone.getState().boot()
+  const now = Date.now(), day = new Date(now).toISOString().slice(0, 10)
+  const fixture = calendarFixture(now)
+  fixture.fitnessCoachEvents.find(event => event.kind === 'prescription').value.priorLimits['0025'].response = { minPain: 4, action: 'exclude' }
+  phone.getState().update(s => Object.assign(s, fixture, { active: null, weighIn: false }))
+  const remote = structuredClone(phone.getState().S)
+  remote.fitnessCoachEvents.push({ id: 'connector-report', kind: 'hqHistorical', epoch: 0, at: now, value: { kind: 'activity-range', sport: 'hike', count: 1 } })
+  remote.edited = { ...remote.edited, fitnessCoachEvents: now + 100 }
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  try {
+    phone.getState().update(s => recordCoachEvent(s, { id: 'offline-flare', kind: 'checkIn', at: now + 1, value: { pain: 8, swelling: 'more' } }))
+    await phone.getState().saveNow()
+    localStorage.clear()
+    const restored = await freshStore()
+    await restored.getState().boot()
+    const merged = mergeStates(remote, restored.getState().S)
+    expect(merged.fitnessCoachEvents.map(event => event.id)).toContain('offline-flare')
+    expect(merged.fitnessCoachEvents.map(event => event.id)).toContain('connector-report')
+    const daily = todaySnapshot(merged, { now: now + 2, day, minutes: 15 })
+    expect(daily.recovery.observation).toEqual({ pain: 8, swelling: 'more' })
+    expect(daily.workout.entries).toEqual([])
+    expect(daily.programme.occurrences.find(item => item.blockId === 'daily').status).toBe('held')
+    expect(fetch).not.toHaveBeenCalled()
+  } finally { fetch.mockRestore() }
+})

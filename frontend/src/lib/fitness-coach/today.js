@@ -16,6 +16,6 @@ export function todaySnapshot(state, { now, day, minutes, unavailable = [] }) {
     programmeReview: reviewProgramme(state, now),
     transition: profile.prescription?.transition ?? null,
     active: Boolean(state.active),
-    rationale: workout.reason || ((workout.rehab?.some(dose => dose.planned) || workout.programme?.occurrences.some(dose => dose.planned)) ? 'due-prescribed-work' : 'outstanding-goal-coverage'),
+    rationale: workout.reason || (!workout.entries.length ? 'no-eligible-workout' : (workout.rehab?.some(dose => dose.planned) || workout.programme?.occurrences.some(dose => dose.planned)) ? 'due-prescribed-work' : 'outstanding-goal-coverage'),
   }
 }

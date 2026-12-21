@@ -119,6 +119,8 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       fortnight.workouts.push({ id: `day-${i}`, d: day, start: at, end: at + 1000, entries: [{ id: '0025', target: { mode: 'reps', calendarOccurrence: { id: `program:activation:daily:${day}`, revisionId: 'program', activationId: 'activation', blockId: 'daily', day } }, sets: [{ done: true, r: 5, w: 10 }, { done: true, r: 5, w: 10 }] }] })
       recordCoachEvent(fortnight, { id: `check-${i}`, kind: 'checkIn', at, value: { pain: 0, swelling: 'same' } })
     }
+    recordCoachEvent(fortnight, { id: 'fortnight-goal', kind: 'goals', at: now - 1000, value: [{ exerciseIds: ['0025'], muscles: [], metric: 'sessions', windowDays: 7, minimum: 1, ideal: 3, priority: 1 }] })
+    recordCoachEvent(fortnight, { id: 'fortnight-quality', kind: 'personalGoals', at: now - 1000, value: [{ label: 'Comfortable movement', metric: 'qualitative', exerciseIds: ['0025'], priority: 2 }] })
     fs.writeFileSync(path.join(dataDir, `state-${FORTNIGHT}.json`), JSON.stringify(fortnight))
     const approval = structuredClone(transition)
     approval.fitnessCoachEvents.find(event => event.id === 'program').value.programme.transitionRule.authorised = false
@@ -509,6 +511,9 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       const after = await call(reader, 'fitness_summary', { day, minutes: 15 })
       const native = todaySnapshot(synced, { now: after.serverTime, day, minutes: 15 })
       expect(after.today).toEqual(JSON.parse(JSON.stringify(native)))
+      expect(after.today.goals[0]).toMatchObject({ metric: 'sessions', minimumRemaining: 0 })
+      expect(after.today.goals[0].coverage).toBeGreaterThan(0)
+      expect(after.today.goals[1].participation.length).toBeGreaterThan(0)
       expect(after.today.transition, JSON.stringify(after.today.programmeReview)).toMatchObject({ fromStage: 'one', toStage: 'two' })
       expect(synced.workouts).toHaveLength(14)
       const correction = { revision: after.revision, wid: after.wid, requestId: 'fortnight-correction', operations: [{ kind: 'classify-evidence', record: 'workout', id: 'offline-last-dose', classification: 'invalid', reason: 'Synthetic correction' }] }
@@ -517,6 +522,19 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       const corrected = await call(reader, 'fitness_summary', { day, minutes: 15 })
       expect(corrected.today.programme.status).toBe('held')
       expect((await get()).fitnessCoachEvents.filter(event => event.kind === 'prescription')).toHaveLength(2)
+      const legacy = await get()
+      delete legacy.fitnessCoachEvents
+      expect((await put(legacy)).status).toBe(200)
+      const legacyReadback = await get()
+      expect(legacyReadback.fitnessCoachEvents.filter(event => event.kind === 'prescription')).toHaveLength(2)
+      expect(legacyReadback.fitnessCoachEvents.find(event => event.value?.transition).value.exercises).toEqual({})
+      expect((await call(reader, 'fitness_summary')).today.programme.status).toBe('held')
+      const reset = await get()
+      reset.resetAt = Date.now()
+      reset.fitnessCoachEvents = []
+      expect((await put(reset)).status).toBe(200)
+      expect((await call(corrector, 'log_fitness_history', correction)).error).toBeTruthy()
+      expect((await get()).fitnessCoachEvents.filter(event => event.kind === 'prescription')).toHaveLength(0)
     } finally { await Promise.all([reader.close(), corrector.close()]) }
   })
 
