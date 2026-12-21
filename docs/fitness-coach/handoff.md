@@ -188,3 +188,7 @@ Independent review and native integration verified at code tip `ca739572c59c9a57
 ## Daily trainer (T10)
 
 Independently reviewed and integrated at `9fe1a18f3875f719bbb5022530caef951afc8a5c`. Home displays recovery freshness, current recommendation, stage and dose status, goal progress and transition controls. Direct start uses the existing guarded native launch; adjustment and recovery reuse the existing adaptive sheet. Native integration Home, durable storage and Portuguese-Brazil locale regressions passed 39/39; locale coverage (29 packs) and TypeScript passed. Synthetic phone-sized Chromium light/dark and direct Workout launch passed in the ticket worktree. T11 is ready for integrated cross-client verification; physical acceptance remains T12. No deployment or live profile changes.
+
+### T11 — Shared snapshot and cross-client regression
+
+Home and Personal HQ now share the deterministic daily snapshot. Connector freshness explicitly leaves device-local evidence unknown. A real authenticated fourteen-day scenario verifies concurrent sync and correction, and native simulated storage preserves offline symptoms after restart. Concurrent connector writes exposed an immutable fitness-event merge bug, fixed in both native and API stamp handling. T12 retains the physical device and approval gates.

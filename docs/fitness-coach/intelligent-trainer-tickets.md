@@ -122,6 +122,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T11 — Prove Personal HQ and server/phone state parity
 
+**Status: independently reviewed and verified in ticket worktree (21 December 2026).** Baseline `d41361c523277ff72489303cbb605be55f3966e0`; shared daily snapshot `3dc8445b4`, concurrent event merge repair `e8c421a06`, mixed-version convergence `2734dffb6`. Synthetic fourteen-day real authenticated API/MCP scenario verifies offline completion and recovery, concurrent uncertain report and exact retry, stale revision rejection, actual numeric and qualitative goal progress, one authorised transition, correction hold, legacy event omission and reset rejection. Separate native Capacitor filesystem bridge test simulates offline symptom persistence through restart and reconciliation. Integrated scenario exposed generic stamped-setting overwrite of the immutable clinical event union; both clients now exclude this field from generic setting merge. Native 126/126, authenticated HTTP 20/20, full MCP 228/228 (including OAuth discovery/consent, account isolation, scoped writes, signed approval binding and revocation), typecheck and locale checks passed. Real device and live connector acceptance remain T12. No deployment or live profile changes.
+
 - Outcome/problem: conversational coaching sees and changes the same authorised state as native daily use.
 - Dependencies: T10.
 - Reuse/context: MCP personal HQ tools, scoped routes/token tests, native sync and revisions, direct edits, history batches, approval flow and stage operations.
