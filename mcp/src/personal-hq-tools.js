@@ -234,6 +234,12 @@ export const PERSONAL_HQ_TOOLS = [
       ideal: z.number().positive().max(1e9).optional(),
     }),
   }, false),
+  write('propose_stage_transition', 'propose', program, 'Propose the exact reviewed rehabilitation stage transition for signed owner approval. Does not create a prescription.', {
+    revision, wid, change: z.strictObject({ kind: z.literal('stage-transition'), revisionId: recordId, nextStage: recordId }),
+  }, false),
+  write('apply_stage_transition', 'apply', program, 'Apply the exact signed stage transition approval after verifying current evidence.', {
+    revision, approval: capability,
+  }, true),
   write('apply_goal_change', 'apply', program, 'Apply an exact, unexpired goal change using the approval receipt issued in signed-in CalebsGym. Keep the original revision. If it is stale, propose and obtain fresh approval.', {
     revision, approval: capability.describe('Opaque approval receipt from the CalebsGym owner review page.'),
   }, true),

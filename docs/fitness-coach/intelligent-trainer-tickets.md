@@ -65,6 +65,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T06 — Apply authorised conditional stage transitions
 
+**Status: implementation candidate awaiting independent integration review.** Authorised conditional native sync, stable transition replay, next-day activation, owner pause/reverse/resume, signed exact stage approval and evidence correction hold. Native regressions 26/26, final conflict regression 2/2, authenticated MCP HTTP 19/19, typecheck passed. Physical release acceptance pending.
+
 - Outcome/problem: routine clinician-authorised progression happens automatically, with notification and owner control.
 - Dependencies: T05.
 - Reuse/context: clinical event ancestry, signed proposal/review/apply and exact revision binding in `personal-hq.js`, `server.js`, `tokens.js`, sync model and T05 decision.

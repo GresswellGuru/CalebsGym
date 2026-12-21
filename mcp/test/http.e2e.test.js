@@ -20,7 +20,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar', QUALITY = 'u_http_quality'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar', QUALITY = 'u_http_quality', TRANSITION = 'u_http_transition', APPROVAL = 'u_http_approval'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -58,7 +58,7 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR, QUALITY].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR, QUALITY, TRANSITION, APPROVAL].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
@@ -93,6 +93,19 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     calendar.activities = { 'm-cycle': { d: yesterday, at: at + 60000, sport: 'ride', min: 10, src: 'manual' } }
     recordCoachEvent(calendar, { id: 'fresh-check', kind: 'checkIn', at: Date.now() - 100, value: { pain: 0, swelling: 'same' } })
     fs.writeFileSync(path.join(dataDir, `state-${CALENDAR}.json`), JSON.stringify(calendar))
+    const transition = structuredClone(calendar)
+    const prescription = transition.fitnessCoachEvents.find(event => event.id === 'program')
+    prescription.at = Date.parse(yesterday + 'T00:00:00Z')
+    const activeStage = prescription.value.programme.stages[0]
+    activeStage.blocks = activeStage.blocks.filter(block => !block.sport)
+    prescription.value.programme.stages.push({ ...structuredClone(activeStage), id: 'two' })
+    prescription.value.programme.transitionRule = { id: 'rule', fromStage: 'one', toStage: 'two', authorised: true, source: 'Synthetic', periodDays: 1, minimumRecoveryObservations: 1, requiredToleranceSports: [] }
+    transition.workouts[0].entries[0].target.calendarOccurrence = { id: `program:activation:daily:${yesterday}`, revisionId: 'program', activationId: 'activation', blockId: 'daily', day: yesterday }
+    transition.activities = {}
+    fs.writeFileSync(path.join(dataDir, `state-${TRANSITION}.json`), JSON.stringify(transition))
+    const approval = structuredClone(transition)
+    approval.fitnessCoachEvents.find(event => event.id === 'program').value.programme.transitionRule.authorised = false
+    fs.writeFileSync(path.join(dataDir, `state-${APPROVAL}.json`), JSON.stringify(approval))
     child = spawn(process.execPath, ['server.js'], {
       cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', MCP: 'on' },
@@ -426,6 +439,44 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect(summary.programme.occurrences[0]).toMatchObject({ status: 'held', reportedStatus: 'complete', exercises: [{ completedRows: 0 }] })
       expect((await call(reader, 'recommend_workout', { day: to, minutes: 15 })).workout.entries).toEqual([])
     } finally { await Promise.all([reader.close(), logger.close(), corrector.close()]) }
+  })
+
+  test('authorised transition commits once on exact native sync; read tools never apply', async () => {
+    const reader = await connect((await makeToken(TRANSITION, { fitness: 'view' })).token)
+    const headers = { Cookie: cookie(TRANSITION), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }
+    try {
+      const review = await call(reader, 'review_rehab_stage', {})
+      expect(review).toMatchObject({ status: 'ready-for-stage-review', applied: false })
+      expect(stored(TRANSITION).fitnessCoachEvents.filter(event => event.kind === 'prescription')).toHaveLength(1)
+      const state = (await (await fetch(apiBase + '/api/data', { headers })).json()).state
+      const body = JSON.stringify({ state, baseRev: state._rev, baseWid: state._wid, trainerSync: true, stamped: true })
+      const puts = await Promise.all([1, 2].map(() => fetch(apiBase + '/api/data', { method: 'PUT', headers, body })))
+      expect(puts.map(result => result.status).sort()).toEqual([200, 409])
+      expect(stored(TRANSITION).fitnessCoachEvents.filter(event => event.kind === 'prescription')).toHaveLength(2)
+      expect((await call(reader, 'fitness_summary')).programme.stage.id).toBe('two')
+      expect((await reader.listTools()).tools.map(tool => tool.name)).not.toContain('propose_stage_transition')
+    } finally { await reader.close() }
+  })
+
+  test('explicit stage proposal requires exact owner sync acknowledgement and signed connector binding', async () => {
+    const review = (uid, body) => fetch(apiBase + '/api/personal-hq/review', { method: 'POST',
+      headers: { Cookie: cookie(uid), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const programmer = await connect((await makeToken(APPROVAL, { fitness: 'view', fitnessProgram: 'apply' })).token)
+    const foreign = await connect((await makeToken(APPROVAL, { fitness: 'view', fitnessProgram: 'apply' })).token)
+    try {
+      const summary = await call(programmer, 'fitness_summary')
+      const change = await call(programmer, 'propose_stage_transition', { revision: summary.revision, wid: summary.wid,
+        change: { kind: 'stage-transition', revisionId: 'program', nextStage: 'two' } })
+      const shown = await (await review(APPROVAL, { proposal: change.proposal, action: 'preview' })).json()
+      expect(shown.after.stage).toBe('two')
+      expect((await review(APPROVAL, { proposal: change.proposal, action: 'approve', reviewId: shown.reviewId })).status).toBe(400)
+      const signed = await (await review(APPROVAL, { proposal: change.proposal, action: 'approve', reviewId: shown.reviewId,
+        stageSync: { revision: shown.revision, wid: shown.wid } })).json()
+      expect(signed.approval).toBeTruthy()
+      expect((await foreign.callTool({ name: 'apply_stage_transition', arguments: { revision: summary.revision, approval: signed.approval } })).isError).toBe(true)
+      expect((await call(programmer, 'apply_stage_transition', { revision: summary.revision, approval: signed.approval })).error).toBeUndefined()
+      expect((await call(programmer, 'fitness_summary')).programme.stage.id).toBe('two')
+    } finally { await Promise.all([programmer.close(), foreign.close()]) }
   })
 
   test('no token, a junk one or a paired session: 401 with a Bearer challenge', async () => {

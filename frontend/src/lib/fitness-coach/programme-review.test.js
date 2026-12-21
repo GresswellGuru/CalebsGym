@@ -1,3 +1,4 @@
+import { applyProgrammeTransition, controlProgramme } from './programme-transition.js'
 import { expect, it } from 'vitest'
 import { calendarFixture } from './calendar-rehab.fixture.js'
 import { reviewProgramme } from './programme-review.js'
@@ -11,7 +12,7 @@ it('requires an explicit transition rule and never mutates the programme', () =>
 })
 
 import { recordTolerance } from './programme-review.js'
-import { planFromProfile } from './plan.js'
+import { planFromProfile, currentLimits } from './plan.js'
 import { recordCoachEvent } from './profile.js'
 import { buildCompletedWorkout } from '../finish-workout.ts'
 
@@ -33,6 +34,27 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   expect(reviewProgramme(state, now).blockers).toContain('tolerance-not-confirmed')
   expect(recordTolerance(state, { revisionId: 'program', sport: 'walking', from: '2026-11-05', to: '2026-11-05', tolerated: true }, { id: 'tolerance', actor: 'synthetic', now })).toBe(true)
   expect(reviewProgramme(state, now)).toMatchObject({ status: 'ready-for-stage-review', blockers: [], applied: false })
+  const candidate = structuredClone(state)
+  candidate.workouts.push({ id: 'unrelated', evidence: { classification: 'invalid' }, entries: [] })
+  const transition = applyProgrammeTransition(candidate, { now, expectedRevision: 'program', epoch: 0, synced: true })
+  expect(transition).toMatchObject({ applied: true, fromStage: 'one', toStage: 'two' })
+  expect(applyProgrammeTransition(candidate, { now, expectedRevision: 'program', epoch: 0, synced: true })).toEqual(transition)
+  expect(candidate.fitnessCoachEvents.filter(event => event.kind === 'prescription')).toHaveLength(2)
+  expect(applyProgrammeTransition(structuredClone(state), { now, expectedRevision: 'program', epoch: 0, synced: false }).applied).toBe(false)
+  expect(applyProgrammeTransition(structuredClone(state), { now, expectedRevision: 'stale', epoch: 0, synced: true }).applied).toBe(false)
+  expect(currentLimits(candidate, now + 1).programme.status).toBe('pending')
+  expect(currentLimits(candidate, now + 1).programme.occurrences).toEqual([])
+  const conflicted = structuredClone(candidate)
+  conflicted.fitnessCoachEvents.push({ id: 'conflicting-link', kind: 'hqHistorical', epoch: 0, at: now + 1,
+    value: { kind: 'calendar-attribution', record: 'workout', recordId: 'actual', exerciseId: '0025', occurrence: { id: 'other-occurrence' } } })
+  expect(currentLimits(conflicted, now + 2).programme.status).toBe('held')
+  const invalidated = structuredClone(candidate)
+  invalidated.workouts[0].evidence = { classification: 'invalid' }
+  expect(currentLimits(invalidated, now + 1).programme.status).toBe('held')
+  expect(controlProgramme(candidate, { now: now + 1, expectedRevision: transition.activationId, epoch: 0, action: 'reverse', id: 'reverse' })).toBe(true)
+  expect(candidate.fitnessCoachEvents.find(event => event.id === 'reverse').value.programme).toMatchObject({ activeStage: 'one', hold: true, transitionRule: null })
+  expect(controlProgramme(candidate, { now: now + 2, expectedRevision: 'reverse', epoch: 0, action: 'resume', id: 'resume' })).toBe(true)
+  expect(applyProgrammeTransition(candidate, { now: now + 3, expectedRevision: 'resume', epoch: 0, synced: true }).applied).toBe(false)
   const stalePrior = structuredClone(state)
   stalePrior.fitnessCoachEvents.find(event => event.id === 'program').value.priorMaxCheckInAgeMs = 50
   expect(reviewProgramme(stalePrior, now).blockers).toContain('recovery-needs-review')

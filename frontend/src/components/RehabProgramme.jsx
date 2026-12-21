@@ -1,3 +1,4 @@
+import { controlProgramme } from '../lib/fitness-coach/programme-transition.js'
 import { reviewProgramme, recordTolerance } from '../lib/fitness-coach/programme-review.js'
 import { useState } from 'react'
 import { useStore } from '../store/useStore.js'
@@ -28,6 +29,16 @@ export function RehabProgramme({ state }) {
   const review = reviewProgramme(state, Date.now())
   return <>
     {review && <details className="small"><summary>{review.status === 'hold' ? 'Stage review held' : 'Ready for stage review'}</summary><ul>{review.blockers.map(reason => <li key={reason}>{reason.replaceAll('-', ' ')}</li>)}</ul><p>{review.occurrences.filter(item => item.status === 'completed').length}/{review.occurrences.length} completed doses · {review.observations.length} recovery observations</p></details>}
+    {user && programme?.stage && <div className="small">
+      {readCoachProfile(state, Date.now()).prescription?.transition && <p>Stage changed to {programme.stage.label} under the confirmed transition rule.</p>}
+      {['pause', 'resume', 'reverse'].filter(action => action !== 'reverse' || readCoachProfile(state, Date.now()).prescription?.transition).map(action =>
+        <Button key={action} size="sm" variant="ghost" onClick={() => {
+          const live = useStore.getState()
+          if (live.user?.id !== user.id) return
+          live.update(s => controlProgramme(s, { now: Date.now(), expectedRevision: programme.revisionId,
+            epoch: Number(state.resetAt) || 0, action, id: uid() }))
+        }}>{action === 'pause' ? 'Pause programme' : action === 'resume' ? 'Resume programme' : 'Reverse transition'}</Button>)}
+    </div>}
     {user && review?.ruleId && <ToleranceReports review={review} state={state} user={user} />}
     {programme?.stage ? <CalendarWorkStatus programme={programme} /> : programme && <p role="status">Clinical programme needs review.</p>}
     {user && programme?.occurrences.map(occurrence => <CalendarActivityLink key={occurrence.id} state={state} occurrence={occurrence} user={user} />)}

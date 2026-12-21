@@ -1,3 +1,4 @@
+import { useStore } from '../store/useStore.js'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { copyText } from '../lib/clipboard.js'
@@ -21,9 +22,17 @@ export default function PersonalHqReview() {
     setBusy(true)
     setStatus('')
     try {
+      let stageSync
+      if (action === 'approve' && review?.before?.stage) {
+        const result = await useStore.getState().syncNow()
+        const { S } = useStore.getState()
+        if (result.status !== 'ok' || result.pending || S.active) throw new Error('Finish syncing before approving the stage.')
+        stageSync = { revision: S._rev, wid: S._wid ?? null }
+        if (stageSync.revision !== review.revision || stageSync.wid !== review.wid) throw new Error('The synced revision changed. Review the proposal again.')
+      }
       const result = await api('/api/personal-hq/review', {
         method: 'POST',
-        body: JSON.stringify({ action, proposal: proposal.trim(), reviewId: review?.reviewId }),
+        body: JSON.stringify({ action, proposal: proposal.trim(), reviewId: review?.reviewId, stageSync }),
       })
       if (action === 'preview') setReview(result)
       else setApproval(result.approval)
@@ -46,6 +55,7 @@ export default function PersonalHqReview() {
     {review && <section>
       <h2>{review.before.label || review.before.name || t('Goal {0}', review.index + 1)}</h2>
       <p>{t('Profile revision {0}', review.revision)}</p>
+      {review.before.stage && <p>{review.before.stage} → {review.after.stage}</p>}
       <dl>{fields.filter(([key]) => review.before[key] !== review.after[key]).map(([key, label]) =>
         <div key={key}><dt>{label()}</dt><dd>{review.before[key] ?? 0} → {review.after[key]}</dd></div>
       )}</dl>

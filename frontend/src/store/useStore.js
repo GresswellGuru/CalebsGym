@@ -1,3 +1,4 @@
+import { reviewProgramme } from '../lib/fitness-coach/programme-review.js'
 import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
@@ -902,6 +903,7 @@ export const useStore = create((set, get) => {
     const body = { state: S, stamped: !(legacy && legacy.owner === get().user?.id) }
     if (asReplace != null) { body.baseRev = asReplace.rev; if (asReplace.wid) body.baseWid = asReplace.wid }
     else if (!force && base) { body.baseRev = base.rev; if (base.wid) body.baseWid = base.wid }
+    if (!force && asReplace == null && base && body.state.fitnessCoachEvents?.some(event => event.kind === 'prescription' && event.value?.programme)) body.trainerSync = true
     try {
       // Gzipped only to a server that said it takes it (#1489). One that refuses the gzipped body
       // anyway (a proxy that mangles it, a config read from a server this phone has since left)
@@ -2004,7 +2006,12 @@ export const useStore = create((set, get) => {
           const serverMoved = rev !== base.rev || (!!base.wid && !!wid && wid !== base.wid)
           const descends = !base.wid || !wid || wid === base.wid || (Array.isArray(state?._wids) && state._wids.includes(base.wid))
           const changed = dirty || localChanged(S)
-          if (!serverMoved) { if (changed) await get().pushState(); else confirmed(S); return }
+          if (!serverMoved) {
+            const review = !changed && !S.active ? reviewProgramme(S, Date.now()) : null
+            if (changed || (review?.status === 'ready-for-stage-review' && review.authorised)) await get().pushState()
+            else confirmed(S)
+            return
+          }
           if (!state) { writeSync(rev, 0); if (hasData(S)) await get().pushState(); return }
           if (!descends) { mergeInto(S, state, rev); pushPending = false; await get().pushState(); return }
           if (!changed) { const next = sanitizeAccent(Object.assign(clone(DEF), state)); next.active = carryActive(S, next); adopt(next, rev); confirmed(get().S); return }

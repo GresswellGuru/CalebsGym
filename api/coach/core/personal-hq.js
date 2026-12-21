@@ -1,3 +1,5 @@
+import { applyProgrammeTransition } from '../../../frontend/src/lib/fitness-coach/programme-transition.js';
+import { reviewProgramme } from '../../../frontend/src/lib/fitness-coach/programme-review.js';
 import { directEdit } from './direct-edits.js';
 import { createHash, createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { captureManualActivity, SPORTS, ACTIVITY_EFFORTS, ACTIVITY_MIN_MAX } from './manual-activity.js';
@@ -39,6 +41,13 @@ const PLANNING_KEYS = new Set([
 ]);
 
 function goalChange(state, change, now) {
+  if (change?.kind === 'stage-transition') {
+    const review = reviewProgramme(state, now);
+    if (!only(change, ['kind', 'revisionId', 'nextStage']) || review?.status !== 'ready-for-stage-review'
+      || review.revisionId !== change.revisionId || review.nextStage !== change.nextStage)
+      return fail(409, 'review-required', 'Review the exact current stage and qualifying evidence.');
+    return { index: 0, before: { label: 'Rehabilitation stage', stage: review.stage }, after: { label: 'Rehabilitation stage', stage: review.nextStage } };
+  }
   if (!only(change, ['index', 'priority', 'minimum', 'ideal'])
     || !Number.isInteger(change.index) || !['priority', 'minimum', 'ideal'].some(key => Object.hasOwn(change, key)))
     return invalid('Supply a goal index and at least one of priority, minimum or ideal.');
@@ -95,8 +104,9 @@ export function personalHq(secret) {
     if (change.status) return change;
     const { index, before, after } = change;
     const reviewId = digest(proposal);
-    if (!approve) return ok({ reviewId, index, before, after, revision: proposal.revision, expiresAt: proposal.exp });
+    if (!approve) return ok({ reviewId, index, before, after, revision: proposal.revision, wid: proposal.wid, expiresAt: proposal.exp });
     if (body.reviewId !== reviewId) return invalid('Review the exact proposal before approving it.');
+    if (proposal.change.kind === 'stage-transition' && (body.stageSync?.revision !== proposal.revision || body.stageSync?.wid !== proposal.wid)) return invalid('Sync the owner device and review the exact stage revision first.');
     return ok({ approval: sign({ ...proposal, kind: 'approval', approvedAt: now }), expiresAt: proposal.exp });
   }
 
@@ -158,7 +168,10 @@ export function personalHq(secret) {
     } else {
       const change = goalChange(state, immutable.change, now);
       if (change.status) return change;
-      recordCoachEvent(next, { kind: 'goals', id, at: now, value: change.goals, provenance: { ...provenance, approvedAt: immutable.approvedAt } });
+      if (immutable.change.kind === 'stage-transition') {
+        const transition = applyProgrammeTransition(next, { now, expectedRevision: immutable.change.revisionId, epoch: epoch(state), synced: true, explicitApproval: true });
+        if (!transition.applied) return fail(409, 'review-required', 'Stage transition needs a fresh review.');
+      } else recordCoachEvent(next, { kind: 'goals', id, at: now, value: change.goals, provenance: { ...provenance, approvedAt: immutable.approvedAt } });
     }
     const receipt = { id: recordId, action, recordedAt: now, ...(historical ? { records: historical.records } : {}), ...(edit || {}) };
     next.fitnessCoachEvents = mergeFitnessEvents(epoch(state), next.fitnessCoachEvents, [

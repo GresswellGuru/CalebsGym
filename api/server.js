@@ -39,6 +39,7 @@ import { startAdminSocket } from './admin-socket.js';
 import { installShutdown } from './shutdown.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
+import { applyProgrammeTransition } from '../frontend/src/lib/fitness-coach/programme-transition.js';
 import { stampPut, highestStamp } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
@@ -536,7 +537,7 @@ function writeStateAs(uid, fn, { skipIf = null } = {}) {
 // token's PUT /api/token/data (tokens.js). `cur` is the stored document, `state` the one to store
 // (mutated), `overRead` whether the writer sent the revision it read and it is the current one.
 // → { status, body } for the answer.
-function commitState(uid, cur, state, { overRead = false, stamped = false } = {}) {
+function commitState(uid, cur, state, { overRead = false, stamped = false, trainerSync = false } = {}) {
   const curRev = cur?._rev || 0;
   // The workout running on the device is never stored, but its start is news to a webhook that
   // asked for workout.started (#1152): kept aside for the integrations below.
@@ -560,6 +561,15 @@ function commitState(uid, cur, state, { overRead = false, stamped = false } = {}
   const report = {};
   try { stampPut(cur, state, { overRead, stamped, report }); }
   catch (e) { if (e instanceof RangeError) return { status: 400, body: { error: 'invalid state' } }; throw e; }
+  if (trainerSync && overRead && !running && Number(cur?.resetAt || 0) === Number(state.resetAt || 0)) {
+    const prescription = (state.fitnessCoachEvents || []).filter(event => event.kind === 'prescription')
+    const replaced = new Set(prescription.flatMap(event => event.parents || []))
+    const heads = prescription.filter(event => !replaced.has(event.id) && event.epoch === (Number(state.resetAt) || 0))
+    if (heads.length === 1 && heads[0].value?.programme) {
+      const transition = applyProgrammeTransition(state, { now: Date.now(), expectedRevision: heads[0].id, epoch: Number(state.resetAt) || 0, synced: true })
+      if (transition.applied) report.changed = true
+    }
+  }
   state._rev = curRev + 1;          // server-owned; whatever the client sent is ignored
   // A writer that does not stamp (an older app) takes the revision it is told for the document it
   // sent, and only reads the profile again once the revision moves. When the server put back
@@ -3327,7 +3337,7 @@ const routes = {
         (body.baseRev != null && typeof body.baseWid === 'string' && cur?._wid && body.baseWid !== cur._wid)) {
       return json(res, 409, { error: 'conflict', rev: curRev, state: forClient(cur) });
     }
-    const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true });
+    const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true, trainerSync: body.trainerSync === true && (body.baseWid ?? null) === (cur?._wid ?? null) });
     json(res, done.status, done.body);
   },
 

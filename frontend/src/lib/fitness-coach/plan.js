@@ -1,3 +1,4 @@
+import { evidenceFingerprint } from './transition-evidence.js'
 import { modeProgression } from './mode-progression.js'
 import { validQualitativeGoal } from '../../../../api/coach/core/qualitative-goals.js'
 import { linkedOpportunity, participated, qualitativeProgress } from './qualitative.js'
@@ -459,6 +460,28 @@ export function currentLimits(state, now, active = null) {
     }
     const priorAge = profile.prescription.priorMaxCheckInAgeMs ?? ancestor?.value?.maxCheckInAgeMs
     if (recovery.status === 'fresh' && Number.isFinite(priorAge) && now - recovery.at >= priorAge) recovery = { ...recovery, status: 'stale' }
+  }
+  const transition = profile.prescription?.transition
+  const baseline = profile.prescription?.transitionEvidence
+  if (transition && baseline && profile.programme?.stage && profile.programme.stage.id === transition.toStage) {
+    const changes = (before, after) => (before || []).some(record => {
+      const current = after[record.id]
+      return !current || !eligibleEvidence(current) || record.digest !== evidenceFingerprint(current)
+    })
+    const workouts = Object.fromEntries((state.workouts || []).map(workout => [workout.id, workout]))
+    const requiredRecords = new Set([...(baseline.workouts || []), ...(baseline.activities || [])].map(record => record.id))
+    const occurrenceIds = new Set(transition.occurrenceIds)
+    const competingReport = (state.fitnessCoachEvents || []).some(event => event.kind === 'hqHistorical'
+      && event.epoch === (Number(state.resetAt) || 0) && event.at >= transition.at && (
+        event.value?.kind === 'calendar-attribution' && requiredRecords.has(event.value.recordId) && !occurrenceIds.has(event.value.occurrence?.id)
+        || event.value?.kind === 'tolerance' && event.value.revisionId === transition.fromRevision && event.value.tolerated !== true
+        || event.value?.kind === 'calendar-rehab' && occurrenceIds.has(event.value.occurrence?.id) && event.value.status !== 'complete'))
+    const concerning = (state.fitnessCoachEvents || []).some(event => event.kind === 'checkIn' && event.at >= transition.at
+      && (event.value?.pain !== 0 || !['same', 'less'].includes(event.value?.swelling)))
+    if (changes(baseline.workouts, workouts) || changes(baseline.activities, state.activities || {}) || concerning || competingReport) {
+      profile.programme = { ...profile.programme, status: 'held', occurrences: profile.programme.occurrences.map(item => ({ ...item, status: 'held', reason: 'transition-evidence-review' })) }
+      profile.prescription = { ...profile.prescription, programme: { ...profile.prescription.programme, hold: true } }
+    }
   }
   const calendar = profile.prescription?.programme ? calendarProgress(state, { ...profile, recovery }, now, active) : null
   const prescription = calendar ? { ...profile.prescription, exercises: calendar.configured, blocks: profile.prescription.priorBlocks || {},
