@@ -11,6 +11,7 @@ import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { calendarFixture } from '../../frontend/src/lib/fitness-coach/calendar-rehab.fixture.js'
 import { recordCoachEvent } from '../../frontend/src/lib/fitness-coach/profile.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
@@ -19,7 +20,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -57,7 +58,7 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
@@ -76,6 +77,13 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       activity: { sports: ['ride'], minMinutes: 10 },
     }] })
     fs.writeFileSync(path.join(dataDir, `state-${ACTIVITY}.json`), JSON.stringify(external))
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+    const at = Date.parse(yesterday + 'T08:00:00Z')
+    const calendar = { ...DOC('Synthetic Calendar'), ...calendarFixture(at) }
+    calendar.workouts = [{ id: 'old-calendar-actual', d: yesterday, start: at + 1000, end: at + 2000, entries: [{ id: '0025', target: { mode: 'reps' }, sets: [{ done: true, r: 5, w: 10 }, { done: true, r: 5, w: 10 }] }] }]
+    calendar.activities = { 'm-cycle': { d: yesterday, at: at + 60000, sport: 'ride', min: 10, src: 'manual' } }
+    recordCoachEvent(calendar, { id: 'fresh-check', kind: 'checkIn', at: Date.now() - 100, value: { pain: 0, swelling: 'same' } })
+    fs.writeFileSync(path.join(dataDir, `state-${CALENDAR}.json`), JSON.stringify(calendar))
     child = spawn(process.execPath, ['server.js'], {
       cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', MCP: 'on' },
@@ -360,6 +368,38 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect((await call(reader, 'fitness_summary')).programme).toEqual(summary.programme)
       expect(stored(REHAB).week[1]).toBeUndefined()
     } finally { await reader.close() }
+  })
+
+  test('calendar history links only verified actuals and preserves misses and separate reports', async () => {
+    const reader = await connect((await makeToken(CALENDAR, { fitness: 'view' })).token)
+    const logger = await connect((await makeToken(CALENDAR, { fitness: 'apply' })).token)
+    const corrector = await connect((await makeToken(CALENDAR, { fitness: 'apply', fitnessHistory: 'apply' })).token)
+    const from = new Date(Date.now() - 86400000).toISOString().slice(0, 10), to = new Date().toISOString().slice(0, 10)
+    const range = { from, to }
+    const link = ({ id, revisionId, activationId, blockId, day }) => ({ id, revisionId, activationId, blockId, day })
+    try {
+      const initial = await call(reader, 'fitness_history', range)
+      const oldDaily = initial.calendarOccurrences.find(o => o.day === from && o.blockId === 'daily')
+      const oldCycle = initial.calendarOccurrences.find(o => o.day === from && o.blockId === 'cycle')
+      expect(oldDaily.status).toBe('missed')
+      expect(oldCycle.status).toBe('missed')
+      const operations = [{ kind: 'calendar-attribution', occurrence: link(oldDaily), record: 'workout', recordId: 'old-calendar-actual', exerciseId: '0025' },
+        { kind: 'calendar-attribution', occurrence: link(oldCycle), record: 'activity', recordId: 'm-cycle' }]
+      const write = { revision: initial.revision, wid: initial.wid, requestId: 'calendar-link', operations }
+      expect((await call(logger, 'log_fitness_history', write)).error).toBeTruthy()
+      const receipt = await call(corrector, 'log_fitness_history', write)
+      expect(receipt.error).toBeUndefined()
+      expect((await call(corrector, 'log_fitness_history', write)).replayed).toBe(true)
+      const fresh = await call(reader, 'fitness_history', range)
+      expect(fresh.calendarOccurrences.find(o => o.id === oldDaily.id)).toMatchObject({ status: 'completed', exercises: [{ completedRows: 2 }] })
+      expect(fresh.calendarOccurrences.find(o => o.id === oldCycle.id)).toMatchObject({ status: 'completed', actualMinutes: 10 })
+      const today = fresh.calendarOccurrences.find(o => o.day === to)
+      const report = await call(logger, 'log_fitness_history', { revision: fresh.revision, wid: fresh.wid, requestId: 'calendar-report', operations: [{ kind: 'calendar-rehab', occurrence: link(today), status: 'complete' }] })
+      expect(report.error).toBeUndefined()
+      const summary = await call(reader, 'fitness_summary')
+      expect(summary.programme.occurrences[0]).toMatchObject({ status: 'held', reportedStatus: 'complete', exercises: [{ completedRows: 0 }] })
+      expect((await call(reader, 'recommend_workout', { day: to, minutes: 15 })).workout.entries).toEqual([])
+    } finally { await Promise.all([reader.close(), logger.close(), corrector.close()]) }
   })
 
   test('no token, a junk one or a paired session: 401 with a Bearer challenge', async () => {

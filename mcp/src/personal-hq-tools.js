@@ -39,8 +39,11 @@ const actualRow = z.strictObject({
   min: z.number().positive().optional(), speed: z.number().nonnegative().optional(), km: z.number().positive().optional(),
   jumpHeightCm: z.number().min(0).max(300).optional(), rangeOfMotionDeg: z.number().min(0).max(360).optional(),
 })
+const occurrence = z.strictObject({ id: z.string().max(500), revisionId: recordId, activationId: recordId, blockId: recordId, day: isoDate() })
 const operations = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('activity'), activity }),
+  z.strictObject({ kind: z.literal('calendar-rehab'), occurrence, status }),
+  z.strictObject({ kind: z.literal('calendar-attribution'), occurrence, record: z.enum(['workout', 'activity']), recordId, exerciseId: recordId.optional() }),
   z.strictObject({ kind: z.literal('activity-range'), from: isoDate().optional(), to: isoDate().optional(), utcOffsetMinutes: dateRange.utcOffsetMinutes,
     sport: z.enum(SPORTS), count: z.number().int().min(1).max(50), note: z.string().max(2000).optional() }),
   z.strictObject({
@@ -187,24 +190,24 @@ export const PERSONAL_HQ_TOOLS = [
     }),
     handler: params => fromSnapshot((state, now) => {
       const workout = planFromProfile(state, { ...params, now })
-      const { goals, prescription } = currentLimits(state, now)
+      const { goals, personalGoals, prescription } = currentLimits(state, now)
       return {
         unit: profileUnit(state),
         workout: { ...workout, entries: workout.entries.map(entry => ({ ...entry, name: exOr(entry.id).n })) },
-        goals: goalProgress(state, goals, prescription, now),
-        rationale: workout.reason || (workout.rehab?.some(dose => dose.planned) ? 'due-prescribed-work' : 'outstanding-goal-coverage'),
+        goals: goalProgress(state, [...(goals || []), ...(personalGoals || [])], prescription, now),
+        rationale: workout.reason || ((workout.rehab?.some(dose => dose.planned) || workout.programme?.occurrences.some(dose => dose.planned)) ? 'due-prescribed-work' : 'outstanding-goal-coverage'),
         availableMinutes: params.minutes,
       }
     }),
   },
   {
     name: 'fitness_history',
-    description: 'Look up native records, possible activity matches, historical goal and prescription versions and dated rehabilitation windows. Read this before retrospective logging.',
+    description: 'Look up native records, possible activity matches, historical goal and prescription versions and dated rehabilitation windows and calendar occurrences. Read this before retrospective logging.',
     needs: read, schema: z.strictObject(dateRange),
     handler: params => request('history', params),
   },
   write('log_fitness_history', 'history-batch', log,
-    'Atomically record dated fitness actuals, date ranges or entirely unknown dates for activity, or reported rehabilitation completion. Omit unreported fields. Corrections, test/invalid evidence classification and same/distinct activity decisions also require the fitness history correction grant. Use fresh fitness_history revision and a stable requestId.',
+    'Atomically record dated fitness actuals, date ranges or entirely unknown dates for activity, or reported rehabilitation completion. Calendar reports cite a listed occurrence; verified calendar attribution, corrections, test/invalid evidence classification and same/distinct activity decisions require the fitness history correction grant. Use fresh fitness_history revision and a stable requestId.',
     { revision, wid, requestId, operations: z.array(operations).min(1).max(50) }, true),
   write('log_activity', 'activity', log, 'Record completed sport or incidental activity. Omit unknown duration or effort.',
     { revision, wid, requestId, activity }, true),

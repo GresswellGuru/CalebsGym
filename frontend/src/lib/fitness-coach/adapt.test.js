@@ -240,3 +240,15 @@ it('keeps the approved opposite limb when adapting a left/right timed dose', () 
   expect(result.active.entries[0].sets).toEqual([left, { sec: 20, w: 0, side: 'R', done: false }])
   expect(result.rehab[0]).toMatchObject({ completedRows: 1, minimum: 2, planned: true })
 })
+
+it('permits actual movement observations on completed work without editing the prescribed shape', () => {
+  const state = setup()
+  const left = { r: 4, w: 10, done: true }, right = { r: 4, w: 10, done: false }
+  state.active.entries[0] = { id: chest, target: { mode: 'reps', side: true }, noProg: true,
+    sets: [{ r: 8, w: 10, done: false, sides: { L: left, R: right } }] }
+  const next = structuredClone(state)
+  next.active.entries[0].sets[0].sides.L.movementQuality = 'controlled'
+  next.active.entries[0].sets[0].sides.L.rangeOfMotionDeg = 80
+  expect(coachedEditAllowed(state, next, now)).toBe(true)
+  expect(next.active.entries[0].sets[0].sides.R.movementQuality).toBeUndefined()
+})

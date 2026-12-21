@@ -1,3 +1,4 @@
+import { calendarProgress } from './calendar-rehab.js'
 import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 import { requiredEquipment } from '../equipment.js'
 import { isoLocal } from '../../../../api/coach/core/manual-activity.js'
@@ -201,11 +202,12 @@ function assessEntry(state, cfg, limits, day, remaining, dose) {
   const target = { ...built.target,
     ...(limits.stimulus != null ? { coachStimulus: limits.stimulus } : {}),
     ...(limits.measurement != null ? { measurement: limits.measurement } : {}),
+    ...(dose?.occurrence ? { calendarOccurrence: dose.occurrence } : {}),
   }
   return { entry: { id: cfg.id, ...built, target, sets, ...(noProg || deload ? { noProg: true } : {}) }, minutes }
 }
 
-export function planWorkout(state, { now, day, minutes, goals, prescription, remaining, prescribedExercises, unavailable = [] }) {
+export function planWorkout(state, { now, day, minutes, goals, prescription, remaining, prescribedExercises, unavailable = [], calendar }) {
   if (!Number.isFinite(now) || !Array.isArray(goals) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || !Number.isFinite(minutes) || minutes <= 0)
     return empty('invalid-request')
   goals = goals.filter(goal => goal?.metric !== 'qualitative')
@@ -226,6 +228,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     ...(activities.holdProgression ? { recentActivity: 'hold-progression' } : {}),
   }
   const rehab = rehabProgress(state, rules, now, active)
+  if (calendar) for (const [id, dose] of calendar.available) rehab.available.set(id, dose)
   const report = picks => ({ ...activityReport, ...(rehab.slots.length ? { rehab: rehab.slots.map(slot => {
     const planned = slot.due && picks.some(pick => pick.id === slot.id)
     return { ...slot, planned, status: planned && slot.status === 'deferred' ? 'due' : slot.status }
@@ -249,7 +252,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     outstanding.push({ goal, coverage, minimum, deficit })
     for (const term of goal.muscles) terms.add(term)
     for (const id of new Set(goal.exerciseIds)) {
-      if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id)
+      if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id) || calendar?.linked.has(id)
         || (goal.stimulus != null && configured[id]?.stimulus !== goal.stimulus)) continue
       const score = priorities.get(id) || { minimum: 0, ideal: 0 }
       if (minimum > coverage) score.minimum += goal.priority * ((minimum - coverage) / minimum)
@@ -258,14 +261,14 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     }
   }
   if (remaining) for (const [id, minimum] of remaining.minimums) {
-    if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id)) continue
+    if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id) || calendar?.linked.has(id)) continue
     for (const goal of goals) {
       if (goal.exerciseIds.includes(id)) goal.muscles.forEach(term => terms.add(term))
     }
     priorities.set(id, { ...priorities.get(id), required: minimum })
   }
   const explicit = new Set(), required = new Set()
-  const finished = id => prerequisiteDone(active, id, rules, configured, state.unit)
+  const finished = id => calendar?.linked.has(id) ? calendar.completedInActive.has(id) : prerequisiteDone(active, id, rules, configured, state.unit)
   const eligible = id => Object.hasOwn(prescription.exercises, id)
     && !exclude.includes(id) && (!rules.timing.has(id) || rehab.available.has(id))
   let equipmentBlocked = false
@@ -362,6 +365,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
           budget, leadingRestSec: picks.length ? 0 : remaining.leadingRestSec, previous: entry,
           completed: (entry?.sets || []).filter(hasCompletedWork),
         }, dose)
+        if (dose?.occurrence && assessed && assessed.entry.sets.some(row => !isWarmupRow(row) && Math.abs(row.w - dose.target.weight) > 1e-5)) return null
         if (dose && assessed && now + (minutes - budget + assessed.minutes) * 60000 >= Math.min(dose.end, prescription.validUntil)) return null
         if (!needed && assessed && !goalsForPick.some(({ goal, coverage }) => {
           if (Object.hasOwn(measurementMetric, goal.metric))
@@ -410,35 +414,61 @@ function applyResponse(limits, recovery, assisted) {
     [key === 'maxKg' ? 'reducedKg' : key, key === 'minAssistanceKg' ? Math.max(bounds[key], response[key]) : Math.min(bounds[key], response[key])])) }
 }
 
-export function currentLimits(state, now) {
+/** @param {import('../../types/model.ts').Workout | null} [active] */
+export function currentLimits(state, now, active = null) {
   const profile = readCoachProfile(state, now)
-  const { prescription, recovery } = profile
-  const configured = Object.entries(prescription?.exercises || {})
+  let { recovery } = profile
+  if (profile.prescription?.programme) {
+    const events = (state.fitnessCoachEvents || []).filter(event => event.kind === 'prescription')
+    const seen = new Set()
+    let ancestor = events.find(event => event.id === profile.prescriptionRevisions[0])
+    while (ancestor?.value?.programme && ancestor.parents?.length === 1 && !seen.has(ancestor.id)) {
+      seen.add(ancestor.id)
+      ancestor = events.find(event => event.id === ancestor.parents[0])
+    }
+    const priorAge = profile.prescription.priorMaxCheckInAgeMs ?? ancestor?.value?.maxCheckInAgeMs
+    if (recovery.status === 'fresh' && Number.isFinite(priorAge) && now - recovery.at >= priorAge) recovery = { ...recovery, status: 'stale' }
+  }
+  const calendar = profile.prescription?.programme ? calendarProgress(state, { ...profile, recovery }, now, active) : null
+  const prescription = calendar ? { ...profile.prescription, exercises: calendar.configured, blocks: profile.prescription.priorBlocks || {},
+    validUntil: Math.min(profile.prescription.validUntil, profile.prescription.priorValidUntil ?? 0) } : profile.prescription
+  const configured = Object.entries(prescription?.exercises || {}).filter(([id]) => !calendar || !calendar.linked.has(id) || calendar.available.has(id))
   const exercises = Object.fromEntries(configured.flatMap(([id, limits]) => {
     const allowed = Number.isFinite(prescription.validUntil) && now < prescription.validUntil && applyResponse(limits, recovery, isAssisted(id))
     return allowed ? [[id, allowed]] : []
   }))
-  return { ...profile, exercises }
+  if (calendar) {
+    for (const id of calendar.available.keys()) if (!exercises[id]) calendar.available.delete(id)
+    const occurrences = calendar.programme.occurrences.map(occurrence => occurrence.status === 'due' && occurrence.exercises
+      && !occurrence.exercises.some(ex => calendar.available.has(ex.exerciseId))
+      ? { ...occurrence, status: 'held', reason: 'clinical-restriction' } : occurrence)
+    calendar.programme = { ...calendar.programme, occurrences }
+  }
+  return { ...profile, recovery, prescription, exercises, ...(calendar ? { calendar, programme: calendar.programme } : {}) }
 }
 
 export function planFromProfile(state, options) {
-  const { goals, prescription, conflicts, recovery, exercises, prescriptionRevisions } = currentLimits(state, options.now)
+  const { goals, personalGoals, prescription, conflicts, recovery, exercises, prescriptionRevisions, calendar, programme } = currentLimits(state, options.now, options.remaining ? state.active : null)
   if (conflicts.includes('prescription')) return empty('prescription-conflict')
-  if (conflicts.includes('goals')) return empty('goals-conflict')
+  if (conflicts.includes('goals') || conflicts.includes('personalGoals')) return empty('goals-conflict')
   if (!prescription) return empty('approval-unavailable')
-  if (!goals && !Object.values(prescription.exercises || {}).some(bounds => bounds?.rehab !== undefined))
+  if (!goals && !personalGoals?.length && !calendar && !Object.values(prescription.exercises || {}).some(bounds => bounds?.rehab !== undefined))
     return empty('goals-unavailable')
   const configured = Object.entries(prescription.exercises || {})
   const proposal = planWorkout(state, {
-    ...options, prescribedExercises: prescription.exercises, goals: (goals || []).map(goal => ({ ...goal, target: goal?.ideal })),
+    ...options, calendar, prescribedExercises: prescription.exercises, goals: [...(goals || []).map(goal => ({ ...goal, target: goal?.ideal })), ...(personalGoals || [])],
     prescription: { ...prescription, exercises },
   })
   const uncertainRecovery = recovery.status !== 'fresh'
     && configured.some(([id, bounds]) => bounds?.response && !exercises[id])
-  if (uncertainRecovery && ['no-safe-session', 'no-approved-deficit'].includes(proposal.reason))
-    return { ...proposal, reason: 'recovery-needed' }
-  if (recovery.status === 'fresh' && proposal.reason === 'no-approved-deficit'
+  if ((uncertainRecovery || (calendar && recovery.status !== 'fresh')) && ['no-safe-session', 'no-approved-deficit'].includes(proposal.reason))
+    proposal.reason = 'recovery-needed'
+  else if (recovery.status === 'fresh' && proposal.reason === 'no-approved-deficit'
     && configured.some(([id, bounds]) => bounds?.response && !exercises[id]))
-    return { ...proposal, reason: 'symptoms-restricted' }
-  return { ...proposal, prescriptionRevisions, reduced: proposal.entries.some(entry => exercises[entry.id]?.reduced === true) }
+    proposal.reason = 'symptoms-restricted'
+  const plannedProgramme = programme && { ...programme, occurrences: programme.occurrences.map(occurrence => ({ ...occurrence,
+    planned: proposal.entries.some(entry => entry.target?.calendarOccurrence?.id === occurrence.id),
+    ...(occurrence.status === 'due' && !occurrence.block.sport && !proposal.entries.some(entry => entry.target?.calendarOccurrence?.id === occurrence.id) ? { status: 'deferred' } : {}),
+  })) }
+  return { ...proposal, ...(plannedProgramme ? { programme: plannedProgramme } : {}), prescriptionRevisions, reduced: proposal.entries.some(entry => exercises[entry.id]?.reduced === true) }
 }

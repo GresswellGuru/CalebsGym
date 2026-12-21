@@ -22,7 +22,7 @@ function validTransition(rule, stages) {
 }
 
 function validBlock(block) {
-  if (!block || !identifier(block.id) || !text(block.label) || !['daily', 'alternate'].includes(block.cadence)
+  if (!block || (block.allowReportedCompletion != null && typeof block.allowReportedCompletion !== 'boolean') || !identifier(block.id) || !text(block.label) || !['daily', 'alternate'].includes(block.cadence)
     || !validDate(block.anchor) || !(identifier(block.routineId) && block.sport == null
       || block.sport === 'cycling' && block.routineId == null)) return false
   if (block.dose === null) return true
@@ -131,4 +131,56 @@ export function suppressProgrammeSchedule(state) {
     }
   }
   return changed
+}
+
+// Search the civil-day boundary in the fixed programme zone; elapsed 24-hour
+// arithmetic cannot identify midnight across daylight-saving changes.
+export function programmeDayBoundary(zone, day) {
+  if (!validDate(day)) return null
+  const center = Date.parse(day)
+  let lo = center - 36 * 3600000, hi = center + 36 * 3600000
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (programmeDay(zone, mid) < day) lo = mid
+    else hi = mid
+  }
+  return hi
+}
+
+// An older workout editor may omit the occurrence metadata it could not display.
+// Restore it only to a uniquely identified original exercise entry; ambiguous
+// links remain visible as a conflict and never qualify a prescription.
+export function preserveCalendarAttribution(workout, ...copies) {
+  if (!workout?.id) return false
+  const before = JSON.stringify([workout.calendarAttributions, workout.calendarAttributionConflict,
+    (workout.entries || []).map(entry => [entry.target?.calendarOccurrence, entry.noProg])])
+  const candidates = [workout, ...copies].flatMap(copy => copy ? [
+    ...(Array.isArray(copy.calendarAttributions) ? copy.calendarAttributions : []),
+    ...(copy.entries || []).filter(entry => entry.target?.calendarOccurrence).map(entry => ({ exerciseId: entry.id, occurrence: entry.target.calendarOccurrence })),
+  ] : [])
+  const unique = [...new Map(candidates.filter(item => item?.exerciseId && item.occurrence?.id)
+    .map(item => [JSON.stringify([item.exerciseId, item.occurrence.id, item.occurrence.revisionId, item.occurrence.activationId, item.occurrence.blockId, item.occurrence.day]), item])).values()]
+  if (!unique.length) return false
+  let conflict = [workout, ...copies].some(copy => copy?.calendarAttributionConflict)
+  for (const exerciseId of new Set(unique.map(item => item.exerciseId))) {
+    const links = unique.filter(item => item.exerciseId === exerciseId)
+    const entries = (workout.entries || []).filter(entry => entry.id === exerciseId)
+    if (entries.length !== 1 || links.length !== 1) { conflict = true; continue }
+    const entry = entries[0]
+    entry.target = { ...entry.target, calendarOccurrence: { ...links[0].occurrence } }
+    entry.noProg = true
+  }
+  if (conflict) {
+    workout.calendarAttributionConflict = true
+    workout.calendarAttributions = unique
+  }
+  return before !== JSON.stringify([workout.calendarAttributions, workout.calendarAttributionConflict,
+    (workout.entries || []).map(entry => [entry.target?.calendarOccurrence, entry.noProg])])
+}
+
+export function programmeExerciseIds(state, value) {
+  return new Set(value.stages.flatMap(stage => stage.blocks.flatMap(block => {
+    const routine = (state.routines || []).find(item => item.id === block.routineId)
+    return [...(block.dose?.exercises || []), ...(routine?.ex || [])].map(ex => ex.id)
+  })))
 }

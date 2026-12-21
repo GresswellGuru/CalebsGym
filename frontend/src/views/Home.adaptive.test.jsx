@@ -440,3 +440,30 @@ it('asks for another preview when a new recovery observation arrives with the sa
   expect(host.textContent).toContain('Generate a new preview')
   expect(useStore.getState().S.active).toBeNull()
 })
+
+it('launches calendar work offline and displays the completed occurrence with independent cycling due', async () => {
+  const { calendarFixture } = await import('../lib/fitness-coach/calendar-rehab.fixture.js')
+  const state = { ...structuredClone(DEF), ...calendarFixture(Date.now()), weighIn: false }
+  useStore.setState({ S: state, user: null, ready: false })
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  setNav(vi.fn())
+  mount(true)
+  expect(host.textContent).toContain('Daily · due')
+  click('Adaptive workout')
+  click('Generate workout')
+  click('Start workout')
+  const active = useStore.getState().S.active
+  expect(active.entries[0].target.calendarOccurrence.blockId).toBe('daily')
+  act(() => {
+    for (let i = 0; i < active.entries[0].sets.length; i++) useStore.getState().update(s => {
+      s.active.entries[0].sets[i].done = true
+      s.active.entries[0].sets[i].at = Date.now()
+    })
+  })
+  expect(useStore.getState().S.active.entries[0].sets.every(row => row.done)).toBe(true)
+  act(() => { finishWorkoutNow(); useUI.getState().closeAll() })
+  expect(useStore.getState().S.workouts[0].entries[0].target.calendarOccurrence.blockId).toBe('daily')
+  expect(host.textContent).toContain('Daily · completed')
+  expect(host.textContent).toContain('Cycling · due')
+  expect(fetch).not.toHaveBeenCalled()
+})

@@ -12,6 +12,7 @@ import { planFromProfile } from '../lib/fitness-coach/plan.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
 import { CoachRecoveryFields, swellingLabels } from './CoachRecoveryFields.jsx'
+import { CalendarWorkStatus } from './CalendarWorkStatus.jsx'
 import { PrescribedWorkStatus } from './PrescribedWorkStatus.jsx'
 import { Thumb } from './Media.jsx'
 import { Button, Segmented } from './ui.jsx'
@@ -69,8 +70,9 @@ function AdaptiveWorkout({ close }) {
   const [preview, setPreview] = useState(null)
   const [blocked, setBlocked] = useState(null)
   const [rehab, setRehab] = useState(null)
+  const [programme, setProgramme] = useState(null)
   const [activity, setActivity] = useState(null)
-  const change = fn => { fn(); setPreview(null); setBlocked(null); setRehab(null); setActivity(null) }
+  const change = fn => { fn(); setPreview(null); setBlocked(null); setRehab(null); setProgramme(null); setActivity(null) }
   const edit = () => change(() => setDraft({ pain: '', swelling: 'unknown' }))
 
   const generate = () => {
@@ -98,6 +100,7 @@ function AdaptiveWorkout({ close }) {
     setPreview(proposal.entries.length ? { ...proposal, requestedMinutes: Number(minutes), unavailable, day, recovery: readCoachProfile(useStore.getState().S, now).recovery, unit: useStore.getState().S.unit } : null)
     setBlocked(proposal.reason)
     setRehab(proposal.rehab)
+    setProgramme(proposal.programme)
     setActivity({ held: proposal.recentActivity === 'hold-progression', credited: proposal.activityCredits?.some(Boolean) })
   }
 
@@ -141,10 +144,11 @@ function AdaptiveWorkout({ close }) {
       : 'Recent activity was considered for recovery.'}</p>}
     {activity?.credited && <p className="small muted">Logged activity counts toward your configured goals.</p>}
     <PrescribedWorkStatus slots={rehab} />
+    <CalendarWorkStatus programme={programme} />
     {preview && <div data-adaptive-preview>
       <div className="small muted sb-total" role="status">{t('About {0} min, {1}.', Math.ceil(preview.minutes),
         tn('{0} exercise', '{0} exercises', preview.entries.length))}</div>
-      <p className="small muted">{preview.rehab?.some(slot => slot.planned) ? 'Prioritises rehabilitation due in this window.'
+      <p className="small muted">{(preview.rehab?.some(slot => slot.planned) || preview.programme?.occurrences.some(slot => slot.planned)) ? 'Prioritises rehabilitation due in this window.'
         : preview.minimum ? 'Prioritises goals below their training minimum.'
         : 'Prioritises outstanding training goals.'}{preview.reduced && ' Prescription reduced for this check-in.'}</p>
       <div className="list sb-list">{preview.entries.map(entry => {
@@ -163,7 +167,7 @@ function AdaptiveWorkout({ close }) {
     </div>}
     <div className="sb-actions">
       {preview ? <Button variant="primary" icon="play" onClick={() => startCoachedSession({ minutes: Number(minutes), unavailable, preview }, {
-        close, onBlocked: (reason, slots) => { setPreview(null); setBlocked(reason); setRehab(slots); setActivity(null) },
+        close, onBlocked: (reason, slots) => { setPreview(null); setBlocked(reason); setRehab(slots); setProgramme(null); setActivity(null) },
       })}>{t('Start workout')}</Button>
         : <Button variant="primary" disabled={!validMinutes(Number(minutes))} onClick={generate}>Generate workout</Button>}
     </div>

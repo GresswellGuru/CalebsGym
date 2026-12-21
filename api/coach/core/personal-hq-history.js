@@ -1,4 +1,7 @@
-import { classifyEvidence } from './evidence.js';
+import { currentLimits } from '../../../frontend/src/lib/fitness-coach/plan.js';
+import { calendarProgress, occurrenceLink, sameOccurrence } from '../../../frontend/src/lib/fitness-coach/calendar-rehab.js';
+import { calendarProgramme, programmeDayBoundary, programmeExerciseIds, validProgramme } from './rehab-programme.js';
+import { eligibleEvidence, measuredWork, classifyEvidence } from './evidence.js';
 import { measurementFields, validMeasurement } from './exercise-measurements.js';
 import { libraryHas } from './library.js';
 import { activityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, activityRangeValue, readActivity, correctActivity, SPORTS } from './manual-activity.js';
@@ -36,18 +39,26 @@ function scheduleFor(state, period) {
     const goals = coachRevisionAt(state, 'goals', start);
     versions.push({ start, end, prescriptionId: prescription?.id ?? null, goalsId: goals?.id ?? null,
       goals: goals?.value ?? null, validUntil: prescription?.value?.validUntil ?? null });
-    const rules = prescription && Number.isFinite(prescription.value?.validUntil) && readRehabRules(prescription.value);
-    if (!rules || start >= prescription.value.validUntil) {
+    const raw = prescription?.value;
+    const linked = validProgramme(raw?.programme) ? programmeExerciseIds(state, raw.programme) : null;
+    const value = linked ? { ...raw, validUntil: Math.min(raw.validUntil, raw.priorValidUntil ?? 0), blocks: raw.priorBlocks || {},
+      exercises: Object.fromEntries(Object.entries(raw.priorLimits || {}).map(([id, limits]) => {
+        if (!linked.has(id)) return [id, limits];
+        const { rehab, ...other } = limits;
+        return [id, other];
+      })) } : raw;
+    const rules = value && Number.isFinite(value.validUntil) && readRehabRules(value);
+    if (!rules || start >= value.validUntil) {
       gaps.push({ start, end });
       continue;
     }
-    if (prescription.value.validUntil < end) gaps.push({ start: prescription.value.validUntil, end });
+    if (value.validUntil < end) gaps.push({ start: value.validUntil, end });
     for (const [exerciseId, dose] of rules.timing) {
       let opensAt = dose.startsAt + Math.max(0, Math.ceil((start - dose.startsAt) / dose.interval)) * dose.interval;
       // Goals may change inside a slot. Only a prescription change invalidates it.
       for (; opensAt < end; opensAt += dose.interval) {
         const closesAt = opensAt + dose.window;
-        if (closesAt > Math.min(period.end, prescription.value.validUntil)
+        if (closesAt > Math.min(period.end, value.validUntil)
           || coachRevisionAt(state, 'prescription', closesAt - 1)?.id !== prescription.id) continue;
         if (slots.size >= 500) return null;
         const id = JSON.stringify([prescription.id, exerciseId, opensAt]);
@@ -59,6 +70,39 @@ function scheduleFor(state, period) {
   return { schedule: [...slots.values()], versions, gaps };
 }
 
+function programmeOccurrences(state, from, to, now) {
+  const result = [];
+  const events = (state.fitnessCoachEvents || []).filter(event => event.kind === 'prescription'
+    && event.epoch === (Number(state.resetAt) || 0) && Number.isFinite(event.at));
+  for (const event of events.filter(item => validProgramme(item.value?.programme))) {
+    const value = event.value.programme;
+    for (let date = Date.parse(from); date <= Date.parse(to); date += DAY) {
+      const day = iso(date);
+      const midnight = programmeDayBoundary(value.timeZone, day);
+      const nextMidnight = programmeDayBoundary(value.timeZone, iso(date + DAY));
+      const start = Math.max(midnight, event.at);
+      const nextRevision = events.filter(other => other.at > start && coachRevisionAt(state, 'prescription', other.at)?.id !== event.id)
+        .reduce((earliest, other) => Math.min(earliest, other.at), Infinity);
+      const end = Math.min(nextMidnight, event.value.validUntil, nextRevision);
+      if (start >= end || start > now || coachRevisionAt(state, 'prescription', start)?.id !== event.id) continue;
+      const at = Math.min(now, end - 1);
+      const programme = calendarProgramme(value, event.id, at, event.value.validUntil, state);
+      const snapshot = end > now && at === now ? currentLimits(state, now)
+        : calendarProgress(state, { prescription: event.value, programme, recovery: { status: 'unknown' } }, at, null,
+          { historical: true, evidenceNow: now, closed: end <= now });
+      result.push(...snapshot.programme.occurrences.map(occurrence => ({ ...occurrence, opensAt: start, closesAt: end })));
+      if (result.length > 500) return null;
+    }
+  }
+  return result;
+}
+
+function reviewedOccurrence(state, operation, now) {
+  const link = operation.occurrence;
+  if (!only(link, ['id', 'revisionId', 'activationId', 'blockId', 'day']) || !validDay(link.day)) return null;
+  return programmeOccurrences(state, link.day, link.day, now)?.find(occurrence => sameOccurrence(occurrence, link)) ?? null;
+}
+
 export function personalHqHistory(state, body, now) {
   const period = range(body, now);
   if (!period) return invalid('Supply a past or current date range of up to 31 days and a valid UTC offset.');
@@ -66,6 +110,8 @@ export function personalHqHistory(state, body, now) {
   if (!schedule) return invalid('The date range contains too many scheduled windows. Use a shorter range.');
   const onDay = d => d >= period.from && d <= period.to;
   const reports = historicalReports(state);
+  const calendarOccurrences = programmeOccurrences(state, period.from, period.to, now);
+  if (!calendarOccurrences) return invalid('The date range contains too many calendar occurrences. Use a shorter range.');
   const groups = activityGroups(state.activities).filter(group => onDay(group[0].d));
   const activities = groups.flat();
   const matches = [];
@@ -76,8 +122,9 @@ export function personalHqHistory(state, body, now) {
     if (candidates.length) matches.push({ id: activity.id, candidates });
   }
   return { status: 200, body: {
-    ...schedule, activities, matches,
+    ...schedule, calendarOccurrences, activities, matches,
     workouts: (state.workouts || []).filter(workout => onDay(workout.d)),
+    calendarReports: reports.filter(report => ['calendar-rehab', 'calendar-attribution'].includes(report.kind) && onDay(report.occurrence?.day)),
     rehabReports: reports.filter(report => report.kind === 'rehab' && report.opensAt >= period.start && report.opensAt < period.end),
     activityRanges: reports.filter(report => report.kind === 'activity-range' && (report.from == null || report.from <= period.to && report.to >= period.from)),
   } };
@@ -222,6 +269,46 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
           known.set(key, report.status);
           append(report);
         }
+        break;
+      }
+      case 'calendar-rehab': {
+        if (!only(op, ['kind', 'occurrence', 'status']) || !statuses.includes(op.status)) return invalid('Supply one reviewed calendar occurrence and report status.');
+        const occurrence = reviewedOccurrence(next, op, now);
+        if (!occurrence) return conflict('Review the listed occurrence and its prescription revision first.');
+        const past = [...evidence, ...events.map(event => event.value)].filter(report => report.kind === 'calendar-rehab' && sameOccurrence(report.occurrence, occurrence));
+        if (past.some(report => report.status !== op.status)) return conflict('A different report already exists for this occurrence.');
+        if (!past.length) append({ kind: op.kind, occurrence: occurrenceLink(occurrence), status: op.status });
+        break;
+      }
+      case 'calendar-attribution': {
+        if (!canCorrect) return { status: 403, body: { code: 'scope', error: 'Fitness history correction scope required.' } };
+        if (!only(op, ['kind', 'occurrence', 'record', 'recordId', 'exerciseId']) || !['workout', 'activity'].includes(op.record)) return invalid('Supply a reviewed occurrence and an exact actual record identity.');
+        const occurrence = reviewedOccurrence(next, op, now);
+        if (!occurrence?.block.dose) return conflict('Choose a confirmed occurrence from history.');
+        const aliases = op.record === 'activity' ? activityGroups(next.activities).find(group => group.some(item => item.id === op.recordId))?.map(item => item.id) || [op.recordId] : [op.recordId];
+        const existing = [...evidence, ...events.map(event => event.value)].filter(report => report.kind === 'calendar-attribution' && report.record === op.record
+          && aliases.includes(report.recordId) && report.exerciseId === op.exerciseId);
+        if (existing.some(report => !sameOccurrence(report.occurrence, occurrence))) return conflict('This actual already has another occurrence attribution.');
+        if (existing.length) break;
+        const revision = (next.fitnessCoachEvents || []).find(event => event.id === occurrence.revisionId && event.kind === 'prescription');
+        const expiry = Math.min(occurrence.closesAt, revision?.value?.priorValidUntil ?? (op.record === 'activity' ? occurrence.closesAt : 0));
+        if (revision?.value?.programme?.hold) return conflict('A held programme cannot qualify prescribed actuals. Keep ordinary logging available.');
+        if (op.record === 'workout') {
+          const workout = (next.workouts || []).find(item => item.id === op.recordId);
+          const entries = workout?.entries?.filter(entry => entry.id === op.exerciseId);
+          if (!eligibleEvidence(workout) || !Number.isFinite(workout.start) || !Number.isFinite(workout.end)
+            || workout.start < occurrence.opensAt || workout.end > Math.min(expiry, now)
+            || entries?.length !== 1 || !entries[0].sets?.some(measuredWork) || entries[0].target?.calendarOccurrence
+            || !occurrence.block.dose.exercises?.some(ex => ex.id === op.exerciseId)) return conflict('Choose an eligible, precisely dated, unlinked exercise actual for this dose.');
+        } else {
+          const group = activityGroups(next.activities).find(items => items.some(item => item.id === op.recordId));
+          const activity = group?.[0]?.id === op.recordId ? next.activities?.[op.recordId] : null;
+          const end = activity?.end ?? (activity?.at + activity?.min * MINUTE);
+          if (op.exerciseId || occurrence.block.sport !== 'cycling' || !eligibleEvidence(activity) || activity.duplicateOf || activity.sport !== 'ride'
+            || !Number.isFinite(activity.at) || !Number.isFinite(activity.min) || activity.min <= 0 || !(end > activity.at)
+            || activity.at < occurrence.opensAt || end > Math.min(expiry, now)) return conflict('Choose a measured, precisely dated, unlinked cycling actual.');
+        }
+        append({ kind: op.kind, occurrence: occurrenceLink(occurrence), record: op.record, recordId: op.recordId, ...(op.exerciseId ? { exerciseId: op.exerciseId } : {}) });
         break;
       }
       case 'workout': {
