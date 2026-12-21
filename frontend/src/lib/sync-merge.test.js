@@ -1047,3 +1047,18 @@ it('holds evidence if a concurrent edit cannot be reconciled to the corrected ac
     entries: [{ id: 'sq', sets: [{ sid: 'set-2', done: true, r: 12 }] }] })
   expect(merged.workouts.find(w => w.id === 'b')).toEqual(workout('b'))
 })
+
+it('replays a reviewed limb correction without modifying the other limb or its measurements', () => {
+  const correction = { actor: 'owner', at: 100, entry: 0, row: 0, side: 'L', exerciseId: 'sq', sid: 'limb-set',
+    before: { rangeOfMotionDeg: 75 }, changes: { rangeOfMotionDeg: 95 } }
+  const side = (left, right) => ({ sid: 'limb-set', done: true, r: 10, w: 10, sides: {
+    L: { done: true, r: 5, w: 10, rangeOfMotionDeg: left }, R: { done: true, r: 5, w: 10, rangeOfMotionDeg: right },
+  } })
+  const a = base({ workouts: [{ ...workout('a'), corrections: [correction], _ts: 100,
+    entries: [{ id: 'sq', noProg: true, sets: [side(95, 90)] }] }] })
+  const b = base({ workouts: [{ ...workout('a'), _ts: 200, entries: [{ id: 'sq', sets: [side(75, 92)] }] }] })
+  const merged = mergeStates(a, b).workouts[0]
+  expect(merged.entries[0].sets[0].sides).toEqual(side(95, 92).sides)
+  expect(merged.entries[0].noProg).toBe(true)
+  expect(merged.corrections).toEqual([correction])
+})

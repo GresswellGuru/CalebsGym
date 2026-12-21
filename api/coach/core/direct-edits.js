@@ -1,3 +1,4 @@
+import { validQualitativeGoal } from './qualitative-goals.js';
 import { createRoutine, updateRoutine } from '../../../frontend/src/lib/routine-write.ts';
 import { createCustomExercise } from '../../../frontend/src/lib/log-workout.ts';
 import { registerCustom } from '../../../frontend/src/lib/exercises.ts';
@@ -31,13 +32,17 @@ export function directEdit(next, body, { now, provenance, id }) {
     const before = body.index === undefined ? null : prior[body.index];
     if (body.index !== undefined && (!Number.isInteger(body.index) || !before)) return reject('Unknown goal index.');
     if (protectedGoal(before)) return reject('Clinician-controlled goal requires clinical review.', 409);
-    if (!allowed(body.goal, ['label', 'metric', 'exerciseIds', 'muscles', 'windowDays', 'priority', 'minimum', 'ideal', 'stimulus', 'activity', 'qualifyingMetric', 'qualifyingDose']))
+    if (!allowed(body.goal, ['label', 'metric', 'exerciseIds', 'muscles', 'windowDays', 'priority', 'minimum', 'ideal', 'stimulus', 'activity', 'qualifyingMetric', 'qualifyingDose', 'assessments']))
       return reject('Invalid personal goal fields.');
     const goal = { ...before, ...body.goal };
     if (!text(goal.label, 500) || protectedGoal(goal)) return reject('Invalid or protected goal.', 409);
     if (goal.metric === 'qualitative') {
-      if (Object.keys(goal).some(key => !['label', 'metric'].includes(key))) return reject('Qualitative goals use only a label and metric.');
-    } else if (!metricNames.includes(goal.metric ?? 'sessions') || !Array.isArray(goal.exerciseIds)
+      if (!validQualitativeGoal(goal)
+        || !(goal.exerciseIds || []).every(ex => Object.hasOwn(prescription?.exercises || {}, ex))
+        || !(goal.muscles || []).every(m => MUSCLES.includes(m))
+        || (goal.assessments || []).some(item => (item.date ?? item.to ?? '') > new Date(now + 14 * 3600000).toISOString().slice(0, 10)))
+        return reject('Supply a qualitative goal, approved opportunities and factual assessments without numeric targets.');
+    } else if (goal.assessments != null || !metricNames.includes(goal.metric ?? 'sessions') || !Array.isArray(goal.exerciseIds)
       || !goal.exerciseIds.every(ex => typeof ex === 'string' && Object.hasOwn(prescription?.exercises || {}, ex))
       || !Array.isArray(goal.muscles) || !goal.muscles.every(m => MUSCLES.includes(m))
       || ![goal.windowDays, goal.priority, goal.ideal].every(n => Number.isFinite(n) && n > 0 && n <= 1e9)

@@ -2,6 +2,7 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Movement quality": "Qualità del movimento",
   "Excluded from training evidence": "Escluso dalle evidenze di allenamento",
   "Exclude from training evidence": "Escludi dalle evidenze di allenamento",
   "Classification": "Classificazione",

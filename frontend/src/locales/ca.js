@@ -1,5 +1,6 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Qualitat del moviment",
   "Excluded from training evidence": "Exclòs de les evidències d’entrenament",
   "Exclude from training evidence": "Exclou de les evidències d’entrenament",
   "Classification": "Classificació",

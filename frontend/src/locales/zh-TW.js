@@ -1,4 +1,5 @@
 export default {
+  "Movement quality": "動作品質",
   "Excluded from training evidence": "已從訓練證據中排除",
   "Exclude from training evidence": "從訓練證據中排除",
   "Classification": "分類",

@@ -1,5 +1,6 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Kvalita pohybu",
   "Excluded from training evidence": "Vyloučeno z tréninkových údajů",
   "Exclude from training evidence": "Vyloučit z tréninkových údajů",
   "Classification": "Klasifikace",

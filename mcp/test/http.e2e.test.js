@@ -20,7 +20,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar', QUALITY = 'u_http_quality'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -58,11 +58,20 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR, QUALITY].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
     fs.writeFileSync(path.join(dataDir, `state-${DOT}.json`), JSON.stringify(DOC('Synthetic Dot')))
+    const quality = { ...DOC('Synthetic opportunity'), workouts: [] }
+    const now = Date.now()
+    recordCoachEvent(quality, { kind: 'prescription', id: 'quality-rules', at: now - 1000, value: {
+      validUntil: now + 86400000, maxCheckInAgeMs: 86400000,
+      exercises: { '0025': { maxKg: 200, maxReps: 20, maxRows: 8, allowProgression: false } },
+    } })
+    recordCoachEvent(quality, { kind: 'personalGoals', id: 'quality-goal', at: now - 1000,
+      value: [{ label: 'Comfortable movement', metric: 'qualitative', priority: 2, exerciseIds: ['0025'] }] })
+    fs.writeFileSync(path.join(dataDir, `state-${QUALITY}.json`), JSON.stringify(quality))
     const rehab = { ...DOC('Synthetic rehab'), workouts: [], routines: ['daily', 'alternate'].map(id => ({
       id, name: id, prog: 'off', ex: [{ id: '0025', sets: 1, reps: 5, weight: 0 }]
     })) }
@@ -104,6 +113,16 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   }, 30000)
   afterAll(() => { child?.kill('SIGKILL'); mcp?.close(); fs.rmSync(dataDir, { recursive: true, force: true }) })
 
+  test('recommends a persisted qualitative opportunity through the scoped reader', async () => {
+    const reader = await connect((await makeToken(QUALITY, { fitness: 'view' })).token)
+    try {
+      const result = await call(reader, 'recommend_workout', { day: new Date().toISOString().slice(0, 10), minutes: 15 })
+      expect(result.workout.entries.map(entry => entry.id)).toEqual(['0025'])
+      expect(result.goals[0]).toMatchObject({ metric: 'qualitative', label: 'Comfortable movement' })
+      expect(result.goals[0]).not.toHaveProperty('coverage')
+    } finally { await reader.close() }
+  })
+
   test('explicit personal edits use narrow grants, revisions and replay receipts', async () => {
     const scopes = { fitness: 'view', fitnessEdits: 'apply' }
     const editor = await connect((await makeToken(DOT, scopes)).token)
@@ -116,11 +135,14 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
       expect(names).not.toContain('delete_routine')
       const summary = await call(reader, 'fitness_summary')
       const base = { revision: summary.revision, wid: summary.wid }
-      const input = { ...base, requestId: 'dot-goal', goal: { label: 'Synthetic comfortable week', metric: 'qualitative' } }
+      const input = { ...base, requestId: 'dot-goal', goal: { label: 'Synthetic comfortable week', metric: 'qualitative', priority: 2, activity: { sports: ['walk'] }, assessments: [{ text: 'Reported a comfortable walk; dates uncertain', certainty: 'uncertain' }] } }
       const receipt = await call(editor, 'save_personal_goal', input)
       expect(receipt).toMatchObject({ action: 'save-goal', replayed: false, verified: true })
       expect(await call(editor, 'save_personal_goal', input)).toMatchObject({ replayed: true })
-      expect((await call(reader, 'fitness_summary')).goals).toContainEqual(expect.objectContaining({ label: 'Synthetic comfortable week', metric: 'qualitative' }))
+      const quality = (await call(reader, 'fitness_summary')).goals.find(goal => goal.label === 'Synthetic comfortable week')
+      expect(quality).toMatchObject({ metric: 'qualitative', priority: 2, assessments: input.goal.assessments, participation: [] })
+      expect(quality).not.toHaveProperty('coverage')
+      expect(await call(editor, 'save_personal_goal', { revision: receipt.revision, wid: receipt.wid, requestId: 'invented-target', index: 0, goal: { ideal: 2 } })).toHaveProperty('error')
       expect(await call(editor, 'save_personal_goal', { ...input, requestId: 'dot-stale' })).toHaveProperty('error')
       expect(await call(reader, 'save_personal_goal', input)).toHaveProperty('error')
       const next = { revision: receipt.revision, wid: receipt.wid }

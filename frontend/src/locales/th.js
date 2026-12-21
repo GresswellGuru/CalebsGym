@@ -1,5 +1,6 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "คุณภาพการเคลื่อนไหว",
   "Excluded from training evidence": "ไม่นับเป็นหลักฐานการฝึก",
   "Exclude from training evidence": "ไม่นับเป็นหลักฐานการฝึก",
   "Classification": "การจำแนกประเภท",

@@ -1,6 +1,7 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Movement quality": "Bevægelseskvalitet",
   "Excluded from training evidence": "Udelukket fra træningsdata",
   "Exclude from training evidence": "Udeluk fra træningsdata",
   "Classification": "Klassifikation",

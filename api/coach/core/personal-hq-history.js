@@ -2,7 +2,7 @@ import { currentLimits } from '../../../frontend/src/lib/fitness-coach/plan.js';
 import { calendarProgress, occurrenceLink, sameOccurrence } from '../../../frontend/src/lib/fitness-coach/calendar-rehab.js';
 import { calendarProgramme, programmeDayBoundary, programmeExerciseIds, validProgramme } from './rehab-programme.js';
 import { eligibleEvidence, measuredWork, classifyEvidence } from './evidence.js';
-import { measurementFields, validMeasurement } from './exercise-measurements.js';
+import { measurementFields, validMeasurement, validMovementQuality } from './exercise-measurements.js';
 import { libraryHas } from './library.js';
 import { activityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, activityRangeValue, readActivity, correctActivity, SPORTS } from './manual-activity.js';
 import { coachRevisionAt, historicalReports } from './fitness-profile.js';
@@ -153,11 +153,13 @@ function rehabReports(state, operation, now) {
 }
 
 const rowRanges = { r: [1, 1000], w: [0, 3000], sec: [0.1, 86400], m: [0.01, 100000], min: [0.01, 1440], speed: [0, 100], km: [0.01, 1000] };
-const actualFields = [...Object.keys(rowRanges), ...measurementFields];
+const observationFields = [...measurementFields, 'movementQuality'];
+const actualFields = [...Object.keys(rowRanges), ...observationFields];
 const trackingModes = { r: 'reps', sec: 'time', m: 'distance', min: 'cardio' };
 const trackingFields = Object.keys(trackingModes);
 
 function validActual(field, value) {
+  if (field === 'movementQuality') return validMovementQuality(value);
   if (measurementFields.includes(field)) return validMeasurement(field, value);
   const bounds = Object.hasOwn(rowRanges, field) && rowRanges[field];
   return bounds && Number.isFinite(value) && value >= bounds[0] && value <= bounds[1]
@@ -204,22 +206,27 @@ function nativeHistoricalWorkout(state, op, id, now) {
 function correctWorkout(state, op, { actor, now }) {
   const index = (state.workouts || []).findIndex(workout => workout.id === op.id);
   if (index < 0) return conflict('Choose a workout in the current profile.');
-  const workout = state.workouts[index], entry = workout.entries?.[op.entry], row = entry?.sets?.[op.row];
-  const fields = workout.reported === true ? actualFields : measurementFields;
-  if (!Number.isInteger(op.entry) || !Number.isInteger(op.row) || !row?.done || row.sides
+  const workout = state.workouts[index], entry = workout.entries?.[op.entry], set = entry?.sets?.[op.row];
+  const side = op.side;
+  const row = side == null ? set : set?.sides?.[side];
+  const fields = workout.reported === true && side == null ? actualFields : observationFields;
+  if (!only(op, ['kind', 'id', 'entry', 'row', 'side', 'changes'])
+    || !Number.isInteger(op.entry) || !Number.isInteger(op.row) || !row?.done || row.sides
+    || (set?.sides ? !['L', 'R'].includes(side) : side != null)
     || !only(op.changes, fields) || !Object.keys(op.changes).length
-    || !Object.entries(op.changes).every(([field, value]) => validActual(field, value)))
+    || !Object.entries(op.changes).every(([field, value]) => (value === null && observationFields.includes(field)) || validActual(field, value)))
     return invalid('Choose a completed set and provide a valid correction. Use profile units for load.');
   const corrected = { ...row, ...op.changes };
+  for (const field of observationFields) if (corrected[field] === null) delete corrected[field];
   if (workout.reported === true && (trackingFields.some(field => Object.hasOwn(op.changes, field)
     && trackingModes[field] !== entry.target?.mode)
     || ((Object.hasOwn(op.changes, 'speed') || Object.hasOwn(op.changes, 'km')) && corrected.min == null)))
     return invalid('Corrections must use the recorded tracking mode. Cardio speed and distance require duration.');
   const entries = workout.entries.map((item, i) => i !== op.entry ? item : { ...item, noProg: true,
-    sets: item.sets.map((set, j) => j === op.row ? corrected : set) });
+    sets: item.sets.map((set, j) => j !== op.row ? set : side == null ? corrected : { ...set, sides: { ...set.sides, [side]: corrected } }) });
   const correction = { actor, at: now, entry: op.entry, row: op.row,
     exerciseId: entry.id, entryCount: workout.entries.length, rowCount: entry.sets.length,
-    ...(row.sid ? { sid: row.sid } : {}), unit: state.unit === 'lb' ? 'lb' : 'kg',
+    ...(set.sid ? { sid: set.sid } : {}), ...(side != null ? { side } : {}), unit: state.unit === 'lb' ? 'lb' : 'kg',
     before: Object.fromEntries(Object.keys(op.changes).map(field => [field, row[field] ?? null])),
     changes: op.changes };
   state.workouts = state.workouts.map((item, i) => i === index

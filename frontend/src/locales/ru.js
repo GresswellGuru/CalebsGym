@@ -1,5 +1,6 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Качество движения",
   "Excluded from training evidence": "Исключено из данных тренировок",
   "Exclude from training evidence": "Исключить из данных тренировок",
   "Classification": "Классификация",

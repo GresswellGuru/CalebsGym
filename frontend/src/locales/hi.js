@@ -1,5 +1,6 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "गतिविधि की गुणवत्ता",
   "Excluded from training evidence": "प्रशिक्षण साक्ष्य से बाहर",
   "Exclude from training evidence": "प्रशिक्षण साक्ष्य से बाहर करें",
   "Classification": "वर्गीकरण",

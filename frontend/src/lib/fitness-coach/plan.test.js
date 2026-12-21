@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { planWorkout } from './plan.js'
+import { goalProgress, planWorkout } from './plan.js'
 
 const now = Date.parse('2026-11-06T12:00:00Z')
 const chest = '0025', alternate = '0289'
@@ -312,4 +312,113 @@ it('defers unavailable prescribed work and retains an approved equipment-free go
   const result = rehabPlan(input, { goals, unavailable: ['barbell', 'dumbbell', 'bench'], minutes: 15 }, { [id]: bounds, [alternate]: scheduled })
   expect(result.entries.map(e => e.id)).toEqual([id])
   expect(result.rehab).toContainEqual(expect.objectContaining({ id: alternate, status: 'deferred', planned: false }))
+})
+
+it('uses explicitly linked qualitative opportunities without inventing a target or numerical progress', () => {
+  const goal = { label: 'Comfortable movement', metric: 'qualitative', priority: 3,
+    exerciseIds: [alternate],
+    assessments: [{ text: 'Felt comfortable this week', certainty: 'uncertain' }] }
+  const proposal = planWorkout(state, { ...request, goals: [goal] })
+  expect(proposal.entries.map(entry => entry.id)).toEqual([alternate])
+  const [progress] = goalProgress(state, [goal], request.prescription, now)
+  expect(progress).toMatchObject({ assessment: 'manual', assessments: goal.assessments, participation: [] })
+  expect(progress).not.toHaveProperty('coverage')
+  expect(progress).not.toHaveProperty('target')
+})
+
+it('plans approved unilateral measurements and only progresses after both sides meet the confirmed threshold', () => {
+  const id = chest
+  const goal = { ...request.goals[0], metric: 'bestRangeOfMotion', target: 150 }
+  const bounds = { ...limits, mode: 'reps', side: true, reps: 8, measurement: 'rangeOfMotionDeg', progressionMinimum: 80, allowProgression: true }
+  const plan = input => rehabPlan(input, { goals: [goal], minutes: 30 }, { [id]: bounds })
+  const initial = plan(state).entries[0]
+  expect(initial.target).toMatchObject({ side: true, measurement: 'rangeOfMotionDeg' })
+  expect(initial.sets[0].sides.L.rangeOfMotionDeg).toBeUndefined()
+  const logged = quality => ({ ...state, workouts: [{ id: 'actual', d: '2026-11-05', start: now - hour, end: now - 1,
+    entries: [{ ...initial, sets: initial.sets.map(row => ({ ...row, w: 20, done: true,
+      sides: { L: { ...row.sides.L, w: 20, done: true, rangeOfMotionDeg: 90 },
+        R: { ...row.sides.R, w: 20, done: true, ...(quality == null ? {} : { rangeOfMotionDeg: quality }) } }
+    })) }] }] })
+  const progress = goalProgress(logged(75), [{ ...goal, ideal: 150 }], { exercises: { [id]: bounds } }, now)
+  expect(progress[0].coverage).toBe(90)
+  expect(progress[0].measurements).toEqual({ field: 'rangeOfMotionDeg', best: 90, L: 90, R: 75 })
+  expect(goalProgress(logged(), [{ ...goal, ideal: 150 }], { exercises: { [id]: bounds } }, now)[0].measurements)
+    .toEqual({ field: 'rangeOfMotionDeg', best: 90, L: 90 })
+  expect(plan(logged(75)).entries[0].plan.kind).not.toBe('up')
+  expect(plan(logged()).entries[0].plan.kind).not.toBe('up')
+  expect(plan(logged(85)).entries[0].plan.kind).toBe('up')
+})
+
+it.each([
+  ['distance', { id: 'synthetic-carry', n: 'Synthetic carry', bp: 'quadriceps', eq: 'body weight', ds: true },
+    { maxKg: 0, maxRows: 3, maxMetres: 25, m: 20, progression: { metric: 'distance', increment: 5 } }, 'm', 20, 25],
+  ['cardio-duration', { id: 'synthetic-bike', n: 'Synthetic bike', bp: 'cardio', eq: 'body weight' },
+    { maxKg: 0, maxRows: 1, maxSeconds: 360, maxSpeed: 12, min: 5, speed: 10, progression: { metric: 'duration', increment: 60 } }, 'min', 5, 6],
+  ['cardio-speed', { id: 'synthetic-bike', n: 'Synthetic bike', bp: 'cardio', eq: 'body weight' },
+    { maxKg: 0, maxRows: 1, maxSeconds: 360, maxSpeed: 11, min: 5, speed: 10, progression: { metric: 'speed', increment: 1 } }, 'speed', 10, 11],
+])('advances %s only on comparable, approved actuals and holds at the clinical cap', (_name, ex, rule, field, baseline, advanced) => {
+  const input = { ...state, customEx: [ex] }
+  const goals = [{ exerciseIds: [ex.id], muscles: [], metric: 'sessions', priority: 1, target: 100, windowDays: 7 }]
+  const plan = (data, limits = { ...rule, allowProgression: true }) =>
+    rehabPlan(data, { goals, minutes: 30 }, { [ex.id]: limits }).entries[0]
+  const first = plan(input)
+  expect(first.sets[0][field]).toBe(baseline)
+  expect(first.noProg).toBeUndefined()
+  expect(first.target.coachProgression).toEqual(rule.progression)
+  const log = (entry, patch = {}) => ({ ...input, workouts: [{ id: 'logged', d: '2026-11-05', start: now - hour, end: now - 1,
+    entries: [{ ...entry, sets: entry.sets.map(row => ({ ...row, done: true, ...patch })) }] }] })
+  const extra = log(first)
+  extra.workouts[0].entries[0].sets.push({ ...first.sets[0], done: true })
+  expect(plan(extra).sets[0][field]).toBe(baseline)
+  expect(plan(extra).plan.kind).not.toBe('up')
+  const second = plan(log(first))
+  expect(second.sets[0][field]).toBe(advanced)
+  expect(second.plan.kind).toBe('up')
+  expect(plan(log(second)).sets[0][field]).toBe(advanced)
+  expect(plan(log(first, { [field]: baseline - 1 })).sets[0][field]).toBe(baseline)
+  expect(plan(log(first), { ...rule, [field]: baseline - 1, allowProgression: true }).sets[0][field]).toBe(baseline - 1)
+  if (first.sets.length > 1) expect(plan(log(first), { ...rule, minWorkRows: 2, allowProgression: true }).sets[0][field]).toBe(baseline)
+  expect(plan(log({ ...first, noProg: true })).sets[0][field]).toBe(baseline)
+  const invalid = log(first)
+  invalid.workouts[0].evidence = { classification: 'test' }
+  expect(plan(invalid).sets[0][field]).toBe(baseline)
+  const fixed = plan(log(first), { ...rule, progression: undefined, allowProgression: true })
+  expect(fixed.noProg).toBe(true)
+  expect(fixed.sets[0][field]).toBe(baseline)
+  expect(plan(log(first), { ...rule, allowProgression: false })).toMatchObject({ noProg: true, sets: [expect.objectContaining({ [field]: baseline }), ...plan(input, { ...rule, allowProgression: false }).sets.slice(1)] })
+})
+
+it('puts prescribed work first when numeric and qualitative goals overlap', () => {
+  const squat = '0043'
+  const quality = { label: 'Movement confidence', metric: 'qualitative', priority: 100, exerciseIds: [squat] }
+  const measured = { ...request.goals[0], exerciseIds: [squat], muscles: ['quadriceps'], priority: 1, target: 3, minimum: 1 }
+  const proposal = rehabPlan(state, { goals: [quality, measured], minutes: 30 }, { [squat]: limits, [alternate]: scheduled })
+  expect(proposal.entries[0].id).toBe(alternate)
+  expect(proposal.entries.filter(entry => entry.id === squat)).toHaveLength(1)
+  expect(rehabPlan(state, { goals: [{ label: 'Wellbeing', metric: 'qualitative' }], minutes: 10 }).entries.map(entry => entry.id)).toEqual([alternate])
+})
+
+it('keeps uncertain participation and movement observations qualitative', () => {
+  const goal = { label: 'Comfortable movement', metric: 'qualitative', exerciseIds: [chest],
+    activity: { sports: ['walk'] }, assessments: [{ text: 'Walked at an uncertain time', certainty: 'uncertain' }] }
+  const actual = { id: 'quality', d: request.day, start: now - hour, end: now - 1, entries: [{ id: chest,
+    sets: [{ done: true, r: 5, movementQuality: 'Comfortable' }] }] }
+  const activities = { walk: { d: request.day, sport: 'walk', min: null, src: 'manual' } }
+  const progress = goalProgress({ ...state, workouts: [actual], activities }, [goal], request.prescription, now)[0]
+  expect(progress).toMatchObject({ assessment: 'manual', assessments: goal.assessments, participation: [
+    { id: 'quality', date: request.day, observations: [{ exerciseId: chest, text: 'Comfortable' }] },
+    { id: 'walk', date: request.day, sport: 'walk' },
+  ] })
+  expect(progress).not.toHaveProperty('coverage')
+})
+
+it('holds an approved cardio increase when the independent distance cap would be exceeded', () => {
+  const id = chest
+  const goals = [{ exerciseIds: [id], muscles: [], metric: 'sessions', priority: 1, target: 10, windowDays: 7 }]
+  const bounds = { mode: 'cardio', maxKg: 0, maxRows: 1, maxSeconds: 600, maxSpeed: 20, maxMetres: 900,
+    min: 5, speed: 10, allowProgression: true, progression: { metric: 'duration', increment: 60 } }
+  const plan = input => rehabPlan(input, { goals, minutes: 30 }, { [id]: bounds }).entries[0]
+  const first = plan(state)
+  const actual = { ...first, sets: first.sets.map(row => ({ ...row, done: true })) }
+  expect(plan({ ...state, workouts: [{ id: 'cardio', d: '2026-11-05', start: now - hour, end: now - 1, entries: [actual] }] }).sets[0].min).toBe(5)
 })

@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
     swapActiveWorkoutExercise: vi.fn(),
     swapActiveWorkoutToBackup: vi.fn(),
     menuSheet: vi.fn(),
+    openSheet: vi.fn(),
     effortPickerSheet: vi.fn(),
     exerciseHistorySheet: vi.fn(),
     renameWorkoutSheet: vi.fn(),
@@ -67,6 +68,7 @@ const mocks = vi.hoisted(() => {
     startWork: state.startWork,
     toast: state.toast,
     sheets: [],
+    openSheet: state.openSheet,
   })
   return state
 })
@@ -2040,7 +2042,7 @@ describe('workout focus view', () => {
     expect(mocks.S.active.entries[0].sets[0].r).toBe(9)
     await click(buttonNamed('Set menu'))
     const labels = menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).map(item => item.label)
-    expect(labels).toEqual(['Taken to failure', 'Add drop set', 'Add burst', 'Mark as warm-up', 'Delete set'])
+    expect(labels).toEqual(['Taken to failure', 'Add drop set', 'Add burst', 'Measurements', 'Mark as warm-up', 'Delete set'])
     // Taken to failure toggles the mark, and the focus card shows its F.
     await act(async () => { menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).find(item => item.label === 'Taken to failure').onClick() })
     expect(mocks.S.active.entries[0].sets[0].failure).toBe(true)
@@ -3157,7 +3159,7 @@ describe('workout controls: the more menu and the set menu', () => {
   it('opens a per-set menu from the set number with drop, burst and remove', async () => {
     await mount([exercise('plain-bench', [false, false])])
     await act(async () => { container.querySelector('button[aria-label="Set 2"]').dispatchEvent(new dom.Event('click', { bubbles: true })) })
-    expect(menuItemsOf(lastMenu()).map(it => it.label)).toEqual(['Taken to failure', 'Drop set', 'Rest-pause burst', 'Copy this set', 'Film this set', 'Note', 'Make it a warm-up set', 'Tempo', 'Rest after this set', 'Colour tag', 'Remove this set'])
+    expect(menuItemsOf(lastMenu()).map(it => it.label)).toEqual(['Taken to failure', 'Drop set', 'Rest-pause burst', 'Copy this set', 'Film this set', 'Note', 'Measurements', 'Make it a warm-up set', 'Tempo', 'Rest after this set', 'Colour tag', 'Remove this set'])
     expect(item('Make it a warm-up set').icon).toBe('sunrise')
 
     await act(async () => { item('Drop set').onClick() })
@@ -4008,7 +4010,7 @@ describe('the workout screen chrome (v1.3.11)', () => {
     await click(container.querySelector('button[aria-label="Set 1"]'))
     expect(lastMenu().sections.map(g => g.more ? ['More', menuItemsOf({ sections: g.more }).map(it => it.label)] : g.items.filter(Boolean).map(it => it.label))).toEqual([
       ['Taken to failure', 'Drop set', 'Rest-pause burst', 'Copy this set', 'Film this set', 'Note'],
-      ['More', ['Make it a warm-up set', 'Tempo', 'Rest after this set', 'Colour tag']],
+      ['More', ['Measurements', 'Make it a warm-up set', 'Tempo', 'Rest after this set', 'Colour tag']],
       ['Remove this set'],
     ])
   })
@@ -4179,4 +4181,56 @@ describe('Start workout: other routines by folder', () => {
     const all = [...container.querySelectorAll('.list .tt')].map(x => x.textContent)
     expect(all.slice(0, 3)).toEqual(['Pull', 'Legs', 'Push'])
   })
+})
+
+it('records a measurement and movement observation on the selected limb through the workout menu', async () => {
+  await mount([exercise('split-squat', [false], {
+    target: { mode: 'reps', reps: 10, weight: 20, side: true, measurement: 'rangeOfMotionDeg' },
+    sets: [{ sid: 'synthetic-set', w: 20, r: 10, done: false, sides: { L: { w: 20, r: 5, done: false }, R: { w: 20, r: 5, done: false } } }],
+  })], 0, { active: { workoutView: 'focus' } })
+  const openSet = () => click(buttonNamed('Set menu'))
+  const menu = () => menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0])
+  const run = label => act(async () => { menu().find(item => item.label === label).onClick() })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const sheetRoot = createRoot(host)
+  try {
+    const save = async (selector, value, numeric = false) => {
+      const render = mocks.openSheet.mock.calls.at(-1)[0]
+      await act(async () => sheetRoot.render(render(() => {})))
+      const input = host.querySelector(selector)
+      input.value = value
+      if (numeric) Object.defineProperty(input, 'valueAsNumber', { value: Number(value), configurable: true })
+      await act(async () => host.querySelector('button').click())
+      await rerender()
+    }
+    await openSet()
+    await run('Range of motion (°) · Left')
+    await save('input', '85', true)
+    await openSet()
+    await run('Range of motion (°) · Left')
+    const updated = structuredClone(mocks.S)
+    updated.active.entries[0].sets[0].sides.L.rangeOfMotionDeg = 82
+    mocks.S = updated
+    await save('input', '86', true)
+    expect(mocks.S.active.entries[0].sets[0].sides.L.rangeOfMotionDeg).toBe(82)
+    await openSet()
+    await run('Range of motion (°) · Left')
+    await save('input', '85', true)
+    await openSet()
+    await run('Measurements')
+    await run('Movement quality · Left')
+    await save('textarea', 'Controlled movement')
+    const row = mocks.S.active.entries[0].sets[0]
+    expect(row.sides.L).toMatchObject({ rangeOfMotionDeg: 85, movementQuality: 'Controlled movement' })
+    expect(row.sides.R).not.toHaveProperty('rangeOfMotionDeg')
+    expect(row.sides.R).not.toHaveProperty('movementQuality')
+    row.sides.L.done = true
+    const saved = buildCompletedWorkout(mocks.S.active, { end: mocks.S.active.start + 1000 })
+    expect(saved.entries[0].sets[0].sides.L).toMatchObject({ rangeOfMotionDeg: 85, movementQuality: 'Controlled movement' })
+    expect(saved.entries[0].sets[0].sides.R).not.toHaveProperty('rangeOfMotionDeg')
+  } finally {
+    await act(async () => sheetRoot.unmount())
+    host.remove()
+  }
 })

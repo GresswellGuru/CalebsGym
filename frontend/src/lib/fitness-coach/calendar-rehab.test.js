@@ -137,3 +137,14 @@ it('does not credit a held or expired cycling prescription even through a comple
   expect(attributeCalendarActivity(expired, occurrence, 'm-cycle', { actor: 'synthetic-owner', now: now + 11 * 60000 })).toBe(false)
   expect(occurrence.status).toBe('held')
 })
+
+it('a qualitative opportunity cannot add work to a completed prescribed occurrence', () => {
+  const state = fixture()
+  recordCoachEvent(state, { id: 'quality', kind: 'personalGoals', at: now - 50,
+    value: [{ label: 'Movement confidence', metric: 'qualitative', priority: 100, exerciseIds: ['0025'] }] })
+  const entry = plan(state).entries[0]
+  expect(entry.sets).toHaveLength(2)
+  state.workouts = [buildCompletedWorkout({ id: 'w', d: day, start: now, entries: [{ ...entry,
+    sets: entry.sets.map(row => ({ ...row, done: true, at: now + 100 })) }] }, { end: now + 200 })]
+  expect(plan(state, now + 300).entries).toEqual([])
+})

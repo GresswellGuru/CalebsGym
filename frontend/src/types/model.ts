@@ -26,6 +26,8 @@ export interface Cluster { r?: number | null; restSec?: number | null }
 export interface SetRow {
   jumpHeightCm?: number
   rangeOfMotionDeg?: number
+  /** A factual observation about the performed movement, separate from measured dose. */
+  movementQuality?: string
   /** Weight in the profile's unit; null for bodyweight or not entered. */
   w?: number | null
   /** Reps. For a rest-pause row the total across every burst. */

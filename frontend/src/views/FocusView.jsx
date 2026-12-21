@@ -1,3 +1,4 @@
+import { observationItems } from '../components/ActualObservationSheet.jsx'
 import { TempoTag, tempoGuideSheet, RepHoldTag, repHoldGuideSheet } from '../components/Tempo.jsx'
 import { repHoldOf } from '../lib/rep-hold.ts'
 import { tempoOf, guideReps } from '../lib/tempo.js'
@@ -133,7 +134,7 @@ function PlateBadge({ S, entry, set }) {
 }
 
 export default function FocusView({
-  entryIdx, unit, onToggle, onToggleSide, onField, onMutateSet, onStartTimed,
+  entryIdx, unit, onToggle, onToggleSide, onField, onMutateSet, onActualObservation, onStartTimed,
   onAddSet, onAddWarmup, onRemoveSetAt, onProgressionSettings, onSwap, onRemoveExercise,
   onNoProg, busy, onSelectEntry, onAdvanceUnit, onPairPrev, onPairNext, onUnpair, pointerEpoch,
 }) {
@@ -298,10 +299,15 @@ export default function FocusView({
   // the phase under More, Delete last.
   const openSetMenu = () => {
     if (!set) return
+    const actuals = onActualObservation && !isWarmupRow(set)
+    const items = configuredOnly => observationItems(set, entry.target,
+      (side, field, value) => onActualObservation(setIdx, side, field, value), configuredOnly)
+
     menuSheet({
     title: t('Set {0}', setIdx + 1),
     sections: [
       { items: [
+        ...(actuals ? items(true) : []),
         onMutateSet && !isWarmupRow(set) && mode !== 'cardio' && { icon: 'gauge', label: t('Taken to failure'), sub: t('Nothing left in the tank'), on: isFailureSet(set), onClick: () => onMutateSet(setIdx, toggleFailure) },
         // Cardio rates in RPE from here, as in the list's set menu (Workout.jsx): no column to spare.
         !isWarmupRow(set) && mode === 'cardio' && { icon: 'gauge', label: t('How hard it felt'), sub: set.rpe != null ? t(EFFORT.rpe.hd) + ' ' + fmtNum(set.rpe) : t('Not rated yet'), onClick: () => effortPickerSheet('rpe', set.rpe ?? null, value => onField(setIdx, 'rpe', value), { cardio: true }) },
@@ -309,6 +315,7 @@ export default function FocusView({
         onMutateSet && { icon: 'bolt', label: t('Add burst'), onClick: () => onMutateSet(setIdx, row => addBurstTo(row, ['restpause', 'cluster'].includes(entry.target?.intensifier?.type) ? entry.target.intensifier.restSec : (S.restPauseSec || 15))) },
       ] },
       { more: [{ items: [
+        actuals && { icon: 'ruler', label: t('Measurements'), onClick: () => menuSheet({ title: t('Measurements'), items: items(false) }) },
         onMutateSet && { icon: 'flame', label: isWarmupRow(set) ? t('Mark as work set') : t('Mark as warm-up'), onClick: () => onMutateSet(setIdx, toggleWarmup) },
       ] }] },
       { items: [
@@ -424,7 +431,7 @@ export default function FocusView({
           <button className="focus-skip" aria-label={t('Skip set')} disabled={setIdx >= sets.length - 1} onClick={() => selectSet(setIdx + 1)}>
             <Icon name="play" />{t('Skip')}
           </button>
-          <button className="iconbtn" aria-label={t('Set menu')} disabled={!onMutateSet && mode !== 'cardio'} onClick={openSetMenu}><Icon name="more" /></button>
+          <button className="iconbtn" aria-label={t('Set menu')} disabled={!onMutateSet && mode !== 'cardio' && (!onActualObservation || isWarmupRow(set))} onClick={openSetMenu}><Icon name="more" /></button>
         </div>
       </> : <EmptyState className="in-sect" text={tn('{0} set', '{0} sets', 0)}>
         {onAddSet && <Button variant="primary" icon="plus" onClick={addRow(onAddSet)}>{t('Add set')}</Button>}

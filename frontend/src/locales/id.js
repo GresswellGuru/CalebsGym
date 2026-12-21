@@ -1,5 +1,6 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Kualitas gerakan",
   "Excluded from training evidence": "Dikecualikan dari bukti latihan",
   "Exclude from training evidence": "Kecualikan dari bukti latihan",
   "Classification": "Klasifikasi",

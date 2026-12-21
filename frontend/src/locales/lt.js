@@ -1,5 +1,6 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Movement quality": "Judesio kokybė",
   "Excluded from training evidence": "Neįtraukta į treniruočių duomenis",
   "Exclude from training evidence": "Neįtraukti į treniruočių duomenis",
   "Classification": "Klasifikacija",

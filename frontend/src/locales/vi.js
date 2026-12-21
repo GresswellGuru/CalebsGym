@@ -1,5 +1,6 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Movement quality": "Chất lượng chuyển động",
   "Excluded from training evidence": "Đã loại khỏi dữ liệu tập luyện",
   "Exclude from training evidence": "Loại khỏi dữ liệu tập luyện",
   "Classification": "Phân loại",

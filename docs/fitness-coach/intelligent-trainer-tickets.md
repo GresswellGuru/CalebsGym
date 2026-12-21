@@ -83,6 +83,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T08 — Make all meaningful goals and measurements usable
 
+**Status: implemented and verified in ticket worktree, peer-reviewed, awaiting integration.** Core commit `c26755bdc`; merged T04 calendar implementation and retained calendar attribution, mode progression and scoped side corrections. Qualitative opportunities use persisted links without invented numeric targets, actual per-side measurements and movement quality retain unknown values, and progression requires explicit comparable policy within approved caps. Completed or held calendar work cannot gain extra doses via qualitative goals. Original temporary test evidence was lost during environment recovery; fresh combined checks passed 332/332 native planner/workout/detail tests, 17/17 persisted profile/calendar guard tests, 23/23 API calendar/stage/token tests, 223/223 MCP tests and new scoped qualitative recommendation HTTP test, typecheck, locales and bare Node import. One accidental full frontend invocation was stopped to avoid resource contention. No deployment or private changes.
+
 - Outcome/problem: qualitative aspirations and multiple measurement modes guide training and provide credible progress without manual routine administration.
 - Dependencies: T03; coordinate planner interface with T07/T04.
 - Reuse/context: goal events, direct-edit tools, `metrics.js`, `measurements.js`, native progression and history, existing jump/range, timed/unilateral/cardio/assistance tests.
