@@ -1310,6 +1310,13 @@ paths:
                 action: { type: string, enum: [preview, approve] }
                 proposal: { type: string }
                 reviewId: { type: string }
+                stageSync:
+                  type: object
+                  description: Required for stage-transition approval. Exact synced owner device revision and write identity.
+                  required: [revision, wid]
+                  properties:
+                    revision: { type: integer, minimum: 0 }
+                    wid: { type: string, nullable: true }
       responses:
         '200': { description: 'Proposal preview or signed approval.' }
         '400': { description: 'Invalid review action or review ID.' }
@@ -2429,6 +2436,9 @@ paths:
                     The write id (`_wid`) of the document this client last read or wrote. With
                     `baseRev`, a write over a different document at the same revision (the data
                     directory went back in time and the number was reached again) answers 409.
+                trainerSync:
+                  type: boolean
+                  description: Opt in to evaluating a verified conditional rehabilitation transition on an exact-revision sync with matching baseWid and reset epoch.
                 stamped:
                   type: boolean
                   description: >-

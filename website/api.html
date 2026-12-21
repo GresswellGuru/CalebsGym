@@ -2169,6 +2169,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">The write id (<code>_wid</code>) of the document this client last read or wrote. With <code>baseRev</code>, a write over a different document at the same revision (the data directory went back in time and the number was reached again) answers 409.</span>
   </div>
   <div class="prow">
+    <span class="p-name">trainerSync</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">Opt in to evaluating a verified conditional rehabilitation transition on an exact-revision sync with matching baseWid and reset epoch.</span>
+  </div>
+  <div class="prow">
     <span class="p-name">stamped</span>
     <span class="p-type">boolean</span>
     <span class="p-desc">True when the client stamps its own changes in <code>deleted</code>, <code>edited</code> and each entry's <code>_ts</code>/<code>_f</code>, as the app does. Omit it to have the server stamp what changed against the stored document.</span>
@@ -4109,7 +4114,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">Capture activity or recovery, propose a goal change, or apply a signed approval</span>
   </summary>
   <div class="ep-body">
-<p>See docs/fitness-coach/personal-hq.md for action fields and examples. Activity and recovery require fitness apply. Proposal and apply require fitness view and fitnessProgram apply. An apply also needs owner approval.</p>
+<p>See docs/fitness-coach/personal-hq.md for action fields and examples. Activity and recovery require fitness apply. Proposal and apply require fitness view and fitnessProgram apply. An apply also needs owner approval. History-batch corrections, matching or distinct activity decisions, and test/invalid classifications require fitnessHistory apply in addition to fitness apply. Activity-range reports may omit both dates when unknown.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 <p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
@@ -4224,6 +4229,21 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow">
     <span class="p-name">reviewId</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">stageSync</span>
+    <span class="p-type">object</span>
+    <span class="p-desc">Required for stage-transition approval. Exact synced owner device revision and write identity.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">stageSync.revision<em class="p-req" title="required">required</em></span>
+    <span class="p-type">integer <span class="p-hint">(0&ndash;)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">stageSync.wid<em class="p-req" title="required">required</em></span>
     <span class="p-type">string</span>
     <span class="p-desc"></span>
   </div>
@@ -7944,6 +7964,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow">
     <span class="p-name">fitnessHistory</span>
+    <span class="p-type">&quot;off&quot; | &quot;view&quot; | &quot;apply&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">fitnessEdits</span>
     <span class="p-type">&quot;off&quot; | &quot;view&quot; | &quot;apply&quot;</span>
     <span class="p-desc"></span>
   </div>
