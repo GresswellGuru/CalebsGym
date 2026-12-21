@@ -316,6 +316,10 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     try {
       const summary = await call(reader, 'fitness_summary')
       expect(summary.programme).toMatchObject({ stage: { label: 'Stage one' }, day, occurrences: [{ id: `calendar:activation:daily:${day}`, status: 'held' }] })
+      expect(summary.programmeReview).toMatchObject({ status: 'hold', blockers: ['no-transition-rule'], applied: false })
+      const beforeReview = stored(REHAB)
+      expect(await call(reader, 'review_rehab_stage', {})).toMatchObject(summary.programmeReview)
+      expect(stored(REHAB)).toEqual(beforeReview)
       const legacy = (await (await fetch(apiBase + '/api/data', { headers })).json()).state
       delete legacy.fitnessCoachEvents
       legacy.week = { 1: ['daily'] }

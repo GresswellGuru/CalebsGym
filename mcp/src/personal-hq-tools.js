@@ -1,3 +1,4 @@
+import { reviewProgramme } from '../../frontend/src/lib/fitness-coach/programme-review.js'
 import { eligibleEvidence } from '../../api/coach/core/evidence.js'
 import { createExerciseTool, createRoutineTool, updateRoutineTool } from './routine-tools.js'
 import { reviewRehabStage } from '../../api/coach/core/rehab-stage-review.js'
@@ -42,6 +43,7 @@ const actualRow = z.strictObject({
 const occurrence = z.strictObject({ id: z.string().max(500), revisionId: recordId, activationId: recordId, blockId: recordId, day: isoDate() })
 const operations = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('activity'), activity }),
+  z.strictObject({ kind: z.literal('tolerance'), revisionId: recordId, sport: z.enum(['walking', 'cycling']), from: isoDate(), to: isoDate(), tolerated: z.boolean().nullable() }),
   z.strictObject({ kind: z.literal('calendar-rehab'), occurrence, status }),
   z.strictObject({ kind: z.literal('calendar-attribution'), occurrence, record: z.enum(['workout', 'activity']), recordId, exerciseId: recordId.optional() }),
   z.strictObject({ kind: z.literal('activity-range'), ...dateRange, sport: z.enum(SPORTS), count: z.number().int().min(1).max(50) }),
@@ -138,7 +140,7 @@ export const PERSONAL_HQ_TOOLS = [
         goals: goalProgress(state, [...(goals || []), ...(personalGoals || [])], prescription, now),
         recovery: { ...recovery, holdProgressionForActivity: context.holdProgression },
         conflicts,
-        ...(programme ? { programme } : {}),
+        ...(programme ? { programme, programmeReview: reviewProgramme(state, now) } : {}),
         restrictions: {
           validUntil: prescription?.validUntil ?? null, exercises: prescription?.exercises ?? {},
           eligibleExerciseIds: Object.keys(exercises), prescriptionRevisions,
@@ -157,7 +159,7 @@ export const PERSONAL_HQ_TOOLS = [
     name: 'review_rehab_stage',
     description: 'Preview the next fourteen dated rehabilitation days for an explicitly selected stage, with independent alternate-day cycling and strengthening anchors. Review the previous seven days of actual sessions, recovery and explicitly reported tolerance. Exclude known test IDs. Never infer clearance, change stage, write a plan or prescribe exercise doses. Ask for missing anchors or confirmation; do not fabricate them.',
     needs: read,
-    schema: z.strictObject({
+    schema: z.union([z.strictObject({}), z.strictObject({
       stages: z.array(z.strictObject({ dailyId: recordId, alternateId: recordId.optional() })).min(1).max(16),
       stage: z.number().int().min(1).max(16),
       startsOn: isoDate(), cyclingStartsOn: isoDate(), alternateStartsOn: isoDate().optional(),
@@ -168,8 +170,11 @@ export const PERSONAL_HQ_TOOLS = [
         tolerated: z.boolean().describe('Only true on explicit report that the preceding normal week was tolerated.'),
         dosesConfirmed: z.boolean().describe('Only true when the doses and variants required for progression have actually been confirmed.'),
       }).optional(),
-    }),
+    })]),
     handler: params => fromSnapshot((state, now) => {
+      const persisted = reviewProgramme(state, now)
+      if (persisted) return persisted
+      if (!params.stages) return { status: 'hold', blockers: ['no-programme'], medicalClearance: false, applied: false }
       const { recovery, conflicts, prescription } = currentLimits(state, now)
       const context = activityContext(state, now)
       return reviewRehabStage(state, { ...params, now }, {

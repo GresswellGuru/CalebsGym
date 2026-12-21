@@ -54,6 +54,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T05 — Review a tolerated rehabilitation period
 
+**Status: implementation candidate, awaiting independent integration review.** Persisted calendar review and explicit dated tolerance capture use shared native/MCP logic. Native review, calendar and Home regressions 27/27, final readiness 2/2, authenticated HTTP 15/15. Physical acceptance pending.
+
 - Outcome/problem: user sees meaningful transition readiness and evidence rather than loose checkboxes or elapsed time.
 - Dependencies: T03, T04.
 - Reuse/context: T01 stage-review computation, `rehab.js`, `fitness-profile.js`, recovery freshness and historical observations, MCP review tool.

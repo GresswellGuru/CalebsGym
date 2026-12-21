@@ -1,3 +1,4 @@
+import { reviewProgramme, recordTolerance } from '../lib/fitness-coach/programme-review.js'
 import { useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -24,13 +25,38 @@ function initialProgramme(prescription) {
 export function RehabProgramme({ state }) {
   const user = useStore(s => s.user)
   const { programme } = currentLimits(state, Date.now(), state.active)
+  const review = reviewProgramme(state, Date.now())
   return <>
+    {review && <details className="small"><summary>{review.status === 'hold' ? 'Stage review held' : 'Ready for stage review'}</summary><ul>{review.blockers.map(reason => <li key={reason}>{reason.replaceAll('-', ' ')}</li>)}</ul><p>{review.occurrences.filter(item => item.status === 'completed').length}/{review.occurrences.length} completed doses · {review.observations.length} recovery observations</p></details>}
+    {user && review?.ruleId && <ToleranceReports review={review} state={state} user={user} />}
     {programme?.stage ? <CalendarWorkStatus programme={programme} /> : programme && <p role="status">Clinical programme needs review.</p>}
     {user && programme?.occurrences.map(occurrence => <CalendarActivityLink key={occurrence.id} state={state} occurrence={occurrence} user={user} />)}
     {user && <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />)}>
       {programme ? 'Review rehabilitation programme' : 'Set rehabilitation programme'}
     </Button>}
   </>
+}
+
+function ToleranceReports({ review, state, user }) {
+  const rule = readCoachProfile(state, Date.now()).prescription?.programme?.transitionRule
+  const day = readCoachProfile(state, Date.now()).programme?.day
+  const [sport, setSport] = useState('')
+  const [response, setResponse] = useState('')
+  const from = new Date(Date.parse(day) - rule.periodDays * 86400000).toISOString().slice(0, 10)
+  const to = new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10)
+  if (!rule.requiredToleranceSports.length) return null
+  return <details className="small"><summary>Report activity tolerance</summary>
+    <p>{from} – {to}</p>
+    <select aria-label="Activity" value={sport} onChange={e => setSport(e.target.value)}><option value="">Choose activity</option>{rule.requiredToleranceSports.map(item => <option key={item}>{item}</option>)}</select>
+    <select aria-label="Tolerance" value={response} onChange={e => setResponse(e.target.value)}><option value="">Choose response</option><option value="yes">Tolerated</option><option value="no">Not tolerated</option><option value="unknown">Uncertain</option></select>
+    <Button disabled={!sport || !response} onClick={() => {
+      const live = useStore.getState()
+      if (live.user?.id !== user.id) return
+      live.update(s => recordTolerance(s, { revisionId: review.revisionId, sport, from, to,
+        tolerated: response === 'unknown' ? null : response === 'yes' }, { id: uid(), actor: user.id, now: Date.now() }))
+      setResponse('')
+    }}>Save tolerance report</Button>
+  </details>
 }
 
 function CalendarActivityLink({ state, occurrence, user }) {

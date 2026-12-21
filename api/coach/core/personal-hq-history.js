@@ -1,3 +1,4 @@
+import { toleranceReport } from '../../../frontend/src/lib/fitness-coach/programme-review.js';
 import { currentLimits } from '../../../frontend/src/lib/fitness-coach/plan.js';
 import { calendarProgress, occurrenceLink, sameOccurrence } from '../../../frontend/src/lib/fitness-coach/calendar-rehab.js';
 import { calendarProgramme, programmeDayBoundary, programmeExerciseIds, validProgramme } from './rehab-programme.js';
@@ -269,6 +270,13 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
           known.set(key, report.status);
           append(report);
         }
+        break;
+      }
+      case 'tolerance': {
+        if (!only(op, ['kind', 'revisionId', 'sport', 'from', 'to', 'tolerated'])) return invalid('Supply a dated tolerance report.');
+        const report = toleranceReport(next, op, now);
+        if (!report) return conflict('Review the current programme and tolerance period first.');
+        append(report);
         break;
       }
       case 'calendar-rehab': {
