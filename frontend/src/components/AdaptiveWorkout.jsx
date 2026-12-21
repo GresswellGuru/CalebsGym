@@ -8,7 +8,7 @@ import { exerciseNameFor, t, tn } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
 import { isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment } from '../lib/fitness-coach/adapt.ts'
-import { planFromProfile } from '../lib/fitness-coach/plan.js'
+import { planFromProfile, goalProgress, currentLimits } from '../lib/fitness-coach/plan.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
 import { CoachRecoveryFields, swellingLabels } from './CoachRecoveryFields.jsx'
@@ -21,7 +21,7 @@ const durationKey = 'gym_adaptive_minutes'
 const presets = [15, 30, 45, 60]
 const inputWidth = { width: '60%' }
 const validMinutes = n => Number.isInteger(n) && n >= 1 && n <= 180
-function rememberedMinutes() {
+export function rememberedMinutes() {
   try {
     const n = Number(localStorage.getItem(durationKey))
     if (validMinutes(n)) return n
@@ -30,12 +30,40 @@ function rememberedMinutes() {
 }
 
 export function AdaptiveWorkoutDoor() {
-  const configured = useStore(s => s.S.fitnessCoachEvents?.some(event => event.kind === 'goals' || event.kind === 'prescription'))
+  const configured = useStore(s => s.S.fitnessCoachEvents?.some(event => event.kind === 'goals' || event.kind === 'personalGoals' || event.kind === 'prescription'))
   if (!configured) return null
   return <Button size="sm" variant="ghost" icon="figureStrength"
     onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} />)}>
     Adaptive workout
   </Button>
+}
+
+export function DailyTrainer() {
+  const state = useStore(s => s.S)
+  const [blocked, setBlocked] = useState(null)
+  if (!state.fitnessCoachEvents?.some(event => ['goals', 'personalGoals', 'prescription'].includes(event.kind))) return null
+  const now = Date.now(), minutes = rememberedMinutes(), day = todayISO()
+  const profile = currentLimits(state, now, state.active)
+  const proposal = planFromProfile(state, { minutes, now, day })
+  const recovery = profile.recovery
+  const goals = goalProgress(state, [...(profile.goals || []), ...(profile.personalGoals || [])], profile.prescription, now)
+    .filter(goal => !goal.invalid).sort((a, b) => b.priority - a.priority)
+  const preview = { ...proposal, requestedMinutes: minutes, unavailable: [], day,
+    recovery: readCoachProfile(state, now).recovery, unit: state.unit }
+  return <section className="card" aria-label={t('Daily trainer')}>
+    <h2>{t('Daily trainer')}</h2>
+    <p className="small muted">{recovery.status === 'fresh' ? t('Pain {0}/10', recovery.observation.pain) : t('Recovery check-in needed')}</p>
+    {!state.active && <>
+      {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
+      {(blocked || proposal.reason) && <p role="status">{t(blockedMessage(blocked || proposal.reason))}</p>}
+      {proposal.reduced && <p>{t('Prescription reduced for this check-in.')}</p>}
+      {proposal.entries.length > 0 && recovery.status === 'fresh' && <Button variant="primary" onClick={() => startCoachedSession({ minutes, preview }, { onBlocked: setBlocked })}>{t('Start recommended workout')}</Button>}
+      <AdaptiveWorkoutDoor />
+      <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Review recovery')}</Button>
+    </>}
+    {!state.active && <PrescribedWorkStatus slots={proposal.rehab} />}
+    {goals.length > 0 && <ul className="small">{goals.map(goal => <li key={goal.index}>{goal.label || goal.name || goal.muscles?.join(', ') || t('Training goal')} · {goal.metric === 'qualitative' ? <>{t('{0} participation reports', goal.participation?.length || 0)}{goal.participation?.slice(0, 3).map(report => <div key={report.id}>{report.date || report.to || t('Unknown date')} {report.sport || ''} {report.observations?.map(o => o.text).join(' · ')}</div>)}</> : `${goal.coverage}/${goal.ideal}`}</li>)}</ul>}
+  </section>
 }
 
 function blockedMessage(reason) {
@@ -59,11 +87,11 @@ const recoveryLabels = {
   stale: 'The previous check-in is out of date.', conflict: 'Check-ins disagree. Record a new observation.',
 }
 
-function AdaptiveWorkout({ close }) {
+function AdaptiveWorkout({ close, editRecovery = false }) {
   const timeLabel = useId()
   const state = useStore(s => s.S)
   const { recovery, prescriptionRevisions } = readCoachProfile(state, Date.now())
-  const [draft, setDraft] = useState(() => recovery.status === 'fresh' ? null : { pain: '', swelling: 'unknown' })
+  const [draft, setDraft] = useState(() => recovery.status === 'fresh' && !editRecovery ? null : { pain: '', swelling: 'unknown' })
   const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
   const [unavailable, setUnavailable] = useState([])

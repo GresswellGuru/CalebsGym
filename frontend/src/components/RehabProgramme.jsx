@@ -3,16 +3,17 @@ import { reviewProgramme, recordTolerance } from '../lib/fitness-coach/programme
 import { useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { exerciseNameFor } from '../lib/i18n.js'
+import { exerciseNameFor, t } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
-import { uid } from '../lib/format.ts'
-import { currentLimits } from '../lib/fitness-coach/plan.js'
+import { uid, todayISO } from '../lib/format.ts'
+import { currentLimits, planFromProfile } from '../lib/fitness-coach/plan.js'
 import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { programmeLinksValid, calendarProgramme } from '../../../api/coach/core/rehab-programme.js'
 import { attributeCalendarActivity, calendarActivityCandidates } from '../lib/fitness-coach/calendar-activity.js'
 import { occurrenceLink } from '../lib/fitness-coach/calendar-rehab.js'
 import { CalendarWorkStatus } from './CalendarWorkStatus.jsx'
 import { Button } from './ui.jsx'
+import { rememberedMinutes } from './AdaptiveWorkout.jsx'
 
 const newBlock = () => ({ id: uid(), label: '', cadence: 'daily', anchor: '', routineId: '', dose: null })
 const newStage = () => ({ id: uid(), label: '', blocks: [newBlock()] })
@@ -26,24 +27,27 @@ function initialProgramme(prescription) {
 export function RehabProgramme({ state }) {
   const user = useStore(s => s.user)
   const { programme } = currentLimits(state, Date.now(), state.active)
+  const proposal = !state.active && planFromProfile(state, { minutes: rememberedMinutes(), now: Date.now(), day: todayISO() })
+  const dailyProgramme = proposal?.programme || programme
+  const transition = readCoachProfile(state, Date.now()).prescription?.transition
   const review = reviewProgramme(state, Date.now())
   return <>
-    {review && <details className="small"><summary>{review.status === 'hold' ? 'Stage review held' : 'Ready for stage review'}</summary><ul>{review.blockers.map(reason => <li key={reason}>{reason.replaceAll('-', ' ')}</li>)}</ul><p>{review.occurrences.filter(item => item.status === 'completed').length}/{review.occurrences.length} completed doses · {review.observations.length} recovery observations</p></details>}
+    {review && <details className="small"><summary>{review.status === 'hold' ? t('Stage review held') : t('Ready for stage review')}</summary><ul>{review.blockers.map(reason => <li key={reason}>{t(reason.replaceAll('-', ' '))}</li>)}</ul><p>{t('{0}/{1} completed doses · {2} recovery observations', review.occurrences.filter(item => item.status === 'completed').length, review.occurrences.length, review.observations.length)}</p></details>}
     {user && programme?.stage && <div className="small">
-      {readCoachProfile(state, Date.now()).prescription?.transition && <p>Stage changed to {programme.stage.label} under the confirmed transition rule.</p>}
+      {transition && programme.stage.id === transition.toStage && <p>{programme.day < transition.effectiveOn ? t('Stage change to {0} scheduled for {1}.', programme.stage.label, transition.effectiveOn) : t('Stage changed to {0} under the confirmed transition rule.', programme.stage.label)}</p>}
       {['pause', 'resume', 'reverse'].filter(action => action !== 'reverse' || readCoachProfile(state, Date.now()).prescription?.transition).map(action =>
         <Button key={action} size="sm" variant="ghost" onClick={() => {
           const live = useStore.getState()
           if (live.user?.id !== user.id) return
           live.update(s => controlProgramme(s, { now: Date.now(), expectedRevision: programme.revisionId,
             epoch: Number(state.resetAt) || 0, action, id: uid() }))
-        }}>{action === 'pause' ? 'Pause programme' : action === 'resume' ? 'Resume programme' : 'Reverse transition'}</Button>)}
+        }}>{action === 'pause' ? t('Pause programme') : action === 'resume' ? t('Resume programme') : t('Reverse transition')}</Button>)}
     </div>}
     {user && review?.ruleId && <ToleranceReports review={review} state={state} user={user} />}
-    {programme?.stage ? <CalendarWorkStatus programme={programme} /> : programme && <p role="status">Clinical programme needs review.</p>}
+    {programme?.stage ? <CalendarWorkStatus programme={dailyProgramme} /> : programme && <p role="status">{t('Clinical programme needs review.')}</p>}
     {user && programme?.occurrences.map(occurrence => <CalendarActivityLink key={occurrence.id} state={state} occurrence={occurrence} user={user} />)}
     {user && <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />)}>
-      {programme ? 'Review rehabilitation programme' : 'Set rehabilitation programme'}
+      {programme ? t('Review rehabilitation programme') : t('Set rehabilitation programme')}
     </Button>}
   </>
 }

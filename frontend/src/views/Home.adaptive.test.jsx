@@ -467,3 +467,12 @@ it('launches calendar work offline and displays the completed occurrence with in
   expect(host.textContent).toContain('Cycling · due')
   expect(fetch).not.toHaveBeenCalled()
 })
+
+it('shows an immediately actionable daily recommendation and starts directly when recovery is fresh', () => {
+  seed()
+  mount()
+  expect(host.textContent).toContain('Daily trainer')
+  expect(host.textContent).toContain('Pain 2/10')
+  click('Start recommended workout')
+  expect(useStore.getState().S.active?.entries.length).toBeGreaterThan(0)
+})
