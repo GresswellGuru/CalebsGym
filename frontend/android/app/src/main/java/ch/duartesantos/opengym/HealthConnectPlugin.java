@@ -575,25 +575,29 @@ public class HealthConnectPlugin extends Plugin {
         worker.execute(() -> {
             try {
                 JSArray records = new JSArray();
-                if (granted().contains(READ_EXERCISE)) {
-                    for (ExerciseSessionRecord r : read(ExerciseSessionRecord.class, TimeRangeFilter.after(Instant.ofEpochMilli(since)))) {
-                        Metadata m = r.getMetadata();
-                        JSObject o = new JSObject();
-                        o.put("id", m.getId());
-                        o.put("sport", HealthRead.sportName(r.getExerciseType()));
-                        switch (m.getRecordingMethod()) {
-                            case Metadata.RECORDING_METHOD_ACTIVELY_RECORDED: o.put("recordingMethod", "active"); break;
-                            case Metadata.RECORDING_METHOD_MANUAL_ENTRY: o.put("recordingMethod", "manual"); break;
-                            case Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED: o.put("recordingMethod", "automatic"); break;
-                            default: break;
-                        }
-                        o.put("start", r.getStartTime().toEpochMilli());
-                        o.put("end", r.getEndTime().toEpochMilli());
-                        if (r.getTitle() != null) o.put("title", r.getTitle());
-                        o.put("origin", m.getDataOrigin().getPackageName());
-                        if (m.getClientRecordId() != null) o.put("clientId", m.getClientRecordId());
-                        records.put(o);
+                if (!granted().contains(READ_EXERCISE)) {
+                    call.reject("Exercise read permission required", "permission");
+                    return;
+                }
+                for (ExerciseSessionRecord r : read(ExerciseSessionRecord.class, TimeRangeFilter.after(Instant.ofEpochMilli(since)))) {
+                    Metadata m = r.getMetadata();
+                    JSObject o = new JSObject();
+                    o.put("id", m.getId());
+                    o.put("sport", HealthRead.sportName(r.getExerciseType()));
+                    switch (m.getRecordingMethod()) {
+                        case Metadata.RECORDING_METHOD_ACTIVELY_RECORDED: o.put("recordingMethod", "active"); break;
+                        case Metadata.RECORDING_METHOD_MANUAL_ENTRY: o.put("recordingMethod", "manual"); break;
+                        case Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED: o.put("recordingMethod", "automatic"); break;
+                        default: break;
                     }
+                    o.put("start", r.getStartTime().toEpochMilli());
+                    o.put("end", r.getEndTime().toEpochMilli());
+                    if (r.getStartZoneOffset() != null) o.put("startOffsetMinutes", r.getStartZoneOffset().getTotalSeconds() / 60);
+                    if (r.getEndZoneOffset() != null) o.put("endOffsetMinutes", r.getEndZoneOffset().getTotalSeconds() / 60);
+                    if (r.getTitle() != null) o.put("title", r.getTitle());
+                    o.put("origin", m.getDataOrigin().getPackageName());
+                    if (m.getClientRecordId() != null) o.put("clientId", m.getClientRecordId());
+                    records.put(o);
                 }
                 JSObject out = new JSObject();
                 out.put("records", records);

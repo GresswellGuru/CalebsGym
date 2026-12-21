@@ -475,6 +475,8 @@ async function readOnce(getState, force, now, applyFn) {
   // count for the streak when asked and show in the calendar; openGym's own are skipped there.
   if (h.readSport && (force ? now - lastSportRead >= RESUME_EVERY_MS : now - lastSportRead >= READ_EVERY_MS)) {
     try {
+      const status = p.platform === 'android' ? await p.HC.status() : null
+      if (status?.read?.exercise === false) throw Object.assign(new Error('Exercise read permission revoked'), { code: 'permission' })
       const since = h.sCursor > 0 ? Math.max(h.sCursor - WEIGHT_MARGIN_MS, now - WEIGHT_FIRST_MS) : now - WEIGHT_FIRST_MS
       const res = await p.HC.readWorkouts({ since })
       lastSportRead = now

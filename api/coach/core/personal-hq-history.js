@@ -5,7 +5,7 @@ import { calendarProgramme, programmeDayBoundary, programmeExerciseIds, validPro
 import { eligibleEvidence, measuredWork, classifyEvidence } from './evidence.js';
 import { measurementFields, validMeasurement, validMovementQuality } from './exercise-measurements.js';
 import { libraryHas } from './library.js';
-import { activityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, readActivity, withActivity, SPORTS } from './manual-activity.js';
+import { activityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, activityRangeValue, readActivity, correctActivity, SPORTS } from './manual-activity.js';
 import { coachRevisionAt, historicalReports } from './fitness-profile.js';
 import { readRehabRules } from './rehab-rules.js';
 
@@ -127,7 +127,7 @@ export function personalHqHistory(state, body, now) {
     workouts: (state.workouts || []).filter(workout => onDay(workout.d)),
     calendarReports: reports.filter(report => ['calendar-rehab', 'calendar-attribution'].includes(report.kind) && onDay(report.occurrence?.day)),
     rehabReports: reports.filter(report => report.kind === 'rehab' && report.opensAt >= period.start && report.opensAt < period.end),
-    activityRanges: reports.filter(report => report.kind === 'activity-range' && report.from <= period.to && report.to >= period.from),
+    activityRanges: reports.filter(report => report.kind === 'activity-range' && (report.from == null || report.from <= period.to && report.to >= period.from)),
   } };
 }
 
@@ -259,10 +259,10 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
         break;
       }
       case 'activity-range': {
-        if (!only(op, ['kind', 'sport', 'count', 'from', 'to', 'utcOffsetMinutes'])
-          || !range(op, now) || !SPORTS.includes(op.sport) || !Number.isInteger(op.count) || op.count < 1 || op.count > 50)
-          return invalid('Supply a valid date range, sport and count for undated activity.');
-        append(op);
+        const value = activityRangeValue(op, now);
+        if (!only(op, ['kind', 'sport', 'count', 'from', 'to', 'utcOffsetMinutes', 'note']) || !value)
+          return invalid('Supply a sport and count with a valid date range or both dates unknown.');
+        append({ ...value, capturedVia: 'personal-hq' });
         break;
       }
       case 'rehab': {
@@ -349,10 +349,13 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
         records.push(op.id);
         break;
       }
-      case 'link-activity': {
+      case 'link-activity':
+      case 'distinct-activity': {
         if (!canCorrect) return { status: 403, body: { code: 'scope', error: 'Fitness history correction scope required.' } };
-        const linked = linkActivityReports(next.activities, op.id, op.importedId, now);
-        if (!linked) return conflict('Choose a listed manual and imported pair for the same session.');
+        if (!only(op, ['kind', 'id', 'importedId']) || typeof op.id !== 'string' || typeof op.importedId !== 'string')
+          return invalid('Supply the listed activity report identifiers.');
+        const linked = linkActivityReports(next.activities, op.id, op.importedId, now, op.kind === 'link-activity');
+        if (!linked) return conflict('Choose a listed manual and imported report pair.');
         next.activities = linked;
         records.push(op.id);
         break;
@@ -367,11 +370,9 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
           .filter(field => old[field] != null).map(field => [field, old[field]]));
         const corrected = { ...activity, ...op.changes };
         if (!normalizeActivity(corrected, now)) return invalid('Supply valid corrected activity details.');
-        next.activities = withActivity(next.activities, op.id, { ...old, ...corrected }, now);
-        next.activities[op.id].corrections = [...(old.corrections || []), {
-          actor, at: now, before: Object.fromEntries(Object.keys(op.changes).map(field => [field, old[field] ?? null])),
-          changes: op.changes,
-        }];
+        const revised = correctActivity(next.activities, op.id, { ...old, ...corrected }, { actor, now });
+        if (!revised) return conflict('Choose an existing activity for correction.');
+        next.activities = revised;
         records.push(op.id);
         break;
       }
