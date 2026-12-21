@@ -33,6 +33,16 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   expect(reviewProgramme(state, now).blockers).toContain('tolerance-not-confirmed')
   expect(recordTolerance(state, { revisionId: 'program', sport: 'walking', from: '2026-11-05', to: '2026-11-05', tolerated: true }, { id: 'tolerance', actor: 'synthetic', now })).toBe(true)
   expect(reviewProgramme(state, now)).toMatchObject({ status: 'ready-for-stage-review', blockers: [], applied: false })
+  const flare = structuredClone(state)
+  flare.fitnessCoachEvents.find(event => event.id === 'fresh').value.pain = 10
+  expect(reviewProgramme(flare, now).blockers).toContain('recovery-needs-review')
+  const repeated = structuredClone(state)
+  const observation = repeated.fitnessCoachEvents.find(event => event.id === 'check')
+  repeated.fitnessCoachEvents.push({ ...observation, id: 'conflicting-observation', value: { pain: 10, swelling: 'more' } })
+  expect(reviewProgramme(repeated, now).blockers).toContain('inadequate-recovery-observations')
+  const unsupported = structuredClone(state)
+  unsupported.fitnessCoachEvents.find(event => event.id === 'program').value.programme.stages[1].blocks[0].dose.exercises[0].kg = 100
+  expect(reviewProgramme(unsupported, now).blockers).toContain('next-prescription-unconfirmed')
   const corrected = structuredClone(state)
   corrected.workouts[0].evidence = { classification: 'invalid' }
   expect(reviewProgramme(corrected, now).blockers).toContain('incomplete-prescribed-work')

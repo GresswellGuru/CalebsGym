@@ -2,7 +2,7 @@ import { activityContext } from './activity.ts'
 import { mergeFitnessEvents } from '../../../../api/coach/core/fitness-events.js'
 import { readCoachProfile, coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
 import { calendarProgramme, programmeDayBoundary } from '../../../../api/coach/core/rehab-programme.js'
-import { calendarProgress } from './calendar-rehab.js'
+import { calendarProgress, doseLimits } from './calendar-rehab.js'
 
 export function reviewProgramme(state, now) {
   const profile = readCoachProfile(state, now)
@@ -34,13 +34,17 @@ export function reviewProgramme(state, now) {
     if (!occurrences.length || occurrences.some(item => item.status !== 'completed' || (item.block.sport && item.actualMinutes !== item.block.dose?.minutes))) blockers.push('incomplete-prescribed-work')
     const events = (state.fitnessCoachEvents || []).filter(event => event.kind === 'checkIn' && event.epoch === (Number(state.resetAt) || 0) && event.at >= from && event.at < until)
     observations.push(...events.map(event => ({ id: event.id, at: event.at, ...event.value })))
-    const satisfactory = observation => Number.isInteger(observation.pain) && observation.pain >= 0 && observation.pain <= 10 && ['same', 'less'].includes(observation.swelling)
-    if (observations.length < rule.minimumRecoveryObservations || observations.some(item => !satisfactory(item))) blockers.push('inadequate-recovery-observations')
+    const thresholds = Object.values(profile.prescription.priorLimits || {}).map(limits => limits.response?.minPain).filter(Number.isFinite)
+    const satisfactory = observation => Number.isInteger(observation.pain) && observation.pain >= 0 && observation.pain <= 10
+      && (observation.pain === 0 || thresholds.length > 0 && thresholds.every(threshold => observation.pain < threshold))
+      && ['same', 'less'].includes(observation.swelling)
+    const uniqueTimes = new Set(observations.map(item => item.at))
+    if (uniqueTimes.size < rule.minimumRecoveryObservations || uniqueTimes.size !== observations.length || observations.some(item => !satisfactory(item))) blockers.push('inadequate-recovery-observations')
     if (profile.recovery.status !== 'fresh' || !satisfactory(profile.recovery.observation || {})) blockers.push('recovery-needs-review')
     const reports = historicalReports(state).filter(report => report.kind === 'tolerance' && report.revisionId === revision?.id && report.from === start && report.to === new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10))
     tolerance.push(...reports)
     if (rule.requiredToleranceSports.some(sport => !reports.some(report => report.sport === sport && report.tolerated === true) || reports.some(report => report.sport === sport && report.tolerated !== true))) blockers.push('tolerance-not-confirmed')
-    if (!next || next.blocks.some(block => !block.dose)) blockers.push('next-prescription-unconfirmed')
+    if (!next || now >= Math.min(profile.prescription.validUntil, profile.prescription.priorValidUntil ?? 0) || next.blocks.some(block => !block.dose || block.dose.exercises?.some(ex => !doseLimits(ex, profile.prescription.priorLimits?.[ex.id])))) blockers.push('next-prescription-unconfirmed')
     if (profile.programme.status !== 'active') blockers.push('programme-held')
     if (activityContext(state, now).holdProgression) blockers.push('recent-activity-hold')
   }

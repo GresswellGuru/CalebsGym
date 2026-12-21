@@ -14,7 +14,7 @@ export { sameOccurrence }
 
 const nextDayAt = (zone, day) => programmeDayBoundary(zone, new Date(Date.parse(day) + 86400000).toISOString().slice(0, 10))
 
-function doseLimits(ex, prior) {
+export function doseLimits(ex, prior) {
   const mode = ex.reps == null ? 'time' : 'reps'
   if (!prior || isOneLimb(ex.id) || isAssisted(ex.id) || prior.side === true || prior.minAssistanceKg != null || prior.repHold != null
     || (prior.mode && prior.mode !== mode) || !(prior.maxKg >= ex.kg)
