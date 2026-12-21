@@ -140,7 +140,7 @@ export function withActivity(map, id, activity, now = Date.now()) {
   }
   return {
     ...out,
-    [id]: clean ? { ...clean, ...(identity ? { originalTime: identity } : {}), _ts: now }
+    [id]: clean ? { ...clean, ...(identity ? { originalTime: identity } : {}), ...(out[id]?.matchReviews ? { matchReviews: out[id].matchReviews } : {}), _ts: now }
       : identity ? { removed: identity, _ts: now } : { _ts: now },
   }
 }
@@ -179,10 +179,11 @@ export function qualifiedActivityGroups(groups, { includeUnresolved = false } = 
 
 export function linkActivityReports(map, manualId, importedId, now, same = true) {
   const groups = activityGroups(map)
-  const manual = groups.find(group => group.length === 1 && group[0].id === manualId)?.[0]
-  const conflict = manual?.matchConflict && map[importedId]?.duplicateOf === manualId
+  const manual = groups.flat().find(row => row.id === manualId && row.src === 'manual')
+  const conflict = manual?.matchConflict && (map[importedId]?.duplicateOf === manualId || map[manualId]?.matchReviews?.[importedId]?.decision === 'conflict')
   if (!conflict && !activityMatchCandidates(groups, manual).some(row => row.id === importedId)) return null
   const imported = groups.find(group => group.some(row => row.id === importedId))
+  if (!imported || imported.some(row => row.src === 'manual')) return null
   const matchReviews = { ...map[manualId].matchReviews, ...Object.fromEntries(imported.map(row => [row.id, { at: now, decision: same ? 'same' : 'distinct' }])) }
   if (!same) {
     const distinctFrom = [...new Set([...(manual.distinctFrom || []), ...imported.map(row => row.id)])].sort()
