@@ -5,3 +5,10 @@ export function evidenceFingerprint(record) {
     record.entries?.map(entry => [entry.id, entry.target?.calendarOccurrence, entry.sets]),
     record.at, record.start, record.end, record.min, record.sport])
 }
+
+export function satisfactoryRecovery(observation, prescription) {
+  const thresholds = Object.values(prescription?.priorLimits || {}).map(limits => limits.response?.minPain).filter(Number.isFinite)
+  return Number.isInteger(observation?.pain) && observation.pain >= 0 && observation.pain <= 10
+    && (observation.pain === 0 || thresholds.length > 0 && thresholds.every(threshold => observation.pain < threshold))
+    && ['same', 'less'].includes(observation.swelling)
+}

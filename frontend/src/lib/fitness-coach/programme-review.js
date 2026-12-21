@@ -1,3 +1,4 @@
+import { satisfactoryRecovery } from './transition-evidence.js'
 import { currentLimits } from './plan.js'
 import { activityContext } from './activity.ts'
 import { mergeFitnessEvents } from '../../../../api/coach/core/fitness-events.js'
@@ -36,10 +37,7 @@ export function reviewProgramme(state, now) {
     if (!occurrences.length || occurrences.some(item => item.status !== 'completed' || (item.block.sport && item.actualMinutes !== item.block.dose?.minutes))) blockers.push('incomplete-prescribed-work')
     const events = (state.fitnessCoachEvents || []).filter(event => event.kind === 'checkIn' && event.epoch === (Number(state.resetAt) || 0) && event.at >= from && event.at < until)
     observations.push(...events.map(event => ({ id: event.id, at: event.at, ...event.value })))
-    const thresholds = Object.values(profile.prescription.priorLimits || {}).map(limits => limits.response?.minPain).filter(Number.isFinite)
-    const satisfactory = observation => Number.isInteger(observation.pain) && observation.pain >= 0 && observation.pain <= 10
-      && (observation.pain === 0 || thresholds.length > 0 && thresholds.every(threshold => observation.pain < threshold))
-      && ['same', 'less'].includes(observation.swelling)
+    const satisfactory = observation => satisfactoryRecovery(observation, profile.prescription)
     const uniqueTimes = new Set(observations.map(item => item.at))
     if (uniqueTimes.size < rule.minimumRecoveryObservations || uniqueTimes.size !== observations.length || observations.some(item => !satisfactory(item))) blockers.push('inadequate-recovery-observations')
     const subsequent = (state.fitnessCoachEvents || []).filter(event => event.kind === 'checkIn'
@@ -53,6 +51,7 @@ export function reviewProgramme(state, now) {
     if (activityContext(state, now).holdProgression) blockers.push('recent-activity-hold')
   }
   return { status: blockers.length ? 'hold' : 'ready-for-stage-review', blockers, revisionId: profile.programme.revisionId,
+    reviewStartsOn: rule && profile.programme.day ? new Date(Date.parse(profile.programme.day) - rule.periodDays * 86400000).toISOString().slice(0, 10) : null,
     stage: value?.activeStage, nextStage: next?.id ?? null, ruleId: rule?.id ?? null, authorised: rule?.authorised === true,
     occurrences, observations, tolerance, medicalClearance: false, applied: false }
 }

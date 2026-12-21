@@ -1,5 +1,5 @@
 import { programmeDay } from '../../../../api/coach/core/rehab-programme.js'
-import { evidenceFingerprint } from './transition-evidence.js'
+import { evidenceFingerprint, satisfactoryRecovery } from './transition-evidence.js'
 import { modeProgression } from './mode-progression.js'
 import { validQualitativeGoal } from '../../../../api/coach/core/qualitative-goals.js'
 import { linkedOpportunity, participated, qualitativeProgress } from './qualitative.js'
@@ -478,7 +478,7 @@ export function currentLimits(state, now, active = null) {
         || event.value?.kind === 'tolerance' && event.value.revisionId === transition.fromRevision && event.value.tolerated !== true
         || event.value?.kind === 'calendar-rehab' && occurrenceIds.has(event.value.occurrence?.id) && event.value.status !== 'complete'))
     const concerning = (state.fitnessCoachEvents || []).some(event => event.kind === 'checkIn' && event.epoch === (Number(state.resetAt) || 0) && (event.at >= transition.at || (transition.reviewStartsOn && programmeDay(profile.prescription.programme.timeZone, event.at) >= transition.reviewStartsOn))
-      && (event.value?.pain !== 0 || !['same', 'less'].includes(event.value?.swelling)))
+      && !satisfactoryRecovery(event.value, profile.prescription))
     if (changes(baseline.workouts, workouts) || changes(baseline.activities, state.activities || {}) || concerning || competingReport) {
       profile.programme = { ...profile.programme, status: 'held', occurrences: profile.programme.occurrences.map(item => ({ ...item, status: 'held', reason: 'transition-evidence-review' })) }
       profile.prescription = { ...profile.prescription, programme: { ...profile.prescription.programme, hold: true } }

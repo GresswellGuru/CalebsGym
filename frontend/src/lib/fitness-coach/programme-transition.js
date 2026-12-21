@@ -18,7 +18,7 @@ export function applyProgrammeTransition(state, { now, expectedRevision, epoch, 
   const activationId = 'transition-' + expectedRevision
   const transition = { applied: true, fromRevision: expectedRevision, fromStage: review.stage, toStage: review.nextStage,
     ruleId: review.ruleId, at: now, effectiveOn, activationId, occurrenceIds: review.occurrences.map(item => item.id),
-    observationIds: review.observations.map(item => item.id), reviewStartsOn: review.occurrences.map(item => item.day).sort()[0], toleranceIds: review.tolerance.map(item => item.id) }
+    observationIds: review.observations.map(item => item.id), reviewStartsOn: review.reviewStartsOn, toleranceIds: review.tolerance.map(item => item.id) }
   prescription.programme.activeStage = review.nextStage
   prescription.programme.effectiveOn = effectiveOn
   prescription.programme.activationId = activationId

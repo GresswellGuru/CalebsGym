@@ -34,6 +34,12 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   expect(reviewProgramme(state, now).blockers).toContain('tolerance-not-confirmed')
   expect(recordTolerance(state, { revisionId: 'program', sport: 'walking', from: '2026-11-05', to: '2026-11-05', tolerated: true }, { id: 'tolerance', actor: 'synthetic', now })).toBe(true)
   expect(reviewProgramme(state, now)).toMatchObject({ status: 'ready-for-stage-review', blockers: [], applied: false })
+  const clinicallyPermitted = structuredClone(state)
+  clinicallyPermitted.fitnessCoachEvents.find(event => event.id === 'program').value.priorLimits['0025'].response = { minPain: 4, action: 'exclude' }
+  clinicallyPermitted.fitnessCoachEvents.find(event => event.id === 'check').value.pain = 2
+  clinicallyPermitted.fitnessCoachEvents.find(event => event.id === 'fresh').value.pain = 2
+  expect(applyProgrammeTransition(clinicallyPermitted, { now, expectedRevision: 'program', epoch: 0, synced: true }).applied).toBe(true)
+  expect(currentLimits(clinicallyPermitted, now + 1).programme.status).toBe('pending')
   const candidate = structuredClone(state)
   candidate.workouts.push({ id: 'unrelated', evidence: { classification: 'invalid' }, entries: [] })
   const transition = applyProgrammeTransition(candidate, { now, expectedRevision: 'program', epoch: 0, synced: true })
