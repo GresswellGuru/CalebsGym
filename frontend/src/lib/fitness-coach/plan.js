@@ -259,7 +259,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
       outstanding.push({ goal, qualitative: true })
       for (const term of goal.muscles || []) terms.add(term)
       for (const id of new Set(goal.exerciseIds || [])) {
-        if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id)
+        if (!Object.hasOwn(prescription.exercises, id) || rules.timing.has(id) || calendar?.linked.has(id)
           || !linkedOpportunity(goal, { id }, configured)) continue
         const score = priorities.get(id) || { minimum: 0, ideal: 0 }
         score.ideal += goal.priority ?? 1
