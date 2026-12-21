@@ -15,13 +15,13 @@ import { recordTolerance } from './programme-review.js'
 import { planFromProfile, currentLimits } from './plan.js'
 import { recordCoachEvent } from './profile.js'
 import { buildCompletedWorkout } from '../finish-workout.ts'
+import { attributeCalendarActivity } from './calendar-activity.js'
 
 it('a completed prescribed period and explicit tolerance yields review readiness, with corrected evidence and stale recovery holding', () => {
   const start = now - 86400000
   const state = calendarFixture(start)
   const prescription = state.fitnessCoachEvents.find(event => event.id === 'program').value
   const stage = prescription.programme.stages[0]
-  stage.blocks = stage.blocks.filter(block => !block.sport)
   prescription.programme.stages.push({ ...structuredClone(stage), id: 'two' })
   prescription.programme.transitionRule = { id: 'rule', fromStage: 'one', toStage: 'two', authorised: true,
     source: 'Synthetic', periodDays: 1, minimumRecoveryObservations: 1, requiredToleranceSports: ['walking'] }
@@ -30,6 +30,10 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   const plan = planFromProfile(state, { now: start, day: '2026-11-05', minutes: 15 })
   state.workouts = [buildCompletedWorkout({ id: 'actual', d: '2026-11-05', start,
     entries: plan.entries.map(entry => ({ ...entry, sets: entry.sets.map(row => ({ ...row, done: true, at: start + 10 })) })) }, { end: start + 20 })]
+  state.activities = { cycle: { d: '2026-11-05', sport: 'ride', min: 10, at: start + 1000, src: 'manual' } }
+  const afterRide = start + 11 * 60000
+  const cycle = currentLimits(state, afterRide).programme.occurrences.find(item => item.blockId === 'cycle')
+  expect(attributeCalendarActivity(state, cycle, 'cycle', { actor: 'synthetic', now: afterRide })).toBe(true)
   recordCoachEvent(state, { id: 'fresh', kind: 'checkIn', at: now - 100, value: { pain: 0, swelling: 'same' } })
   expect(reviewProgramme(state, now).blockers).toContain('tolerance-not-confirmed')
   expect(recordTolerance(state, { revisionId: 'program', sport: 'walking', from: '2026-11-05', to: '2026-11-05', tolerated: true }, { id: 'tolerance', actor: 'synthetic', now })).toBe(true)
@@ -54,6 +58,10 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   conflicted.fitnessCoachEvents.push({ id: 'conflicting-link', kind: 'hqHistorical', epoch: 0, at: now - 1,
     value: { kind: 'calendar-attribution', record: 'workout', recordId: 'actual', exerciseId: '0025', occurrence: { id: 'other-occurrence' } } })
   expect(currentLimits(conflicted, now + 2).programme.status).toBe('held')
+  const conflictedRide = structuredClone(candidate)
+  conflictedRide.activities.cycle.distinctFrom = ['imported']
+  conflictedRide.activities.imported = { d: '2026-11-05', sport: 'ride', min: 10, at: start + 1000, src: 'hc', duplicateOf: 'cycle' }
+  expect(currentLimits(conflictedRide, now + 2).programme.status).toBe('held')
   const delayedFlare = structuredClone(candidate)
   delayedFlare.fitnessCoachEvents.push({ id: 'late-flare', kind: 'checkIn', epoch: 0, at: start + 200, parents: ['check'],
     value: { pain: 5, swelling: 'more' } })
