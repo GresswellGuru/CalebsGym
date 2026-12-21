@@ -31,7 +31,7 @@ function matchingIndex() {
     },
     find(activity, allows = () => true) {
       for (const source of sourceKeys(activity)) {
-        if (sources.has(source) && allows(sources.get(source))) return sources.get(source);
+        if (sources.has(source)) return sources.get(source);
       }
       if (!activity.at) return undefined;
       const matches = new Set([-1, 0, 1].flatMap(offset => buckets.get(key(activity, offset)) || [])
@@ -44,6 +44,10 @@ function matchingIndex() {
 // Used by History, planning and the server's streak summary so a late report
 // cannot revive a removed session on just one of those surfaces.
 const distinctPair = (a, b) => a.distinctFrom?.includes(b.id) || b.distinctFrom?.includes(a.id);
+export function activityReview(map, manual, imported) {
+  const review = map[manual]?.matchReviews?.[imported];
+  return Number.isFinite(review?.at) && ['same', 'distinct', 'conflict'].includes(review.decision) ? review.decision : null;
+}
 
 export function groupActivityReports(map, rows) {
   const deleted = matchingIndex();
@@ -59,12 +63,20 @@ export function groupActivityReports(map, rows) {
     const identity = map[row.id].originalTime ?? row;
     if (deleted.find(identity)) byId.delete(row.id);
   }
+  const reviewedLinks = new Map();
   for (const row of rows) {
-    const linked = map[row.id].duplicateOf;
+    for (const id of Object.keys(map[row.id].matchReviews || {})) {
+      const decision = activityReview(map, row.id, id);
+      if (decision === 'same' || decision === 'conflict') reviewedLinks.set(id, row.id);
+    }
+  }
+  for (const row of rows) {
+    const linked = reviewedLinks.get(row.id) ?? map[row.id].duplicateOf;
     if (linked && linked !== row.id && Object.hasOwn(map, linked) && !map[linked]?.duplicateOf && byId.has(row.id)) {
       const group = byId.get(linked);
-      if (group?.some(report => distinctPair(report, row))) {
-        group[0].matchConflict = true;
+      if (activityReview(map, linked, row.id) === 'distinct') continue;
+      if (activityReview(map, linked, row.id) === 'conflict' || (activityReview(map, linked, row.id) !== 'same' && group?.some(report => distinctPair(report, row)))) {
+        for (const report of [...(group || []), row]) report.matchConflict = true;
         continue;
       }
       group?.push(row);
@@ -77,6 +89,9 @@ export function groupActivityReports(map, rows) {
     const identity = map[row.id].originalTime ?? row;
     const match = starts.find(identity, candidate => !group.some(a => candidate.some(b => distinctPair(a, b))));
     if (match) {
+      if ([...match, ...group].some(report => report.matchConflict)) {
+        for (const report of [...match, ...group]) report.matchConflict = true;
+      }
       match.push(...group);
       starts.add(identity, match, false);
       byId.delete(row.id);

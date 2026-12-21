@@ -166,12 +166,13 @@ export function activityMatchCandidates(groups, activity) {
   if (!activity || activity.at || activity.src !== 'manual' || !eligibleEvidence(activity)) return []
   const distinct = new Set(activity.distinctFrom || [])
   return groups.filter(group => group.every(row => row.src !== 'manual')
-    && !group.some(row => distinct.has(row.id)))
+    && !group.some(row => distinct.has(row.id) && !activity.matchConflict))
     .map(group => group.find(eligibleEvidence)).filter(row => row && row.d === activity.d && row.sport === activity.sport)
 }
 
 export function qualifiedActivityGroups(groups, { includeUnresolved = false } = {}) {
-  const qualified = groups.map(group => group.filter(row => eligibleEvidence(row) && (includeUnresolved || !row.matchConflict))).filter(group => group.length)
+  const qualified = groups.filter(group => includeUnresolved || !group.some(row => row.matchConflict))
+    .map(group => group.filter(eligibleEvidence)).filter(group => group.length)
   if (includeUnresolved) return qualified
   return qualified.filter(group => group.length > 1 || !activityMatchCandidates(qualified, group[0]).length)
 }
@@ -179,11 +180,13 @@ export function qualifiedActivityGroups(groups, { includeUnresolved = false } = 
 export function linkActivityReports(map, manualId, importedId, now, same = true) {
   const groups = activityGroups(map)
   const manual = groups.find(group => group.length === 1 && group[0].id === manualId)?.[0]
-  if (!activityMatchCandidates(groups, manual).some(row => row.id === importedId)) return null
+  const conflict = manual?.matchConflict && map[importedId]?.duplicateOf === manualId
+  if (!conflict && !activityMatchCandidates(groups, manual).some(row => row.id === importedId)) return null
   const imported = groups.find(group => group.some(row => row.id === importedId))
+  const matchReviews = { ...map[manualId].matchReviews, ...Object.fromEntries(imported.map(row => [row.id, { at: now, decision: same ? 'same' : 'distinct' }])) }
   if (!same) {
     const distinctFrom = [...new Set([...(manual.distinctFrom || []), ...imported.map(row => row.id)])].sort()
-    return { ...map, [manualId]: { ...map[manualId], distinctFrom, _ts: now } }
+    return { ...map, [manualId]: { ...map[manualId], distinctFrom, matchReviews, _ts: now } }
   }
-  return { ...map, ...Object.fromEntries(imported.map(row => [row.id, { ...map[row.id], duplicateOf: manualId, _ts: now }])) }
+  return { ...map, [manualId]: { ...map[manualId], matchReviews, _ts: now }, ...Object.fromEntries(imported.map(row => [row.id, { ...map[row.id], duplicateOf: manualId, _ts: now }])) }
 }

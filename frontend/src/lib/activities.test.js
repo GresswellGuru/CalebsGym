@@ -374,6 +374,27 @@ it('holds credit if concurrently confirmed same and distinct decisions disagree'
     imported: { d, sport: 'ride', min: 30, at: start, src: 'hc', duplicateOf: 'manual' } } }
   expect(activitiesOf(S)).toHaveLength(2)
   expect(activitiesOf(S).find(row => row.id === 'manual').matchConflict).toBe(true)
+  expect(activityTotals(S, d, d)).toMatchObject({ n: 0, min: 0 })
+})
+
+it('resolves conflicting links through explicit review and stale replay', () => {
+  const d = '2026-11-02', start = at(d, 9), now = at(d, 18)
+  const activities = { manual: { d, sport: 'ride', min: 35, src: 'manual', distinctFrom: ['imported'], _ts: 1 },
+    imported: { d, sport: 'ride', min: 30, at: start, src: 'hc', duplicateOf: 'manual', _ts: 1 } }
+  for (const same of [true, false]) {
+    const reviewed = linkActivityReports(activities, 'manual', 'imported', now, same)
+    expect(reviewed).toBeTruthy()
+    const merged = mergeStates({ activities: reviewed, unit: 'kg' }, { activities: { ...activities,
+      manual: { ...activities.manual, _ts: now + 1 } }, unit: 'kg' })
+    expect(activityTotals(merged, d, d)).toMatchObject({ n: same ? 1 : 2, min: same ? 35 : 65 })
+  }
+})
+
+it('provider identity survives contradictory distinct markers', () => {
+  const d = '2026-11-02', start = at(d, 9)
+  const S = { activities: { a: { d, sport: 'ride', min: 30, at: start, src: 'hc', sourceId: 'ride', distinctFrom: ['b'] },
+    b: { d, sport: 'ride', min: 30, at: start, src: 'hc', sourceId: 'ride' } } }
+  expect(activitiesOf(S)).toHaveLength(1)
   expect(activityTotals(S, d, d)).toMatchObject({ n: 1, min: 30 })
 })
 

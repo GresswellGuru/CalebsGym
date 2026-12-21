@@ -78,7 +78,7 @@ function correctionTarget(record, correction) {
 // a newer ordinary edit, including one made by a client unaware of this metadata.
 export function preserveEvidenceAudit(record, unit, ...copies) {
   if (!record?.d) return false;
-  const before = JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime, record.distinctFrom]);
+  const before = JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime, record.distinctFrom, record.matchReviews]);
   const excluded = [record, ...copies].filter(isClassified);
   excluded.sort((a, b) => (b.evidence.at || 0) - (a.evidence.at || 0)
     || JSON.stringify(a.evidence).localeCompare(JSON.stringify(b.evidence)));
@@ -87,6 +87,18 @@ export function preserveEvidenceAudit(record, unit, ...copies) {
   const distinct = [...new Set([record, ...copies].flatMap(copy => Array.isArray(copy?.distinctFrom)
     ? copy.distinctFrom.filter(id => typeof id === 'string' && id) : []))].sort();
   if (distinct.length) record.distinctFrom = distinct;
+  const reviews = {};
+  for (const copy of [record, ...copies]) {
+    for (const [id, review] of Object.entries(copy?.matchReviews || {})) {
+      if (!Number.isFinite(review?.at) || !['same', 'distinct', 'conflict'].includes(review.decision)) continue;
+      if (!Object.hasOwn(reviews, id) || reviews[id].at < review.at) {
+        Object.defineProperty(reviews, id, { value: review, enumerable: true, configurable: true, writable: true });
+      } else if (reviews[id].at === review.at && reviews[id].decision !== review.decision) {
+        reviews[id] = { at: review.at, decision: 'conflict' };
+      }
+    }
+  }
+  if (Object.keys(reviews).length) record.matchReviews = reviews;
   if (!record.originalTime) {
     const source = copies.find(copy => copy?.originalTime && Array.isArray(copy.corrections) && copy.corrections.length);
     if (source) record.originalTime = { ...source.originalTime };
@@ -133,5 +145,5 @@ export function preserveEvidenceAudit(record, unit, ...copies) {
     if (target.entry && !target.entry.noProg) { target.entry.noProg = true; changed = true; }
   }
   if (ordered.length) record.corrections = ordered.map(([, correction]) => correction);
-  return changed || before !== JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime, record.distinctFrom]);
+  return changed || before !== JSON.stringify([record.evidence, record.corrections, record.correctionConflict, record.originalTime, record.distinctFrom, record.matchReviews]);
 }
