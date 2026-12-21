@@ -45,9 +45,13 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   expect(currentLimits(candidate, now + 1).programme.status).toBe('pending')
   expect(currentLimits(candidate, now + 1).programme.occurrences).toEqual([])
   const conflicted = structuredClone(candidate)
-  conflicted.fitnessCoachEvents.push({ id: 'conflicting-link', kind: 'hqHistorical', epoch: 0, at: now + 1,
+  conflicted.fitnessCoachEvents.push({ id: 'conflicting-link', kind: 'hqHistorical', epoch: 0, at: now - 1,
     value: { kind: 'calendar-attribution', record: 'workout', recordId: 'actual', exerciseId: '0025', occurrence: { id: 'other-occurrence' } } })
   expect(currentLimits(conflicted, now + 2).programme.status).toBe('held')
+  const delayedFlare = structuredClone(candidate)
+  delayedFlare.fitnessCoachEvents.push({ id: 'late-flare', kind: 'checkIn', epoch: 0, at: start + 200, parents: ['check'],
+    value: { pain: 5, swelling: 'more' } })
+  expect(currentLimits(delayedFlare, now + 2).programme.status).toBe('held')
   const invalidated = structuredClone(candidate)
   invalidated.workouts[0].evidence = { classification: 'invalid' }
   expect(currentLimits(invalidated, now + 1).programme.status).toBe('held')

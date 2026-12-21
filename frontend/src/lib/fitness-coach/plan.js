@@ -1,3 +1,4 @@
+import { programmeDay } from '../../../../api/coach/core/rehab-programme.js'
 import { evidenceFingerprint } from './transition-evidence.js'
 import { modeProgression } from './mode-progression.js'
 import { validQualitativeGoal } from '../../../../api/coach/core/qualitative-goals.js'
@@ -472,11 +473,11 @@ export function currentLimits(state, now, active = null) {
     const requiredRecords = new Set([...(baseline.workouts || []), ...(baseline.activities || [])].map(record => record.id))
     const occurrenceIds = new Set(transition.occurrenceIds)
     const competingReport = (state.fitnessCoachEvents || []).some(event => event.kind === 'hqHistorical'
-      && event.epoch === (Number(state.resetAt) || 0) && event.at >= transition.at && (
+      && event.epoch === (Number(state.resetAt) || 0) && (
         event.value?.kind === 'calendar-attribution' && requiredRecords.has(event.value.recordId) && !occurrenceIds.has(event.value.occurrence?.id)
         || event.value?.kind === 'tolerance' && event.value.revisionId === transition.fromRevision && event.value.tolerated !== true
         || event.value?.kind === 'calendar-rehab' && occurrenceIds.has(event.value.occurrence?.id) && event.value.status !== 'complete'))
-    const concerning = (state.fitnessCoachEvents || []).some(event => event.kind === 'checkIn' && event.at >= transition.at
+    const concerning = (state.fitnessCoachEvents || []).some(event => event.kind === 'checkIn' && event.epoch === (Number(state.resetAt) || 0) && (event.at >= transition.at || (transition.reviewStartsOn && programmeDay(profile.prescription.programme.timeZone, event.at) >= transition.reviewStartsOn))
       && (event.value?.pain !== 0 || !['same', 'less'].includes(event.value?.swelling)))
     if (changes(baseline.workouts, workouts) || changes(baseline.activities, state.activities || {}) || concerning || competingReport) {
       profile.programme = { ...profile.programme, status: 'held', occurrences: profile.programme.occurrences.map(item => ({ ...item, status: 'held', reason: 'transition-evidence-review' })) }
