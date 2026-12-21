@@ -148,3 +148,14 @@ it('a qualitative opportunity cannot add work to a completed prescribed occurren
     sets: entry.sets.map(row => ({ ...row, done: true, at: now + 100 })) }] }, { end: now + 200 })]
   expect(plan(state, now + 300).entries).toEqual([])
 })
+
+it('holds attributed cycling when late imported evidence contradicts matching decisions', async () => {
+  const { attributeCalendarActivity } = await import('./calendar-activity.js')
+  const state = fixture(), at = now + 1000, after = now + 11 * 60000
+  state.activities = { manual: { d: day, sport: 'ride', min: 10, at, src: 'manual' } }
+  const occurrence = currentLimits(state, after).programme.occurrences.find(o => o.blockId === 'cycle')
+  expect(attributeCalendarActivity(state, occurrence, 'manual', { actor: 'owner', now: after })).toBe(true)
+  state.activities.manual.distinctFrom = ['imported']
+  state.activities.imported = { d: day, sport: 'ride', min: 10, at, src: 'hc', duplicateOf: 'manual' }
+  expect(currentLimits(state, after).programme.occurrences.find(o => o.blockId === 'cycle')).toMatchObject({ status: 'held', reason: 'attribution-conflict' })
+})

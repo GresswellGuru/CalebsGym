@@ -1,6 +1,6 @@
 import { eligibleEvidence, measuredWork } from '../../../../api/coach/core/evidence.js'
 import { programmeDay, programmeDayBoundary, programmeExerciseIds } from '../../../../api/coach/core/rehab-programme.js'
-import { activityGroups, readActivity } from '../../../../api/coach/core/manual-activity.js'
+import { activityGroups, qualifiedActivityGroups, readActivity } from '../../../../api/coach/core/manual-activity.js'
 import { coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
 import { LB_TO_KG } from '../recovery.ts'
 import { hasCompletedWork, isWarmupRow } from '../workout-model.ts'
@@ -64,7 +64,9 @@ export function calendarProgress(state, profile, now, active = null, { historica
   const history = historicalReports(state)
   const reports = history.filter(report => report.kind === 'calendar-rehab')
   const links = history.filter(report => report.kind === 'calendar-attribution')
-  const activityGroupsById = new Map(activityGroups(state.activities).flatMap(group => group.map(item => [item.id, group])))
+  const groups = activityGroups(state.activities)
+  const activityGroupsById = new Map(groups.flatMap(group => group.map(item => [item.id, group])))
+  const qualifiedIds = new Set(qualifiedActivityGroups(groups).flat().map(item => item.id))
   const identity = report => report.record === 'activity' ? activityGroupsById.get(report.recordId)?.[0]?.id ?? report.recordId : report.recordId
   const disputedLink = report => links.some(other => other.record === report.record && identity(other) === identity(report)
     && other.exerciseId === report.exerciseId && !sameOccurrence(other.occurrence, report.occurrence))
@@ -73,7 +75,7 @@ export function calendarProgress(state, profile, now, active = null, { historica
     const link = occurrenceLink(occurrence)
     const reported = [...new Set(reports.filter(report => sameOccurrence(report.occurrence, link)).map(report => report.status))]
     const reportedStatus = reported.length > 1 ? 'conflict' : reported[0]
-    const linkConflict = links.some(report => sameOccurrence(report.occurrence, link) && disputedLink(report))
+    const linkConflict = links.some(report => sameOccurrence(report.occurrence, link) && (disputedLink(report) || report.record === 'activity' && !qualifiedIds.has(report.recordId)))
     const earlier = old => old?.activationId === link.activationId && old.blockId === link.blockId && old.day === link.day && precedingRevisions.has(old.revisionId)
     const priorReportedActual = reports.some(report => earlier(report.occurrence) && report.status === 'complete')
       || links.some(report => earlier(report.occurrence) && eligibleEvidence(report.record === 'activity'
@@ -83,7 +85,7 @@ export function calendarProgress(state, profile, now, active = null, { historica
       const cycleValid = Number.isFinite(cycleExpiry) && now < cycleExpiry && current?.id === link.revisionId && occurrence.status === 'due'
       const activities = block.sport && block.dose ? links.filter(report => report.record === 'activity' && sameOccurrence(report.occurrence, link) && !disputedLink(report)).map(report => {
         const group = activityGroupsById.get(report.recordId)
-        const raw = group ? state.activities?.[report.recordId] : null
+        const raw = group && qualifiedIds.has(report.recordId) ? state.activities?.[report.recordId] : null
         const activity = eligibleEvidence(raw) && readActivity(raw)
         const end = activity && (activity.end ?? (activity.at + (activity.min ?? 0) * 60000))
         return activity && activity.sport === 'ride' && activity.at >= current?.at && end <= evidenceNow && end <= cycleExpiry

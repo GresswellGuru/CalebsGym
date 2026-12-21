@@ -1,4 +1,4 @@
-import { activityGroups } from '../../../../api/coach/core/manual-activity.js'
+import { activityGroups, qualifiedActivityGroups } from '../../../../api/coach/core/manual-activity.js'
 import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 import { historicalReports, readCoachProfile } from '../../../../api/coach/core/fitness-profile.js'
 import { mergeFitnessEvents } from '../../../../api/coach/core/fitness-events.js'
@@ -15,7 +15,7 @@ export function calendarActivityCandidates(state, occurrence, now) {
   const tomorrow = new Date(Date.parse(occurrence.day) + 86400000).toISOString().slice(0, 10)
   const closesAt = Math.min(revision.value.validUntil, revision.value.priorValidUntil ?? revision.value.validUntil, programmeDayBoundary(zone, tomorrow), now)
   const known = historicalReports(state).filter(report => report.kind === 'calendar-attribution' && report.record === 'activity')
-  return activityGroups(state.activities).filter(group => !known.some(report => group.some(item => item.id === report.recordId))).map(group => group[0]).filter(activity => {
+  return qualifiedActivityGroups(activityGroups(state.activities)).filter(group => !known.some(report => group.some(item => item.id === report.recordId))).map(group => group[0]).filter(activity => {
     const raw = state.activities[activity.id]
     const end = activity.end ?? (activity.at + activity.min * 60000)
     return eligibleEvidence(raw) && !raw.duplicateOf && activity.sport === 'ride' && Number.isFinite(activity.at)

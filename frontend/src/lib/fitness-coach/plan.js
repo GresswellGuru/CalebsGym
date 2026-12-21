@@ -6,7 +6,7 @@ import { linkedOpportunity, participated, qualitativeProgress } from './qualitat
 import { calendarProgress } from './calendar-rehab.js'
 import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
 import { requiredEquipment } from '../equipment.js'
-import { isoLocal } from '../../../../api/coach/core/manual-activity.js'
+import { isoLocal, activityGroups, qualifiedActivityGroups } from '../../../../api/coach/core/manual-activity.js'
 import { measurementFields, measurementMetric, measurementAllowsProgression } from './measurements.js'
 import { stackOf } from '../dumbbells.ts'
 import { readRehabRules, rehabProgress, prerequisiteDone, meetsDose, withinRowBounds } from './rehab.js'
@@ -479,7 +479,9 @@ export function currentLimits(state, now, active = null) {
         || event.value?.kind === 'calendar-rehab' && occurrenceIds.has(event.value.occurrence?.id) && event.value.status !== 'complete'))
     const concerning = (state.fitnessCoachEvents || []).some(event => event.kind === 'checkIn' && event.epoch === (Number(state.resetAt) || 0) && (event.at >= transition.at || (transition.reviewStartsOn && programmeDay(profile.prescription.programme.timeZone, event.at) >= transition.reviewStartsOn))
       && !satisfactoryRecovery(event.value, profile.prescription))
-    if (changes(baseline.workouts, workouts) || changes(baseline.activities, state.activities || {}) || concerning || competingReport) {
+    const qualifiedActivityIds = new Set(qualifiedActivityGroups(activityGroups(state.activities)).flat().map(item => item.id))
+    const unresolvedActivity = (baseline.activities || []).some(record => !qualifiedActivityIds.has(record.id))
+    if (changes(baseline.workouts, workouts) || changes(baseline.activities, state.activities || {}) || unresolvedActivity || concerning || competingReport) {
       profile.programme = { ...profile.programme, status: 'held', occurrences: profile.programme.occurrences.map(item => ({ ...item, status: 'held', reason: 'transition-evidence-review' })) }
       profile.prescription = { ...profile.prescription, programme: { ...profile.prescription.programme, hold: true } }
     }

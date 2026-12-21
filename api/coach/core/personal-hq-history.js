@@ -5,7 +5,7 @@ import { calendarProgramme, programmeDayBoundary, programmeExerciseIds, validPro
 import { eligibleEvidence, measuredWork, classifyEvidence } from './evidence.js';
 import { measurementFields, validMeasurement, validMovementQuality } from './exercise-measurements.js';
 import { libraryHas } from './library.js';
-import { activityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, activityRangeValue, readActivity, correctActivity, SPORTS } from './manual-activity.js';
+import { activityGroups, qualifiedActivityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, activityRangeValue, readActivity, correctActivity, SPORTS } from './manual-activity.js';
 import { coachRevisionAt, historicalReports } from './fitness-profile.js';
 import { readRehabRules } from './rehab-rules.js';
 
@@ -316,7 +316,7 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
             || entries?.length !== 1 || !entries[0].sets?.some(measuredWork) || entries[0].target?.calendarOccurrence
             || !occurrence.block.dose.exercises?.some(ex => ex.id === op.exerciseId)) return conflict('Choose an eligible, precisely dated, unlinked exercise actual for this dose.');
         } else {
-          const group = activityGroups(next.activities).find(items => items.some(item => item.id === op.recordId));
+          const group = qualifiedActivityGroups(activityGroups(next.activities)).find(items => items.some(item => item.id === op.recordId));
           const activity = group?.[0]?.id === op.recordId ? next.activities?.[op.recordId] : null;
           const end = activity?.end ?? (activity?.at + activity?.min * MINUTE);
           if (op.exerciseId || occurrence.block.sport !== 'cycling' || !eligibleEvidence(activity) || activity.duplicateOf || activity.sport !== 'ride'
