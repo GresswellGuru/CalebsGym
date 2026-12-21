@@ -31,11 +31,13 @@ RUN npm ci --omit=dev && npm cache clean --force \
 
 # The helpers the tools import, and the one api module they reach (the streak rules), each
 # beside its package.json so node reads them as the ES modules they are.
-COPY frontend/package.json /app/frontend/package.json
-COPY frontend/src/lib/ /app/frontend/src/lib/
-COPY api/package.json /app/api/package.json
-COPY api/coach/core/ /app/api/coach/core/
-COPY mcp/src/ ./src/
+# Private checkouts can have owner-only source modes. The runtime user must own
+# its copied sources so imports work without exposing the host files.
+COPY --chown=node:node frontend/package.json /app/frontend/package.json
+COPY --chown=node:node frontend/src/lib/ /app/frontend/src/lib/
+COPY --chown=node:node api/package.json /app/api/package.json
+COPY --chown=node:node api/coach/core/ /app/api/coach/core/
+COPY --chown=node:node mcp/src/ ./src/
 
 ENV NODE_ENV=production
 ENV MCP_PORT=3100

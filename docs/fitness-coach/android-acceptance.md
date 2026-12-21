@@ -2,6 +2,16 @@
 
 Use the synthetic backup and simulated entries throughout. Every value, exercise and restriction in this guide is test data. Enter the values on the phone while seated. No exercise, equipment, laptop, account or server is needed.
 
+## Production upgrade acceptance (after release approval)
+
+The production package is `ch.duartesantos.opengym`. The separate synthetic test package below is still useful for destructive safety cases. For the production in-place update, compare installed package, exact signing certificate and version code against the signed release APK. Verify the private export and server sync before installing. Keep personal history, routines, custom exercises, passkeys/paired credentials and Health Connect permissions; check permission state and previously imported activity source identity after upgrade. Do not import the synthetic backup into production or clear installed app data.
+
+- On configured Home confirm the **Daily trainer** card and prominent **Adaptive workout** entry, today's stage/due work, recommended start and visible reasons for holds.
+- Use **Review recovery** or **Adaptive workout** to record pain and swelling, including unknown values. Verify that the recommendation reflects fresh recovery and clinician restrictions.
+- Set available time (including a short budget) and unavailable equipment before launch. In Workout, open **Adapt remaining workout**, change remaining time/equipment and verify already recorded rows are retained. Confirm prohibited alternatives remain excluded.
+- Finish the actual workout; when relevant return to **Home → Review recovery** and record genuine post-workout symptoms. Check that the observation persists, appears in synced recovery state and affects subsequent eligible work. Severe or uncertain symptoms must hold affected work according to the configured rules.
+- Verify the existing permanent MCP connector can read today's summary and use authorised tools after the laptop update; repeat offline/restart and reconciliation checks without duplicate records. Follow the physical gates in the [release plan](intelligent-trainer-deployment.md#6-physical-galaxy-s22-and-live-personal-hq-acceptance).
+
 ## Install and initialise
 
 1. Download the compact acceptance APK and [synthetic JSON backup](android-acceptance-backup.json) from the acceptance handoff to **Downloads**. Keep both files available before turning on airplane mode. If you already have a trusted checksum tool, compare the APK's SHA-256 with the handoff. Android verifies its package signature during installation.
