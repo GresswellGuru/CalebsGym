@@ -24,6 +24,20 @@ function initialProgramme(prescription) {
     activationId: uid(), source: '', hold: true, stages: [stage], transitionRule: null }
 }
 
+const reviewReasons = () => ({
+  'clinical-conflict': t('clinical conflict'),
+  'no-transition-rule': t('no transition rule'),
+  'period-not-elapsed': t('period not elapsed'),
+  'unsupported-review-period': t('unsupported review period'),
+  'incomplete-prescribed-work': t('incomplete prescribed work'),
+  'inadequate-recovery-observations': t('inadequate recovery observations'),
+  'recovery-needs-review': t('recovery needs review'),
+  'tolerance-not-confirmed': t('tolerance not confirmed'),
+  'next-prescription-unconfirmed': t('next prescription unconfirmed'),
+  'programme-held': t('programme held'),
+  'recent-activity-hold': t('recent activity hold'),
+})
+
 export function RehabProgramme({ state }) {
   const user = useStore(s => s.user)
   const { programme } = currentLimits(state, Date.now(), state.active)
@@ -32,7 +46,7 @@ export function RehabProgramme({ state }) {
   const transition = readCoachProfile(state, Date.now()).prescription?.transition
   const review = reviewProgramme(state, Date.now())
   return <>
-    {review && <details className="small"><summary>{review.status === 'hold' ? t('Stage review held') : t('Ready for stage review')}</summary><ul>{review.blockers.map(reason => <li key={reason}>{t(reason.replaceAll('-', ' '))}</li>)}</ul><p>{t('{0}/{1} completed doses · {2} recovery observations', review.occurrences.filter(item => item.status === 'completed').length, review.occurrences.length, review.observations.length)}</p></details>}
+    {review && <details className="small"><summary>{review.status === 'hold' ? t('Stage review held') : t('Ready for stage review')}</summary><ul>{review.blockers.map(reason => <li key={reason}>{reviewReasons()[reason] || reason}</li>)}</ul><p>{t('{0}/{1} completed doses · {2} recovery observations', review.occurrences.filter(item => item.status === 'completed').length, review.occurrences.length, review.observations.length)}</p></details>}
     {user && programme?.stage && <div className="small">
       {transition && programme.stage.id === transition.toStage && <p>{programme.day < transition.effectiveOn ? t('Stage change to {0} scheduled for {1}.', programme.stage.label, transition.effectiveOn) : t('Stage changed to {0} under the confirmed transition rule.', programme.stage.label)}</p>}
       {['pause', 'resume', 'reverse'].filter(action => action !== 'reverse' || readCoachProfile(state, Date.now()).prescription?.transition).map(action =>

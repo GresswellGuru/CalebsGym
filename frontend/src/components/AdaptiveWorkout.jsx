@@ -52,7 +52,7 @@ export function DailyTrainer() {
     recovery: readCoachProfile(state, now).recovery, unit: state.unit }
   return <section className="card" aria-label={t('Daily trainer')}>
     <h2>{t('Daily trainer')}</h2>
-    <p className="small muted">{recovery.status === 'fresh' ? t('Pain {0}/10', recovery.observation.pain) : t('Recovery check-in needed')}</p>
+    <p className="small muted">{recovery.status === 'fresh' ? t('Pain {0}/10', recovery.observation.pain) + ' · ' + t('Swelling: {0}', t(swellingLabels[recovery.observation.swelling])) + ' · ' + t('Recovery check-in current') : t('Recovery check-in needed') + ' · ' + t(recoveryLabels[recovery.status] || '')}</p>
     {!state.active && <>
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
       {(blocked || proposal.reason) && <p role="status">{t(blockedMessage(blocked || proposal.reason))}</p>}

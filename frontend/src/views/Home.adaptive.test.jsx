@@ -398,7 +398,7 @@ it('signed-in owner can preview and confirm a held programme from Home', () => {
   click('Preview programme')
   expect(host.textContent).toContain('Synthetic Stage')
   click('Confirm programme')
-  expect(host.textContent).toContain('Synthetic Cycle · held (dose unconfirmed)')
+  expect(host.textContent).toContain('Synthetic Cycle · Held (dose unconfirmed)')
   const events = useStore.getState().S.fitnessCoachEvents
   const programme = events.find(e => e.value?.programme)
   expect(programme.value.exercises).toEqual({})
@@ -448,7 +448,7 @@ it('launches calendar work offline and displays the completed occurrence with in
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   setNav(vi.fn())
   mount(true)
-  expect(host.textContent).toContain('Daily · due')
+  expect(host.textContent).toContain('Daily · Due')
   click('Adaptive workout')
   click('Generate workout')
   click('Start workout')
@@ -463,8 +463,8 @@ it('launches calendar work offline and displays the completed occurrence with in
   expect(useStore.getState().S.active.entries[0].sets.every(row => row.done)).toBe(true)
   act(() => { finishWorkoutNow(); useUI.getState().closeAll() })
   expect(useStore.getState().S.workouts[0].entries[0].target.calendarOccurrence.blockId).toBe('daily')
-  expect(host.textContent).toContain('Daily · completed')
-  expect(host.textContent).toContain('Cycling · due')
+  expect(host.textContent).toContain('Daily · Completed')
+  expect(host.textContent).toContain('Cycling · Due')
   expect(fetch).not.toHaveBeenCalled()
 })
 
@@ -475,4 +475,12 @@ it('shows an immediately actionable daily recommendation and starts directly whe
   expect(host.textContent).toContain('Pain 2/10')
   click('Start recommended workout')
   expect(useStore.getState().S.active?.entries.length).toBeGreaterThan(0)
+})
+
+ it('does not offer direct start when recovery is missing or a clinical conflict is unresolved', () => {
+  seed({ check: false, conflict: true })
+  mount()
+  expect(host.textContent).toContain('Recovery check-in needed')
+  expect(host.textContent).toContain('Prescriptions disagree')
+  expect(button('Start recommended workout')).toBeUndefined()
 })
