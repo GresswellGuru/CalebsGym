@@ -1,3 +1,4 @@
+import { currentLimits } from './plan.js'
 import { activityContext } from './activity.ts'
 import { mergeFitnessEvents } from '../../../../api/coach/core/fitness-events.js'
 import { readCoachProfile, coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
@@ -6,6 +7,7 @@ import { calendarProgress, doseLimits } from './calendar-rehab.js'
 
 export function reviewProgramme(state, now) {
   const profile = readCoachProfile(state, now)
+  const currentRecovery = currentLimits(state, now).recovery
   const value = profile.prescription?.programme
   if (!profile.programme) return null
   const blockers = []
@@ -40,7 +42,9 @@ export function reviewProgramme(state, now) {
       && ['same', 'less'].includes(observation.swelling)
     const uniqueTimes = new Set(observations.map(item => item.at))
     if (uniqueTimes.size < rule.minimumRecoveryObservations || uniqueTimes.size !== observations.length || observations.some(item => !satisfactory(item))) blockers.push('inadequate-recovery-observations')
-    if (profile.recovery.status !== 'fresh' || !satisfactory(profile.recovery.observation || {})) blockers.push('recovery-needs-review')
+    const subsequent = (state.fitnessCoachEvents || []).filter(event => event.kind === 'checkIn'
+      && event.epoch === (Number(state.resetAt) || 0) && event.at >= until && event.at <= now)
+    if (currentRecovery.status !== 'fresh' || !satisfactory(currentRecovery.observation || {}) || subsequent.some(event => !satisfactory(event.value || {}))) blockers.push('recovery-needs-review')
     const reports = historicalReports(state).filter(report => report.kind === 'tolerance' && report.revisionId === revision?.id && report.from === start && report.to === new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10))
     tolerance.push(...reports)
     if (rule.requiredToleranceSports.some(sport => !reports.some(report => report.sport === sport && report.tolerated === true) || reports.some(report => report.sport === sport && report.tolerated !== true))) blockers.push('tolerance-not-confirmed')

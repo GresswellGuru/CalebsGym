@@ -33,6 +33,14 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   expect(reviewProgramme(state, now).blockers).toContain('tolerance-not-confirmed')
   expect(recordTolerance(state, { revisionId: 'program', sport: 'walking', from: '2026-11-05', to: '2026-11-05', tolerated: true }, { id: 'tolerance', actor: 'synthetic', now })).toBe(true)
   expect(reviewProgramme(state, now)).toMatchObject({ status: 'ready-for-stage-review', blockers: [], applied: false })
+  const stalePrior = structuredClone(state)
+  stalePrior.fitnessCoachEvents.find(event => event.id === 'program').value.priorMaxCheckInAgeMs = 50
+  expect(reviewProgramme(stalePrior, now).blockers).toContain('recovery-needs-review')
+  const sameDayFlare = structuredClone(state)
+  const fresh = sameDayFlare.fitnessCoachEvents.find(event => event.id === 'fresh')
+  fresh.value.pain = 10
+  recordCoachEvent(sameDayFlare, { id: 'later', kind: 'checkIn', at: now - 10, value: { pain: 0, swelling: 'same' } })
+  expect(reviewProgramme(sameDayFlare, now).blockers).toContain('recovery-needs-review')
   const flare = structuredClone(state)
   flare.fitnessCoachEvents.find(event => event.id === 'fresh').value.pain = 10
   expect(reviewProgramme(flare, now).blockers).toContain('recovery-needs-review')
