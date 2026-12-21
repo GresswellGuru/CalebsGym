@@ -62,6 +62,11 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   conflictedRide.activities.cycle.distinctFrom = ['imported']
   conflictedRide.activities.imported = { d: '2026-11-05', sport: 'ride', min: 10, at: start + 1000, src: 'hc', duplicateOf: 'cycle' }
   expect(currentLimits(conflictedRide, now + 2).programme.status).toBe('held')
+  const linkedAlias = structuredClone(candidate)
+  linkedAlias.activities.imported = { d: '2026-11-05', sport: 'ride', min: 10, at: start + 1000, src: 'hc', duplicateOf: 'cycle' }
+  linkedAlias.fitnessCoachEvents.push({ id: 'competing-ride', kind: 'hqHistorical', epoch: 0, at: now - 1,
+    value: { kind: 'calendar-attribution', record: 'activity', recordId: 'imported', occurrence: { id: 'other-occurrence' } } })
+  expect(currentLimits(linkedAlias, now + 2).programme.status).toBe('held')
   const delayedFlare = structuredClone(candidate)
   delayedFlare.fitnessCoachEvents.push({ id: 'late-flare', kind: 'checkIn', epoch: 0, at: start + 200, parents: ['check'],
     value: { pain: 5, swelling: 'more' } })

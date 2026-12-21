@@ -470,16 +470,19 @@ export function currentLimits(state, now, active = null) {
       return !current || !eligibleEvidence(current) || record.digest !== evidenceFingerprint(current)
     })
     const workouts = Object.fromEntries((state.workouts || []).map(workout => [workout.id, workout]))
-    const requiredRecords = new Set([...(baseline.workouts || []), ...(baseline.activities || [])].map(record => record.id))
+    const groups = activityGroups(state.activities)
+    const requiredWorkouts = new Set((baseline.workouts || []).map(record => record.id))
+    const requiredActivities = new Set((baseline.activities || []).map(record => record.id))
+    const activityAliases = new Set(groups.filter(group => group.some(item => requiredActivities.has(item.id))).flat().map(item => item.id))
     const occurrenceIds = new Set(transition.occurrenceIds)
     const competingReport = (state.fitnessCoachEvents || []).some(event => event.kind === 'hqHistorical'
       && event.epoch === (Number(state.resetAt) || 0) && (
-        event.value?.kind === 'calendar-attribution' && requiredRecords.has(event.value.recordId) && !occurrenceIds.has(event.value.occurrence?.id)
+        event.value?.kind === 'calendar-attribution' && (event.value.record === 'activity' ? activityAliases.has(event.value.recordId) : requiredWorkouts.has(event.value.recordId)) && !occurrenceIds.has(event.value.occurrence?.id)
         || event.value?.kind === 'tolerance' && event.value.revisionId === transition.fromRevision && event.value.tolerated !== true
         || event.value?.kind === 'calendar-rehab' && occurrenceIds.has(event.value.occurrence?.id) && event.value.status !== 'complete'))
     const concerning = (state.fitnessCoachEvents || []).some(event => event.kind === 'checkIn' && event.epoch === (Number(state.resetAt) || 0) && (event.at >= transition.at || (transition.reviewStartsOn && programmeDay(profile.prescription.programme.timeZone, event.at) >= transition.reviewStartsOn))
       && !satisfactoryRecovery(event.value, profile.prescription))
-    const qualifiedActivityIds = new Set(qualifiedActivityGroups(activityGroups(state.activities)).flat().map(item => item.id))
+    const qualifiedActivityIds = new Set(qualifiedActivityGroups(groups).flat().map(item => item.id))
     const unresolvedActivity = (baseline.activities || []).some(record => !qualifiedActivityIds.has(record.id))
     if (changes(baseline.workouts, workouts) || changes(baseline.activities, state.activities || {}) || unresolvedActivity || concerning || competingReport) {
       profile.programme = { ...profile.programme, status: 'held', occurrences: profile.programme.occurrences.map(item => ({ ...item, status: 'held', reason: 'transition-evidence-review' })) }
