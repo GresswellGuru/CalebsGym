@@ -111,6 +111,8 @@ Every ticket must retain existing data and upstream behaviours, use synthetic fi
 
 ## T10 — Show the coherent daily trainer on Android Home
 
+**Status: implemented, independently reviewed and verified in ticket worktree (21 December 2026).** Baseline `b4a3ee37d`; implementation commits `67481f4c6` and `8b9e1fd1e`. Daily recommendation shows recovery, status and goal progress, with guarded direct start, adjustment, and existing owner configuration controls. Native Home and durable regression 34/34; locale coverage 29 packs; synthetic Chromium 360×800 light/dark, no horizontal overflow and direct Workout launch passed. Physical acceptance remains T12. Earlier uncommitted work was lost during environment restart and rebuilt in persistent worktree. No deployment or live profile changes.
+
 - Outcome/problem: immediately see what to do, why, current stage, progress and recovery; start with minimal effort.
 - Dependencies: T04–T09.
 - Reuse/context: `Home.jsx`, `AdaptiveWorkout.jsx`, native Workout, shared daily state/recommendation, stage/review and goal interfaces.
