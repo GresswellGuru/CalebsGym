@@ -1,4 +1,5 @@
 export default {
+  "Current focus": "目前重點",
   "Link existing level routines": "連結現有的等級訓練計畫",
   "This routine has targets the calendar dose cannot represent.": "這個訓練計畫含有行事曆劑量無法表示的目標。",
   "Current clinical exercise approvals are required before activating linked routines.": "啟用連結的訓練計畫前，必須取得有效的臨床運動核准。",
@@ -53,6 +54,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "已根據確認的轉換規則切換至階段 {0}。",
   "Stage review held": "階段複核暫緩",
   "Start recommended workout": "開始建議訓練",
+  "Start adaptive workout": "開始建議訓練",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "運動處方或訓練輸入已變更。開始前請產生新的預覽。",
   "Training goal": "訓練目標",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "恢復評估規則排除了目前可用的運動。請複核評估，或諮詢臨床專業人員了解替代方案。",

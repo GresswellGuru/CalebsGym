@@ -18,6 +18,7 @@ import { CalendarWorkStatus } from './CalendarWorkStatus.jsx'
 import { PrescribedWorkStatus } from './PrescribedWorkStatus.jsx'
 import { Thumb } from './Media.jsx'
 import { Button, Segmented } from './ui.jsx'
+import { startPickerSheet } from './StartSheets.jsx'
 
 const durationKey = 'gym_adaptive_minutes'
 const presets = [15, 30, 45, 60]
@@ -71,12 +72,16 @@ export function DailyTrainer() {
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
       {reason && <p role="status">{t(blockedMessage(reason))}</p>}
       {proposal.reduced && <p>{t('Prescription reduced for this check-in.')}</p>}
-      {proposal.entries.length > 0 && recovery.status === 'fresh' && <Button variant="primary" onClick={() => startCoachedSession({ minutes, preview }, { onBlocked: setBlocked })}>{t('Start recommended workout')}</Button>}
-      <AdaptiveWorkoutDoor />
+      <Button variant="primary" icon="figureStrength"
+        onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} />)}>
+        {t('Start adaptive workout')}
+      </Button>
+      {(reason || !proposal.entries.length) && <Button size="sm" variant="ghost" icon="swap" onClick={startPickerSheet}>
+        {t('Choose a different workout')}
+      </Button>}
     </>}
     <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Update recovery')}</Button>
-    {!state.active && <PrescribedWorkStatus slots={proposal.rehab} />}
-    {goals.length > 0 && <ul className="small">{goals.map(goal => <li key={goal.index}>{goal.label || goal.name || goal.muscles?.join(', ') || t('Training goal')} · {goal.metric === 'qualitative' ? <>{t('{0} participation reports', goal.participation?.length || 0)}{goal.participation?.slice(0, 3).map(report => <div key={report.id}>{report.date || report.to || t('Unknown date')} {report.sport || ''} {report.observations?.map(o => o.text).join(' · ')}</div>)}</> : `${goal.coverage}/${goal.ideal}`}</li>)}</ul>}
+    {!state.active && goals.length > 0 && <p className="small muted">{t('Current focus')}: {goals[0].label || goals[0].name || goals[0].muscles?.join(', ') || t('Training goal')}</p>}
   </section>
 }
 
@@ -202,6 +207,9 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
       <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>
       <ul>{[...new Set(prescriptionRevisions)].map(id => <li key={id}>{id}</li>)}</ul>
     </details>}
+    {blocked && !preview && <Button size="sm" variant="ghost" icon="swap" onClick={startPickerSheet}>
+      {t('Choose a different workout')}
+    </Button>}
     <details className="small adaptive-equipment" style={{ marginTop: 8 }}>
       <summary>{t('Equipment')}{unavailable.length ? ` (${unavailable.length})` : ''}</summary>
       {equipment.map(item => <label className="row" key={item}>

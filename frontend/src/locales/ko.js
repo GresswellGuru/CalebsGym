@@ -1,5 +1,6 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "현재 중점",
   "Link existing level routines": "기존 레벨 루틴 연결",
   "This routine has targets the calendar dose cannot represent.": "이 루틴에는 달력의 처방량으로 표현할 수 없는 목표가 있습니다.",
   "Current clinical exercise approvals are required before activating linked routines.": "연결된 루틴을 활성화하려면 유효한 임상 운동 승인이 필요합니다.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "확인된 전환 규칙에 따라 {0} 단계로 변경되었습니다.",
   "Stage review held": "단계 검토 보류",
   "Start recommended workout": "추천 운동 시작",
+  "Start adaptive workout": "추천 운동 시작",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "처방 또는 운동 입력 정보가 변경되었습니다. 시작 전에 새 미리보기를 생성하세요.",
   "Training goal": "운동 목표",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "평가 규칙에 따라 가능한 운동이 제외됩니다. 평가를 검토하거나 담당 의료진에게 대안을 문의하세요.",

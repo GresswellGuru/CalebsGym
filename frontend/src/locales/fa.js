@@ -1,5 +1,6 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Current focus": "تمرکز فعلی",
   "Link existing level routines": "پیوند برنامه‌های سطح‌بندی‌شده موجود",
   "This routine has targets the calendar dose cannot represent.": "این برنامه اهدافی دارد که دوز تقویم نمی‌تواند نمایش دهد.",
   "Current clinical exercise approvals are required before activating linked routines.": "پیش از فعال‌سازی برنامه‌های پیوندی، تأیید بالینی معتبر تمرین‌ها لازم است.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "مرحله طبق قاعده انتقال تأییدشده به {0} تغییر کرد.",
   "Stage review held": "بررسی مرحله متوقف است",
   "Start recommended workout": "شروع تمرین پیشنهادی",
+  "Start adaptive workout": "شروع تمرین",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "تجویز یا داده‌های تمرین تغییر کرده است. پیش از شروع پیش‌نمایش جدید بسازید.",
   "Training goal": "هدف تمرین",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "قواعد ارزیابی وضعیت شما تمرین‌های موجود را کنار می‌گذارد. ارزیابی را بررسی کنید یا از درمانگر درباره گزینه‌های دیگر بپرسید.",

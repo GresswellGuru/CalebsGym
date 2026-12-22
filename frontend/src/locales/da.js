@@ -1,6 +1,7 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Current focus": "Aktuelt fokus",
   "Link existing level routines": "Forbind eksisterende niveaurutiner",
   "This routine has targets the calendar dose cannot represent.": "Rutinen har mål, som kalenderdosen ikke kan repræsentere.",
   "Current clinical exercise approvals are required before activating linked routines.": "Aktuelle kliniske godkendelser af øvelserne kræves, før de forbundne rutiner aktiveres.",
@@ -55,6 +56,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Fase ændret til {0} efter den bekræftede overgangsregel.",
   "Stage review held": "Fasegennemgang sat på pause",
   "Start recommended workout": "Start anbefalet træning",
+  "Start adaptive workout": "Start adaptiv træning",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Ordinationen eller træningsoplysningerne er ændret. Lav en ny forhåndsvisning før start.",
   "Training goal": "Træningsmål",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Reglerne for din vurdering udelukker de tilgængelige øvelser. Gennemgå vurderingen eller spørg din behandler om alternativer.",

@@ -1,5 +1,6 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Aktuellt fokus",
   "Link existing level routines": "Länka befintliga nivåprogram",
   "This routine has targets the calendar dose cannot represent.": "Programmet har mål som kalenderdosen inte kan återge.",
   "Current clinical exercise approvals are required before activating linked routines.": "Aktuella kliniska träningsgodkännanden krävs innan länkade program aktiveras.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Fasen ändrad till {0} enligt den bekräftade övergångsregeln.",
   "Stage review held": "Fasgranskningen pausad",
   "Start recommended workout": "Starta rekommenderat träningspass",
+  "Start adaptive workout": "Starta anpassat träningspass",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Ordinationen eller träningsuppgifterna har ändrats. Skapa en ny förhandsvisning innan du börjar.",
   "Training goal": "Träningsmål",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Reglerna i din bedömning utesluter de tillgängliga övningarna. Granska bedömningen eller fråga din behandlare om alternativ.",

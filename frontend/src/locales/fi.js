@@ -1,5 +1,6 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Nykyinen painopiste",
   "Link existing level routines": "Yhdistä nykyiset tasorutiinit",
   "This routine has targets the calendar dose cannot represent.": "Rutiinissa on tavoitteita, joita kalenterin annos ei voi kuvata.",
   "Current clinical exercise approvals are required before activating linked routines.": "Yhdistettyjen rutiinien aktivointi edellyttää voimassa olevia kliinisiä harjoitehyväksyntöjä.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Vaihe vaihdettu vaiheeseen {0} vahvistetun siirtymäsäännön mukaisesti.",
   "Stage review held": "Vaiheen tarkistus keskeytetty",
   "Start recommended workout": "Aloita suositeltu harjoitus",
+  "Start adaptive workout": "Aloita mukautuva harjoitus",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Määräys tai harjoittelutiedot ovat muuttuneet. Luo uusi esikatselu ennen aloittamista.",
   "Training goal": "Harjoittelutavoite",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Arviosi säännöt sulkevat pois saatavilla olevat harjoitteet. Tarkista arvio tai kysy hoitavalta ammattilaiselta vaihtoehdoista.",

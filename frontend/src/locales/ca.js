@@ -1,5 +1,6 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Enfocament actual",
   "Link existing level routines": "Enllaça les rutines de nivell existents",
   "This routine has targets the calendar dose cannot represent.": "Aquesta rutina té objectius que la dosi del calendari no pot representar.",
   "Current clinical exercise approvals are required before activating linked routines.": "Calen autoritzacions clíniques vigents dels exercicis abans d’activar les rutines enllaçades.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Canvi a la fase {0} segons la regla de transició confirmada.",
   "Stage review held": "Revisió de fase en espera",
   "Start recommended workout": "Inicia l’entrenament recomanat",
+  "Start adaptive workout": "Inicia l’entrenament adaptatiu",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "La prescripció o les dades de l’entrenament han canviat. Genera una nova previsualització abans de començar.",
   "Training goal": "Objectiu d’entrenament",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Les regles de l’avaluació exclouen els exercicis disponibles. Revisa l’avaluació o demana alternatives al professional sanitari.",

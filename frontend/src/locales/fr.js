@@ -1,5 +1,6 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Priorité actuelle",
   "Link existing level routines": "Associer les routines de niveau existantes",
   "This routine has targets the calendar dose cannot represent.": "Cette routine comporte des objectifs que la dose du calendrier ne peut pas représenter.",
   "Current clinical exercise approvals are required before activating linked routines.": "Des autorisations cliniques en cours de validité sont nécessaires pour les exercices avant d’activer les routines associées.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Passage à la phase {0} selon la règle de transition confirmée.",
   "Stage review held": "Révision de phase suspendue",
   "Start recommended workout": "Démarrer l’entraînement recommandé",
+  "Start adaptive workout": "Démarrer l’entraînement",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "La prescription ou les données d’entraînement ont changé. Génère un nouvel aperçu avant de commencer.",
   "Training goal": "Objectif d’entraînement",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Les règles de ton évaluation excluent les exercices disponibles. Vérifie l’évaluation ou demande des alternatives à ton professionnel de santé.",

@@ -1,5 +1,6 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "التركيز الحالي",
   "Link existing level routines": "ربط برامج المستويات الحالية",
   "This routine has targets the calendar dose cannot represent.": "تتضمن هذه الخطة أهدافًا لا تستطيع جرعة التقويم تمثيلها.",
   "Current clinical exercise approvals are required before activating linked routines.": "يلزم الحصول على موافقات سريرية سارية للتمارين قبل تفعيل البرامج المرتبطة.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "تغيرت المرحلة إلى {0} وفق قاعدة الانتقال المؤكدة.",
   "Stage review held": "مراجعة المرحلة معلقة",
   "Start recommended workout": "بدء التمرين الموصى به",
+  "Start adaptive workout": "بدء التمرين",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "تغيرت الوصفة العلاجية أو بيانات التمرين. أنشئ معاينة جديدة قبل البدء.",
   "Training goal": "هدف التدريب",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "تستبعد قواعد تقييم حالتك التمارين المتاحة. راجع التقييم أو اسأل طبيبك عن البدائل.",

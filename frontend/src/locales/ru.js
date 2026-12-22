@@ -1,5 +1,6 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Текущий приоритет",
   "Link existing level routines": "Связать существующие программы по уровням",
   "This routine has targets the calendar dose cannot represent.": "В этой программе есть цели, которые невозможно представить календарной дозой.",
   "Current clinical exercise approvals are required before activating linked routines.": "Для активации связанных программ требуется действующее клиническое разрешение на упражнения.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Этап изменён на {0} согласно подтверждённому правилу перехода.",
   "Stage review held": "Пересмотр этапа приостановлен",
   "Start recommended workout": "Начать рекомендованную тренировку",
+  "Start adaptive workout": "Начать тренировку",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Назначение или данные тренировки изменились. Перед началом создайте новый предварительный план.",
   "Training goal": "Цель тренировки",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Правила оценки исключают доступные упражнения. Проверьте оценку или попросите специалиста предложить альтернативы.",

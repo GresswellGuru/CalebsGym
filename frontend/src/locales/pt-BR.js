@@ -4,6 +4,8 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Current focus": "Foco atual",
+  "Start adaptive workout": "Iniciar treino adaptativo",
   "Link existing level routines": "Vincular rotinas de nível existentes",
   "This routine has targets the calendar dose cannot represent.": "Esta rotina tem metas que a dose do calendário não consegue representar.",
   "Current clinical exercise approvals are required before activating linked routines.": "São necessárias autorizações clínicas válidas para os exercícios antes de ativar as rotinas vinculadas.",
@@ -4616,4 +4618,5 @@ export const PT_BR_OVERRIDES = {
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Para reabilitação e trabalho controlado: fique na posição em cada repetição. 0 desliga.",
 }
 
-export default { ...pt, ...PT_BR_OVERRIDES }
+export default {
+  ...pt, ...PT_BR_OVERRIDES }

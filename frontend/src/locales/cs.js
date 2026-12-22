@@ -1,5 +1,6 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Aktuální zaměření",
   "Link existing level routines": "Propojit stávající rutiny podle úrovní",
   "This routine has targets the calendar dose cannot represent.": "Tato rutina má cíle, které kalendářní dávka nedokáže vyjádřit.",
   "Current clinical exercise approvals are required before activating linked routines.": "Před aktivací propojených rutin je nutné aktuální klinické schválení cviků.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Fáze změněna na {0} podle potvrzeného pravidla přechodu.",
   "Stage review held": "Kontrola fáze pozastavena",
   "Start recommended workout": "Zahájit doporučený trénink",
+  "Start adaptive workout": "Zahájit adaptivní trénink",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Předpis nebo údaje o tréninku se změnily. Před zahájením vytvořte nový náhled.",
   "Training goal": "Tréninkový cíl",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Pravidla hodnocení vylučují dostupné cviky. Zkontrolujte hodnocení nebo požádejte zdravotníka o alternativy.",

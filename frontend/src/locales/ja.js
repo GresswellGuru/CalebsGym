@@ -1,5 +1,6 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "現在の重点",
   "Link existing level routines": "既存のレベル別ルーティンをリンク",
   "This routine has targets the calendar dose cannot represent.": "このルーティンにはカレンダーの処方量で表せない目標があります。",
   "Current clinical exercise approvals are required before activating linked routines.": "リンクしたルーティンを有効にするには、各運動について有効な臨床的承認が必要です。",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "確認済みの段階移行ルールに従い {0} 段階に変更されました。",
   "Stage review held": "段階の見直しは保留中",
   "Start recommended workout": "推奨トレーニングを開始",
+  "Start adaptive workout": "トレーニングを開始",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "運動処方またはトレーニング情報が変更されました。開始前に新しいプレビューを作成してください。",
   "Training goal": "トレーニング目標",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "回復評価のルールにより利用可能な運動が除外されています。評価を確認するか、担当の医療専門職に代替案を相談してください。",

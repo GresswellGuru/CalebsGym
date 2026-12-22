@@ -1,5 +1,6 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "বর্তমান মনোযোগ",
   "Link existing level routines": "বিদ্যমান লেভেল রুটিন যুক্ত করুন",
   "This routine has targets the calendar dose cannot represent.": "এই রুটিনের কিছু লক্ষ্য ক্যালেন্ডারের ডোজে প্রকাশ করা যায় না।",
   "Current clinical exercise approvals are required before activating linked routines.": "যুক্ত রুটিন সক্রিয় করার আগে ব্যায়ামের বর্তমান চিকিৎসাগত অনুমোদন প্রয়োজন।",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "নিশ্চিত পরিবর্তন নিয়ম অনুযায়ী পর্যায় {0} হয়েছে।",
   "Stage review held": "পর্যায় পর্যালোচনা স্থগিত",
   "Start recommended workout": "প্রস্তাবিত ব্যায়াম শুরু করুন",
+  "Start adaptive workout": "ব্যায়াম শুরু করুন",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "চিকিৎসা নির্দেশনা বা ব্যায়ামের তথ্য পরিবর্তিত হয়েছে। শুরু করার আগে নতুন প্রাকদর্শন তৈরি করুন।",
   "Training goal": "প্রশিক্ষণের লক্ষ্য",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "আপনার মূল্যায়নের নিয়মে উপলব্ধ ব্যায়ামগুলি বাদ পড়েছে। মূল্যায়ন পর্যালোচনা করুন বা বিকল্পের জন্য চিকিৎসকের পরামর্শ নিন।",

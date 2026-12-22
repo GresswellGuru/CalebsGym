@@ -1,5 +1,6 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Şu anki odak",
   "Link existing level routines": "Mevcut seviye rutinlerini bağla",
   "This routine has targets the calendar dose cannot represent.": "Bu rutinin takvim dozunun temsil edemediği hedefleri var.",
   "Current clinical exercise approvals are required before activating linked routines.": "Bağlı rutinleri etkinleştirmeden önce güncel klinik egzersiz onayları gereklidir.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Doğrulanmış geçiş kuralı uyarınca aşama {0} olarak değişti.",
   "Stage review held": "Aşama değerlendirmesi bekletiliyor",
   "Start recommended workout": "Önerilen antrenmanı başlat",
+  "Start adaptive workout": "Uyarlanabilir antrenmanı başlat",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Reçete veya antrenman bilgileri değişti. Başlamadan önce yeni bir önizleme oluştur.",
   "Training goal": "Antrenman hedefi",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Değerlendirme kuralların mevcut egzersizleri dışlıyor. Değerlendirmeyi incele veya alternatifleri sağlık uzmanına sor.",

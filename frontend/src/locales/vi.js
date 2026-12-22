@@ -1,5 +1,6 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Current focus": "Trọng tâm hiện tại",
   "Link existing level routines": "Liên kết các bài tập theo cấp độ hiện có",
   "This routine has targets the calendar dose cannot represent.": "Bài tập này có mục tiêu mà liều tập trên lịch không thể thể hiện.",
   "Current clinical exercise approvals are required before activating linked routines.": "Cần có phê duyệt lâm sàng còn hiệu lực cho các bài tập trước khi kích hoạt các chương trình được liên kết.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Đã chuyển sang giai đoạn {0} theo quy tắc chuyển giai đoạn được xác nhận.",
   "Stage review held": "Tạm dừng xem xét giai đoạn",
   "Start recommended workout": "Bắt đầu bài tập được đề xuất",
+  "Start adaptive workout": "Bắt đầu bài tập",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Chỉ định hoặc thông tin tập luyện đã thay đổi. Tạo bản xem trước mới trước khi bắt đầu.",
   "Training goal": "Mục tiêu tập luyện",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Các quy tắc đánh giá loại trừ những bài tập hiện có. Xem lại đánh giá hoặc hỏi chuyên gia điều trị về lựa chọn thay thế.",

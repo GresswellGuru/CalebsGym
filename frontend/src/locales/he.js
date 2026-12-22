@@ -1,5 +1,6 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "המיקוד הנוכחי",
   "Link existing level routines": "קישור תוכניות הרמות הקיימות",
   "This routine has targets the calendar dose cannot represent.": "לתוכנית זו יש יעדים שמינון לוח השנה אינו יכול לייצג.",
   "Current clinical exercise approvals are required before activating linked routines.": "נדרשים אישורים קליניים תקפים לתרגילים לפני הפעלת התוכניות המקושרות.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "השלב השתנה ל־{0} בהתאם לכלל המעבר המאושר.",
   "Stage review held": "בדיקת השלב מושהית",
   "Start recommended workout": "התחלת האימון המומלץ",
+  "Start adaptive workout": "התחלת האימון המומלץ",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "המרשם או נתוני האימון השתנו. צור תצוגה מקדימה חדשה לפני שתתחיל.",
   "Training goal": "יעד אימון",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "כללי ההערכה שלך שוללים את התרגילים הזמינים. בדוק את ההערכה או שאל את המטפל על חלופות.",

@@ -1,5 +1,6 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Dabartinis dėmesys",
   "Link existing level routines": "Susieti esamas lygių rutinas",
   "This routine has targets the calendar dose cannot represent.": "Šios rutinos tikslų negalima išreikšti kalendoriaus doze.",
   "Current clinical exercise approvals are required before activating linked routines.": "Prieš aktyvinant susietas rutinas reikia galiojančių klinikinių pratimų patvirtinimų.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Etapas pakeistas į {0} pagal patvirtintą perėjimo taisyklę.",
   "Stage review held": "Etapo peržiūra sustabdyta",
   "Start recommended workout": "Pradėti rekomenduojamą treniruotę",
+  "Start adaptive workout": "Pradėti treniruotę",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Paskyrimas arba treniruotės duomenys pasikeitė. Prieš pradėdami sukurkite naują peržiūrą.",
   "Training goal": "Treniruočių tikslas",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Vertinimo taisyklės atmeta galimus pratimus. Peržiūrėkite vertinimą arba paklauskite specialisto apie alternatyvas.",

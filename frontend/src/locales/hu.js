@@ -1,5 +1,6 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Jelenlegi fókusz",
   "Link existing level routines": "Meglévő szintrutinok összekapcsolása",
   "This routine has targets the calendar dose cannot represent.": "Ez a rutin olyan célokat tartalmaz, amelyeket a naptári adag nem tud ábrázolni.",
   "Current clinical exercise approvals are required before activating linked routines.": "A kapcsolt rutinok aktiválásához érvényes klinikai gyakorlatengedélyek szükségesek.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "A szakasz a megerősített átmeneti szabály szerint {0} lett.",
   "Stage review held": "Szakasz felülvizsgálata felfüggesztve",
   "Start recommended workout": "Ajánlott edzés indítása",
+  "Start adaptive workout": "Adaptív edzés indítása",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Az előírás vagy az edzés adatai megváltoztak. Indítás előtt készíts új előnézetet.",
   "Training goal": "Edzési cél",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "A felmérés szabályai kizárják az elérhető gyakorlatokat. Ellenőrizd a felmérést, vagy kérj alternatívákat a kezelő szakembertől.",

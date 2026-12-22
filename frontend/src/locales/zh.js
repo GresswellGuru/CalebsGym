@@ -1,5 +1,6 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "当前重点",
   "Link existing level routines": "关联现有的等级训练计划",
   "This routine has targets the calendar dose cannot represent.": "此训练计划包含日历剂量无法表示的目标。",
   "Current clinical exercise approvals are required before activating linked routines.": "启用关联的训练计划前，必须获得有效的临床运动批准。",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "已根据确认的转换规则切换到阶段 {0}。",
   "Stage review held": "阶段复核暂缓",
   "Start recommended workout": "开始推荐训练",
+  "Start adaptive workout": "开始训练",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "运动处方或训练输入已更改。开始前请生成新的预览。",
   "Training goal": "训练目标",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "恢复评估规则排除了当前可用的运动。请复核评估，或咨询临床专业人员了解替代方案。",

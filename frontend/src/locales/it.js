@@ -2,6 +2,7 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Current focus": "Focus attuale",
   "Link existing level routines": "Collega le routine di livello esistenti",
   "This routine has targets the calendar dose cannot represent.": "Questa routine ha obiettivi che la dose del calendario non può rappresentare.",
   "Current clinical exercise approvals are required before activating linked routines.": "Prima di attivare le routine collegate servono autorizzazioni cliniche valide per gli esercizi.",
@@ -56,6 +57,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Passaggio alla fase {0} secondo la regola di transizione confermata.",
   "Stage review held": "Revisione della fase sospesa",
   "Start recommended workout": "Avvia l’allenamento consigliato",
+  "Start adaptive workout": "Avvia l’allenamento",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "La prescrizione o i dati dell’allenamento sono cambiati. Genera una nuova anteprima prima di iniziare.",
   "Training goal": "Obiettivo di allenamento",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Le regole della valutazione escludono gli esercizi disponibili. Rivedi la valutazione o chiedi al professionista sanitario delle alternative.",

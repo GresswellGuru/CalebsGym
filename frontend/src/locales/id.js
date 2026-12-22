@@ -1,5 +1,6 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "Fokus saat ini",
   "Link existing level routines": "Tautkan rutinitas level yang ada",
   "This routine has targets the calendar dose cannot represent.": "Rutinitas ini memiliki target yang tidak dapat direpresentasikan oleh dosis kalender.",
   "Current clinical exercise approvals are required before activating linked routines.": "Persetujuan klinis latihan yang masih berlaku diperlukan sebelum mengaktifkan rutinitas tertaut.",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "Tahap berubah menjadi {0} sesuai aturan transisi yang dikonfirmasi.",
   "Stage review held": "Tinjauan tahap ditahan",
   "Start recommended workout": "Mulai latihan yang direkomendasikan",
+  "Start adaptive workout": "Mulai latihan",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "Resep atau data latihan berubah. Buat pratinjau baru sebelum memulai.",
   "Training goal": "Tujuan latihan",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "Aturan penilaian Anda mengecualikan latihan yang tersedia. Tinjau penilaian atau tanyakan alternatif kepada tenaga kesehatan.",

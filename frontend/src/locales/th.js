@@ -1,5 +1,6 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "สิ่งที่เน้นในปัจจุบัน",
   "Link existing level routines": "เชื่อมโยงชุดฝึกตามระดับที่มีอยู่",
   "This routine has targets the calendar dose cannot represent.": "ชุดฝึกนี้มีเป้าหมายที่ปริมาณการฝึกในปฏิทินไม่สามารถแสดงได้",
   "Current clinical exercise approvals are required before activating linked routines.": "ต้องมีการอนุมัติการออกกำลังกายทางคลินิกที่ยังมีผลก่อนเปิดใช้งานชุดฝึกที่เชื่อมโยง",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "เปลี่ยนเป็นระยะ {0} ตามกฎการเปลี่ยนระยะที่ยืนยันแล้ว",
   "Stage review held": "ระงับการทบทวนระยะ",
   "Start recommended workout": "เริ่มการออกกำลังกายที่แนะนำ",
+  "Start adaptive workout": "เริ่มการออกกำลังกายแบบปรับตามความเหมาะสม",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "คำสั่งทางคลินิกหรือข้อมูลการฝึกเปลี่ยนไป สร้างตัวอย่างแผนใหม่ก่อนเริ่ม",
   "Training goal": "เป้าหมายการฝึก",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "กฎการประเมินของคุณไม่อนุญาตให้ทำท่าออกกำลังกายที่มีอยู่ ทบทวนการประเมินหรือปรึกษาผู้ดูแลทางการแพทย์เรื่องทางเลือก",

@@ -1,5 +1,6 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Current focus": "वर्तमान प्राथमिकता",
   "Link existing level routines": "मौजूदा स्तर रूटीन जोड़ें",
   "This routine has targets the calendar dose cannot represent.": "इस रूटीन के कुछ लक्ष्य कैलेंडर की निर्धारित मात्रा में व्यक्त नहीं हो सकते।",
   "Current clinical exercise approvals are required before activating linked routines.": "जुड़े रूटीन सक्रिय करने से पहले व्यायाम की वर्तमान चिकित्सकीय मंजूरी आवश्यक है।",
@@ -54,6 +55,7 @@ export default {
   "Stage changed to {0} under the confirmed transition rule.": "पुष्ट परिवर्तन नियम के तहत चरण {0} हो गया है।",
   "Stage review held": "चरण की समीक्षा स्थगित",
   "Start recommended workout": "अनुशंसित कसरत शुरू करें",
+  "Start adaptive workout": "कसरत शुरू करें",
   "The prescription or workout inputs changed. Generate a new preview before starting.": "उपचार निर्देश या कसरत के विवरण बदल गए हैं। शुरू करने से पहले नया पूर्वावलोकन बनाएँ।",
   "Training goal": "प्रशिक्षण लक्ष्य",
   "Your check-in rules exclude the available exercises. Review the check-in or ask your clinician about alternatives.": "आपके आकलन के नियम उपलब्ध व्यायामों को बाहर करते हैं। आकलन की समीक्षा करें या विकल्पों के लिए चिकित्सक से पूछें।",
