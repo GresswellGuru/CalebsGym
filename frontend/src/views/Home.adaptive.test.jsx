@@ -527,7 +527,7 @@ it('imports the Android acceptance backup and launches its protected workout off
 it('prepares held level links from existing routines and preserves their original targets until clinician confirmation', () => {
   seed({ check: false })
   const routines = [
-    { id: 'existing-1', name: 'Level 1 Daily', prog: 'off', note: 'Synthetic routine note', ex: [{ id: '0025', sets: 2, reps: 7, weight: 12, mode: 'reps' }] },
+    { id: 'existing-1', name: 'Level 1 synthetic', prog: 'off', note: 'Synthetic routine note', ex: [{ id: '0025', sets: 2, reps: 7, weight: 12, mode: 'reps' }] },
     { id: 'existing-2', name: 'Level 2 Daily', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 6, weight: 10, mode: 'reps', repHold: 4, side: true }] },
     { id: 'existing-3', name: 'Level 3 Alternate days', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 8, weight: 20, mode: 'reps' }] },
   ]
@@ -543,6 +543,7 @@ it('prepares held level links from existing routines and preserves their origina
   click('Link existing level routines')
   const fields = label => [...host.querySelectorAll('label')].filter(el => el.firstChild?.textContent.trim() === label || el.textContent.trim() === label).map(el => el.querySelector('input,select'))
   expect(fields('Routine or activity').map(el => el.value)).toEqual(routines.map(r => r.id))
+  expect([...fields('Routine or activity')[1].options].some(option => option.value === 'reference-3' || option.value === 'existing-3')).toBe(false)
   expect(fields('Cadence').map(el => el.value)).toEqual(['', '', ''])
   expect(fields('Independent anchor').map(el => el.value)).toEqual(['', '', ''])
   expect(fields('Active stage').every(el => !el.checked)).toBe(true)
@@ -561,7 +562,7 @@ it('prepares held level links from existing routines and preserves their origina
   expect(useStore.getState().S.routines.filter(r => r.id !== 'reference-3').map(r => ({ id: r.id, ex: r.ex }))).toEqual(routines.map(r => ({ id: r.id, ex: r.ex })))
 })
 
-it('signed-in owner can preview and confirm a held programme from Home', () => {
+it('signed-in owner can preview and confirm a held programme in the editor', () => {
   seed()
   act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))

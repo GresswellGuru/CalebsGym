@@ -43,7 +43,8 @@ function referenceRoutine(routine) {
 }
 
 function scheduledLevelRoutine(routine) {
-  return levelOf(routine) && !referenceRoutine(routine) && /\b(daily|alternate)\b/i.test(routine.name)
+  const level = levelOf(routine)
+  return level && !referenceRoutine(routine) && (level === 1 || /\b(daily|alternate)\b/i.test(routine.name))
 }
 
 function routineMatchesStage(routine, stage) {
@@ -64,8 +65,13 @@ function reviewLinks(state, programme) {
 
 function levelStages(routines) {
   return [1, 2, 3].flatMap(level => {
-    const blocks = routines.filter(routine => scheduledLevelRoutine(routine) && levelOf(routine) === level).map(routine => ({
-      ...newBlock(), label: routine.name, routineId: routine.id, cadence: '',
+    const candidates = routines.filter(routine => scheduledLevelRoutine(routine) && levelOf(routine) === level)
+    const groups = level === 1 ? [candidates] : [
+      candidates.filter(routine => /\bdaily\b/i.test(routine.name)),
+      candidates.filter(routine => /\balternate\b/i.test(routine.name)),
+    ]
+    const blocks = groups.filter(group => group.length).map(group => ({
+      ...newBlock(), label: group.length === 1 ? group[0].name : '', routineId: group.length === 1 ? group[0].id : '', cadence: '',
     }))
     return blocks.length ? [{ id: uid(), label: t('Level {0}', level), blocks }] : []
   })
@@ -124,7 +130,6 @@ export function RehabProgramme({ state }) {
     {user && review?.ruleId && <ToleranceReports review={review} state={state} user={user} />}
     {programme?.stage ? <CalendarWorkStatus programme={dailyProgramme} /> : programme && <p role="status">{t('Clinical programme needs review.')}</p>}
     {user && programme?.occurrences.map(occurrence => <CalendarActivityLink key={occurrence.id} state={state} occurrence={occurrence} user={user} />)}
-
   </>
 }
 
@@ -232,7 +237,7 @@ export function ProgrammeEditor({ close }) {
   return <div className="programme-editor">
     <h2>Rehabilitation programme</h2>
     <p className="small muted">Review confirmed instructions with your clinician. Existing routines remain available for ordinary logging.</p>
-    {!profile.prescription && !profile.conflicts.includes('prescription') && routines.some(scheduledLevelRoutine)
+    {!profile.prescription?.programme && !profile.conflicts.includes('prescription') && routines.some(scheduledLevelRoutine)
       && draft.stages.every(stage => stage.blocks.every(block => !block.routineId && !block.sport))
       && <Button onClick={() => patch({ stages: levelStages(routines), activeStage: '', hold: true })}>{t('Link existing level routines')}</Button>}
 
