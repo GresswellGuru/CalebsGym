@@ -4973,3 +4973,18 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 
 /* The e1RM range stays on one line (QA 12-13: "(87–" / "92.6)" split at 390). */
 .e1-range { white-space: nowrap; }
+
+/* Clinical configuration is an optional settings sheet. */
+.programme-editor{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.programme-editor details,.programme-editor fieldset{min-width:0;margin:0;padding:12px;border:0;border-radius:var(--r);background:var(--surface)}
+.programme-editor summary{min-height:44px;padding:10px 0;font-weight:600;cursor:pointer}
+.programme-editor label{display:flex;flex-direction:column;gap:6px;margin:10px 0;font-size:var(--fs-callout)}
+.programme-editor label:has(input[type=checkbox]),.programme-editor label:has(input[type=radio]){flex-direction:row;align-items:center;min-height:44px}
+.programme-editor input:not([type=checkbox],[type=radio]),.programme-editor select{width:100%;min-width:0;min-height:44px;border:0;border-radius:10px;padding:10px;background:var(--surface-2);color:var(--label);font:inherit}
+.programme-editor input[type=checkbox],.programme-editor input[type=radio]{width:24px;height:24px;flex-shrink:0;accent-color:var(--acc)}
+.programme-editor pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.recovery-fields{display:grid;gap:12px;margin:16px 0}
+.recovery-fields label{display:grid;gap:6px;font-weight:500}
+.recovery-fields .field{min-height:48px;background:var(--surface-2);color:var(--label)}
+.adaptive-equipment summary,.adaptive-equipment label{min-height:44px;padding:10px 0}
+.adaptive-equipment input{width:24px;height:24px;accent-color:var(--acc)}

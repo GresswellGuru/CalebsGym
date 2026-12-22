@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import Home from './Home.jsx'
+import { ProgrammeEditor } from '../components/RehabProgramme.jsx'
 import { activitiesOf } from '../lib/activities.js'
 import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
@@ -93,6 +94,26 @@ it('keeps missing symptoms unknown and gives a clinical review route for conflic
   expect(button('Start workout')).toBeUndefined()
 })
 
+it('offers independent recovery and adaptive entry points on a signed-in profile with routines and no clinical events', () => {
+  const s = structuredClone(DEF)
+  s.routines = [{ id: 'daily', name: 'Level 2 Daily', prog: 'off', ex: [{ id: '0025', sets: 2, reps: 5 }] }]
+  useStore.setState({ S: s, user: { id: 'synthetic', name: 'Synthetic' }, ready: false })
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  mount()
+  expect(button('Set rehabilitation programme')).toBeUndefined()
+  click('Review recovery')
+  choose('Pain (0–10)', '3')
+  choose('Swelling', 'same')
+  click('Save')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).toContain('Pain 3/10')
+  act(() => useUI.getState().closeAll())
+  click('Adaptive workout')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).toContain('Pain 3/10')
+  expect(button('Generate workout')).toBeTruthy()
+  expect(useStore.getState().S.routines[0].id).toBe('daily')
+  expect(useStore.getState().S.active).toBeNull()
+})
+
 it('keeps the adaptive entry hidden on stock Home', () => {
   useStore.setState({ S: structuredClone(DEF), user: null, ready: false })
   mount()
@@ -148,6 +169,39 @@ it('saves recovery independently from Review recovery and reads it back after re
   expect(host.textContent).toContain('Pain 3/10')
   expect(button('Generate workout')).toBeUndefined()
   expect(host.querySelector('select[aria-label="Pain (0–10)"]').value).toBe('3')
+})
+
+it.each(['held', 'expired'])('records observations from both Home entries with a %s programme', status => {
+  seed({ check: false })
+  const now = Date.now()
+  useStore.getState().update(s => {
+    s.fitnessCoachEvents = s.fitnessCoachEvents.filter(e => e.kind !== 'prescription')
+    recordCoachEvent(s, { kind: 'prescription', id: 'synthetic-programme', at: now - 10000, value: {
+      exercises: {}, validUntil: status === 'expired' ? now - 1 : now + 60000, maxCheckInAgeMs: 60000,
+      programme: { source: 'Synthetic source', timeZone: 'UTC', effectiveOn: '2020-01-01',
+        activeStage: 'one', activationId: 'initial', hold: status === 'held', stages: [{ id: 'one', label: 'Synthetic stage',
+          blocks: [{ id: 'cycle', label: 'Synthetic cycle', cadence: 'daily', anchor: '2020-01-01', sport: 'cycling', dose: null }] }] },
+    } })
+  })
+  mount()
+  click('Review recovery')
+  choose('Pain (0–10)', '5')
+  choose('Swelling', 'more')
+  click('Save')
+  const sheet = () => host.querySelector('[data-adaptive-workout]')
+  const message = status === 'held' ? 'Rehabilitation programme held.' : 'Prescription expired.'
+  expect(sheet().textContent).toContain(message)
+  expect(sheet().textContent).toContain('Pain 5/10')
+  act(() => useUI.getState().closeAll())
+  click('Adaptive workout')
+  click('Update check-in')
+  choose('Pain (0–10)', '6')
+  click('Save')
+  expect(sheet().textContent).toContain('Pain 6/10')
+  click('Generate workout')
+  expect(sheet().textContent).toContain(message)
+  expect(button('Start workout')).toBeUndefined()
+  expect(useStore.getState().S.active).toBeNull()
 })
 
 it('saves recovery in Adaptive workout even when the workout duration is invalid', () => {
@@ -473,18 +527,19 @@ it('imports the Android acceptance backup and launches its protected workout off
 it('prepares held level links from existing routines and preserves their original targets until clinician confirmation', () => {
   seed({ check: false })
   const routines = [
-    { id: 'existing-1', name: 'Level 1 synthetic', prog: 'off', note: 'Synthetic routine note', ex: [{ id: '0025', sets: 2, reps: 7, weight: 12, mode: 'reps' }] },
-    { id: 'existing-2', name: 'Level 2 synthetic', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 6, weight: 10, mode: 'reps', repHold: 4, side: true }] },
-    { id: 'existing-3', name: 'Level 3 synthetic', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 8, weight: 20, mode: 'reps' }] },
+    { id: 'existing-1', name: 'Level 1 Daily', prog: 'off', note: 'Synthetic routine note', ex: [{ id: '0025', sets: 2, reps: 7, weight: 12, mode: 'reps' }] },
+    { id: 'existing-2', name: 'Level 2 Daily', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 6, weight: 10, mode: 'reps', repHold: 4, side: true }] },
+    { id: 'existing-3', name: 'Level 3 Alternate days', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 8, weight: 20, mode: 'reps' }] },
   ]
   useStore.getState().update(s => {
     s.fitnessCoachEvents = s.fitnessCoachEvents.filter(e => e.kind !== 'prescription')
     s.routines = structuredClone(routines)
+    s.routines.unshift({ id: 'reference-3', name: 'Level 3 (reference)', prog: 'off', ex: [{ id: '0025', sets: 2, reps: 5 }] })
   })
   act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   mount()
-  click('Set rehabilitation programme')
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
   click('Link existing level routines')
   const fields = label => [...host.querySelectorAll('label')].filter(el => el.firstChild?.textContent.trim() === label || el.textContent.trim() === label).map(el => el.querySelector('input,select'))
   expect(fields('Routine or activity').map(el => el.value)).toEqual(routines.map(r => r.id))
@@ -503,7 +558,7 @@ it('prepares held level links from existing routines and preserves their origina
   click('Preview programme')
   expect(button('Confirm programme')).toBeUndefined()
   expect(useStore.getState().S.fitnessCoachEvents.some(e => e.kind === 'prescription')).toBe(false)
-  expect(useStore.getState().S.routines.map(r => ({ id: r.id, ex: r.ex }))).toEqual(routines.map(r => ({ id: r.id, ex: r.ex })))
+  expect(useStore.getState().S.routines.filter(r => r.id !== 'reference-3').map(r => ({ id: r.id, ex: r.ex }))).toEqual(routines.map(r => ({ id: r.id, ex: r.ex })))
 })
 
 it('signed-in owner can preview and confirm a held programme from Home', () => {
@@ -511,7 +566,7 @@ it('signed-in owner can preview and confirm a held programme from Home', () => {
   act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   mount()
-  click('Set rehabilitation programme')
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
   const field = (label, value) => {
     const node = [...host.querySelectorAll('label')].find(el => el.firstChild?.textContent.trim() === label)?.querySelector('input,select')
     expect(node).toBeTruthy()
@@ -537,7 +592,7 @@ it('signed-in owner can preview and confirm a held programme from Home', () => {
   const programme = events.find(e => e.value?.programme)
   expect(programme.value.exercises).toEqual({})
   expect(programme.value.programme.source).toBe('Synthetic reviewed instructions')
-  click('Review rehabilitation programme')
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
   field('Stage name', 'Synthetic Stage revised')
   click('Preview programme')
   click('Confirm programme')
@@ -562,7 +617,7 @@ it('preserves an unknown prior clinical approval window when revising a held pro
   act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   mount()
-  click('Review rehabilitation programme')
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
   click('Preview programme')
   click('Confirm programme')
   const revision = useStore.getState().S.fitnessCoachEvents.find(event => event.parents?.includes('first-held'))

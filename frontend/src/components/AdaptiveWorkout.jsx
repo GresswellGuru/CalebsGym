@@ -6,6 +6,7 @@ import { useUI } from '../store/useUI.js'
 import { fmtChatTimestamp, todayISO, uid } from '../lib/format.ts'
 import { exerciseNameFor, t, tn } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
+import { requiredEquipment } from '../lib/equipment.js'
 import { isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment } from '../lib/fitness-coach/adapt.ts'
 import { planFromProfile } from '../lib/fitness-coach/plan.js'
@@ -30,8 +31,19 @@ export function rememberedMinutes() {
   return 30
 }
 
+function trainerAvailable(state, user) {
+  return !!user || !!state.fitnessCoachEvents?.length || state.routines.some(r => /\blevel\s*[123]\b/i.test(r.name))
+}
+
+function prescriptionBlock({ conflicts, prescription, programme }, now) {
+  if (conflicts.includes('prescription')) return 'prescription-conflict'
+  if (!prescription) return 'approval-unavailable'
+  if (now >= prescription.validUntil) return 'prescription-expired'
+  return programme?.status === 'held' ? 'programme-held' : null
+}
+
 export function AdaptiveWorkoutDoor() {
-  const configured = useStore(s => s.S.fitnessCoachEvents?.some(event => event.kind === 'goals' || event.kind === 'personalGoals' || event.kind === 'prescription'))
+  const configured = useStore(s => trainerAvailable(s.S, s.user))
   if (!configured) return null
   return <Button size="sm" variant="ghost" icon="figureStrength"
     onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} />)}>
@@ -41,25 +53,28 @@ export function AdaptiveWorkoutDoor() {
 
 export function DailyTrainer() {
   const state = useStore(s => s.S)
+  const user = useStore(s => s.user)
   const [blocked, setBlocked] = useState(null)
-  if (!state.fitnessCoachEvents?.some(event => ['goals', 'personalGoals', 'prescription'].includes(event.kind))) return null
+  if (!trainerAvailable(state, user)) return null
   const now = Date.now(), minutes = rememberedMinutes(), day = todayISO()
   const { workout: proposal, recovery, goals: dailyGoals } = todaySnapshot(state, { minutes, now, day })
+  const profile = readCoachProfile(state, now)
+  const reason = prescriptionBlock(profile, now) || blocked || proposal.reason
   const goals = dailyGoals
     .filter(goal => !goal.invalid).sort((a, b) => b.priority - a.priority)
   const preview = { ...proposal, requestedMinutes: minutes, unavailable: [], day,
-    recovery: readCoachProfile(state, now).recovery, unit: state.unit }
+    recovery: profile.recovery, unit: state.unit }
   return <section className="card" aria-label={t('Daily trainer')}>
     <h2>{t('Daily trainer')}</h2>
     <p className="small muted">{recoverySummary(recovery)}</p>
     {!state.active && <>
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
-      {(blocked || proposal.reason) && <p role="status">{t(blockedMessage(blocked || proposal.reason))}</p>}
+      {reason && <p role="status">{t(blockedMessage(reason))}</p>}
       {proposal.reduced && <p>{t('Prescription reduced for this check-in.')}</p>}
       {proposal.entries.length > 0 && recovery.status === 'fresh' && <Button variant="primary" onClick={() => startCoachedSession({ minutes, preview }, { onBlocked: setBlocked })}>{t('Start recommended workout')}</Button>}
       <AdaptiveWorkoutDoor />
-      <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Review recovery')}</Button>
     </>}
+    <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Review recovery')}</Button>
     {!state.active && <PrescribedWorkStatus slots={proposal.rehab} />}
     {goals.length > 0 && <ul className="small">{goals.map(goal => <li key={goal.index}>{goal.label || goal.name || goal.muscles?.join(', ') || t('Training goal')} · {goal.metric === 'qualitative' ? <>{t('{0} participation reports', goal.participation?.length || 0)}{goal.participation?.slice(0, 3).map(report => <div key={report.id}>{report.date || report.to || t('Unknown date')} {report.sport || ''} {report.observations?.map(o => o.text).join(' · ')}</div>)}</> : `${goal.coverage}/${goal.ideal}`}</li>)}</ul>}
   </section>
@@ -69,6 +84,8 @@ function blockedMessage(reason) {
   switch (reason) {
     case 'prescription-conflict': return 'Prescriptions disagree. Ask your clinician to review the competing revisions before starting a coached workout.'
     case 'goals-conflict': return 'Goal settings disagree. Review your goal revisions in your coaching setup.'
+    case 'prescription-expired': return 'Prescription expired. Ask your clinician to review or renew it.'
+    case 'programme-held': return 'Rehabilitation programme held. Recovery can still be recorded.'
     case 'approval-unavailable': return 'No current prescription is available. Ask your clinician to review or renew it.'
     case 'goals-unavailable': return 'Set training goals in your coaching setup first.'
     case 'recovery-needed': return 'Recovery information is missing, uncertain, or out of date. Update your check-in to try again.'
@@ -106,24 +123,26 @@ function recoveryDraft(recovery, prefill = false) {
 function AdaptiveWorkout({ close, editRecovery = false }) {
   const timeLabel = useId()
   const state = useStore(s => s.S)
-  const { recovery, prescription, prescriptionRevisions, conflicts } = readCoachProfile(state, Date.now())
+  const { recovery, prescription, programme: currentProgramme, prescriptionRevisions, conflicts } = readCoachProfile(state, Date.now())
   const [draft, setDraft] = useState(() => ['fresh', 'unassessed'].includes(recovery.status) && !editRecovery ? null : recoveryDraft(recovery, editRecovery))
   const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
   const [unavailable, setUnavailable] = useState([])
+  const equipment = [...new Set([...adaptationEquipment(state, Date.now()), ...state.routines.flatMap(r => r.ex.map(ex => exOr(ex.id)).flatMap(requiredEquipment))])].sort()
   const [preview, setPreview] = useState(null)
   const [generationBlock, setGenerationBlock] = useState(null)
+  const [saveError, setSaveError] = useState(null)
   const setBlocked = reason => setGenerationBlock(reason ? { reason, state: useStore.getState().S } : null)
-  const clinicalBlock = conflicts.includes('prescription') ? 'prescription-conflict'
-    : !prescription || Date.now() >= prescription.validUntil ? 'approval-unavailable' : null
-  const blocked = (generationBlock?.state === state ? generationBlock.reason : null) || clinicalBlock
+  const clinicalBlock = prescriptionBlock({ conflicts, prescription, programme: currentProgramme }, Date.now())
+  const blocked = clinicalBlock || (generationBlock?.state === state ? generationBlock.reason : null)
   const [rehab, setRehab] = useState(null)
   const [programme, setProgramme] = useState(null)
   const [activity, setActivity] = useState(null)
   const change = fn => { fn(); setPreview(null); setBlocked(null); setRehab(null); setProgramme(null); setActivity(null) }
-  const edit = () => change(() => setDraft(recoveryDraft(recovery, editRecovery)))
+  const edit = () => change(() => setDraft(recoveryDraft(recovery, true)))
 
   const saveRecovery = () => {
+    setSaveError(null)
     if (!draft) return true
     const at = Date.now(), id = uid()
     const value = { pain: draft.pain === '' ? null : Number(draft.pain), swelling: draft.swelling }
@@ -132,7 +151,7 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
       if (!useStore.getState().S.fitnessCoachEvents?.some(event => event.id === id)) throw new Error('Check-in was not saved')
     } catch (error) {
       setPreview(null)
-      setBlocked(error.message === 'Check-in must be newer than the latest observation' ? 'check-in-time' : 'check-in-save')
+      setSaveError(error.message === 'Check-in must be newer than the latest observation' ? 'check-in-time' : 'check-in-save')
       setRehab(null)
       setActivity(null)
       return false
@@ -159,8 +178,9 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
     <p className="small muted" role="status">{recoverySummary(recovery)}</p>
     {draft ? <>
       <CoachRecoveryFields value={draft} onChange={value => change(() => setDraft(value))} />
-      <Button variant={editRecovery ? 'primary' : 'ghost'} onClick={saveRecovery}>{t('Save')}</Button>
+      <Button variant="primary" onClick={saveRecovery}>{t('Save')}</Button>
     </> : <Button size="sm" variant="ghost" onClick={edit}>Update check-in</Button>}
+    {saveError && <p role="alert">{t(blockedMessage(saveError))}</p>}
     {editRecovery && blocked && <div className="sb-note small" role="status">{t(blockedMessage(blocked))}</div>}
     {!editRecovery && <>
     <div style={{ marginTop: 12 }}>
@@ -181,9 +201,9 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
       <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>
       <ul>{[...new Set(prescriptionRevisions)].map(id => <li key={id}>{id}</li>)}</ul>
     </details>}
-    <details className="small" style={{ marginTop: 8 }}>
+    <details className="small adaptive-equipment" style={{ marginTop: 8 }}>
       <summary>{t('Equipment')}{unavailable.length ? ` (${unavailable.length})` : ''}</summary>
-      {adaptationEquipment(state, Date.now()).map(item => <label className="row" key={item}>
+      {equipment.map(item => <label className="row" key={item}>
         <input type="checkbox" checked={!unavailable.includes(item)} aria-label={t(item)} onChange={e => change(() => {
           setUnavailable(e.target.checked ? unavailable.filter(x => x !== item) : [...unavailable, item])
         })} /> {t(item)}
