@@ -127,6 +127,42 @@ it('updates recovery in place and discards a preview invalidated before launch',
   expect(button('Start workout')).toBeTruthy()
 })
 
+it('retains a new recovery check-in without claiming freshness or starting an unprescribed workout', () => {
+  seed({ check: false })
+  useStore.getState().update(s => {
+    s.fitnessCoachEvents = s.fitnessCoachEvents.filter(event => event.kind !== 'prescription')
+    observation(s, Date.now() - 86400000)
+  })
+  mount()
+  click('Adaptive workout')
+  click('Update check-in')
+  choose('Pain (0–10)', '3')
+  choose('Swelling', 'less')
+  click('60 min')
+  click('Generate workout')
+  expect(host.textContent).toContain('Pain 3/10')
+  expect(host.textContent).not.toContain('The previous check-in is out of date.')
+  expect(host.textContent).toContain('No current prescription is available.')
+  expect(button('Start workout')).toBeUndefined()
+  expect(useStore.getState().S.active).toBeNull()
+  act(() => useUI.getState().closeAll())
+  click('Adaptive workout')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).toContain('Pain 3/10')
+  expect(button('Update check-in')).toBeTruthy()
+  expect(button('Start workout')).toBeUndefined()
+  expect(host.querySelector('[data-adaptive-workout]').textContent).toContain('No current prescription is available.')
+  click('Generate workout')
+  act(() => useStore.getState().update(s => recordCoachEvent(s, {
+    kind: 'prescription', id: 'reviewed', at: Date.now(), value: {
+      validUntil: Date.now() + 60000, maxCheckInAgeMs: 60000,
+      exercises: { '0025': { maxKg: 100, maxRows: 8, maxReps: 20 } },
+    },
+  })))
+  expect(host.querySelector('[data-adaptive-workout]').textContent).not.toContain('No current prescription is available.')
+  click('Generate workout')
+  expect(button('Start workout')).toBeTruthy()
+})
+
 it('remembers a selected time and gives recovery feedback for a stale check-in', () => {
   seed({ check: false })
   useStore.getState().update(s => observation(s, Date.now() - 120000))
@@ -138,6 +174,21 @@ it('remembers a selected time and gives recovery feedback for a stale check-in',
   expect(host.textContent).toContain('Update your check-in')
   expect(localStorage.getItem('gym_adaptive_minutes')).toBe('15')
   expect(button('Start workout')).toBeUndefined()
+})
+
+it('replaces a genuinely stale check-in and previews a currently prescribed workout', () => {
+  seed({ check: false })
+  useStore.getState().update(s => observation(s, Date.now() - 120000))
+  mount()
+  click('Adaptive workout')
+  expect(host.textContent).toContain('The previous check-in is out of date.')
+  choose('Pain (0–10)', '2')
+  choose('Swelling', 'same')
+  click('60 min')
+  click('Generate workout')
+  expect(host.textContent).toContain('Recovery check-in current')
+  expect(host.textContent).not.toContain('The previous check-in is out of date.')
+  expect(button('Start workout')).toBeTruthy()
 })
 
 it('regenerates with a custom time and rejects a preview if the unit changes', () => {

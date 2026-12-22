@@ -51,7 +51,7 @@ export function DailyTrainer() {
     recovery: readCoachProfile(state, now).recovery, unit: state.unit }
   return <section className="card" aria-label={t('Daily trainer')}>
     <h2>{t('Daily trainer')}</h2>
-    <p className="small muted">{recovery.status === 'fresh' ? t('Pain {0}/10', recovery.observation.pain) + ' · ' + t('Swelling: {0}', t(swellingLabels[recovery.observation.swelling])) + ' · ' + t('Recovery check-in current') : t('Recovery check-in needed') + ' · ' + t(recoveryLabels[recovery.status] || '')}</p>
+    <p className="small muted">{['fresh', 'unassessed'].includes(recovery.status) ? recoverySummary(recovery) + ' · ' + t(recovery.status === 'fresh' ? 'Recovery check-in current' : 'recovery needs review') : t('Recovery check-in needed') + ' · ' + t(recoveryLabels[recovery.status] || '')}</p>
     {!state.active && <>
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
       {(blocked || proposal.reason) && <p role="status">{t(blockedMessage(blocked || proposal.reason))}</p>}
@@ -81,7 +81,12 @@ function blockedMessage(reason) {
   }
 }
 
+function recoverySummary(recovery) {
+  return (recovery.observation.pain == null ? t('Some recovery information is unknown.') : t('Pain {0}/10', recovery.observation.pain)) + ' · ' + t('Swelling: {0}', t(swellingLabels[recovery.observation.swelling]))
+}
+
 const recoveryLabels = {
+  unassessed: 'recovery needs review',
   missing: 'No recovery check-in yet.', unknown: 'Some recovery information is unknown.',
   stale: 'The previous check-in is out of date.', conflict: 'Check-ins disagree. Record a new observation.',
 }
@@ -89,13 +94,17 @@ const recoveryLabels = {
 function AdaptiveWorkout({ close, editRecovery = false }) {
   const timeLabel = useId()
   const state = useStore(s => s.S)
-  const { recovery, prescriptionRevisions } = readCoachProfile(state, Date.now())
-  const [draft, setDraft] = useState(() => recovery.status === 'fresh' && !editRecovery ? null : { pain: '', swelling: 'unknown' })
+  const { recovery, prescription, prescriptionRevisions, conflicts } = readCoachProfile(state, Date.now())
+  const [draft, setDraft] = useState(() => ['fresh', 'unassessed'].includes(recovery.status) && !editRecovery ? null : { pain: '', swelling: 'unknown' })
   const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
   const [unavailable, setUnavailable] = useState([])
   const [preview, setPreview] = useState(null)
-  const [blocked, setBlocked] = useState(null)
+  const [generationBlock, setGenerationBlock] = useState(null)
+  const setBlocked = reason => setGenerationBlock(reason ? { reason, state: useStore.getState().S } : null)
+  const clinicalBlock = conflicts.includes('prescription') ? 'prescription-conflict'
+    : !prescription || Date.now() >= prescription.validUntil ? 'approval-unavailable' : null
+  const blocked = (generationBlock?.state === state ? generationBlock.reason : null) || clinicalBlock
   const [rehab, setRehab] = useState(null)
   const [programme, setProgramme] = useState(null)
   const [activity, setActivity] = useState(null)
@@ -107,10 +116,11 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
     const store = useStore.getState()
     let now = Date.now()
     if (draft) {
-      const at = now
+      const at = now, id = uid()
       const value = { pain: draft.pain === '' ? null : Number(draft.pain), swelling: draft.swelling }
       try {
-        store.update(s => recordCoachEvent(s, { kind: 'checkIn', id: uid(), at, value }))
+        store.update(s => recordCoachEvent(s, { kind: 'checkIn', id, at, value }))
+        if (!useStore.getState().S.fitnessCoachEvents?.some(event => event.id === id)) throw new Error('Check-in was not saved')
       } catch {
         setPreview(null)
         setBlocked('check-in-time')
@@ -136,8 +146,8 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
     {draft ? <CoachRecoveryFields value={draft} onChange={value => change(() => setDraft(value))}>
       {recovery.status !== 'fresh' && <p className="small muted" style={{ margin: 0 }}>{t(recoveryLabels[recovery.status])}</p>}
     </CoachRecoveryFields> : <div className="row between">
-      <span className="small muted">{recovery.status === 'fresh'
-        ? 'Pain ' + recovery.observation.pain + '/10 · Swelling: ' + t(swellingLabels[recovery.observation.swelling])
+      <span className="small muted">{['fresh', 'unassessed'].includes(recovery.status)
+        ? recoverySummary(recovery) + (recovery.status === 'unassessed' ? ' · ' + t(recoveryLabels.unassessed) : '')
         : t(recoveryLabels[recovery.status])}</span>
       <Button size="sm" variant="ghost" onClick={edit}>Update check-in</Button>
     </div>}

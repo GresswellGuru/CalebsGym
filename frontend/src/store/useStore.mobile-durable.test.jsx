@@ -441,3 +441,33 @@ it('retains an unsynced symptom observation beside concurrent connector evidence
     expect(fetch).not.toHaveBeenCalled()
   } finally { fetch.mockRestore() }
 })
+
+it('restores and merges recovery saved offline even without a prescription', { timeout: 30000 }, async () => {
+  const { recordCoachEvent, readCoachProfile } = await import('../lib/fitness-coach/profile.js')
+  const { mergeStates } = await import('../lib/sync-merge.ts')
+  const { todaySnapshot } = await import('../lib/fitness-coach/today.js')
+  await localPhone()
+  const phone = await freshStore()
+  await phone.getState().boot()
+  const at = Date.parse('2026-12-22T00:01:00+11:00')
+  const now = at + 1000
+  phone.getState().update(s => {
+    recordCoachEvent(s, { id: 'old-observation', kind: 'checkIn', at: at - 86400000, value: { pain: 2, swelling: 'same' } })
+  })
+  const remote = structuredClone(phone.getState().S)
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  try {
+    phone.getState().update(s => recordCoachEvent(s, { id: 'new-observation', kind: 'checkIn', at, value: { pain: 3, swelling: 'less' } }))
+    await phone.getState().saveNow()
+    localStorage.clear()
+    const restored = await freshStore()
+    await restored.getState().boot()
+    const merged = mergeStates(remote, restored.getState().S)
+    expect(readCoachProfile(merged, now).recovery).toEqual({
+      status: 'unassessed', at: Date.parse('2026-12-21T13:01:00Z'), observation: { pain: 3, swelling: 'less' },
+    })
+    const daily = todaySnapshot(merged, { now, day: '2026-12-22', minutes: 60 })
+    expect(daily.workout).toMatchObject({ entries: [], reason: 'approval-unavailable' })
+    expect(fetch).not.toHaveBeenCalled()
+  } finally { fetch.mockRestore() }
+})

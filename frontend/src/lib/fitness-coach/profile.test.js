@@ -51,6 +51,23 @@ it('applies clinical responses and distinguishes missing, unknown and stale obse
   expect(entries[0].noProg).toBe(true)
 })
 
+it('records observations independently of clinical freshness and reassesses them when instructions arrive', () => {
+  const state = add({ unit: 'kg', workouts: [], routines: [] }, 'goals', goals, 'g')
+  add(state, 'checkIn', { pain: 2, swelling: 'same' }, 's', now - 1000)
+  expect(readCoachProfile(state, now).recovery).toEqual({
+    status: 'unassessed', at: now - 1000, observation: { pain: 2, swelling: 'same' },
+  })
+  expect(plan(state)).toMatchObject({ reason: 'approval-unavailable', entries: [] })
+  add(state, 'prescription', { ...prescription, maxCheckInAgeMs: 0 }, 'no-window')
+  expect(readCoachProfile(state, now).recovery.status).toBe('unassessed')
+  expect(plan(state).entries).toEqual([])
+  add(state, 'prescription', prescription, 'confirmed')
+  expect(readCoachProfile(state, now).recovery.status).toBe('fresh')
+  expect(plan(state).entries.map(entry => entry.id)).toEqual(['0025'])
+  expect(readCoachProfile(state, now + 3600000).recovery.status).toBe('stale')
+  expect(planFromProfile(state, { now: now + 60000, day: '2026-11-06', minutes: 8 })).toMatchObject({ reason: 'approval-unavailable', entries: [] })
+})
+
 it('retains competing edits through client merge and server PUT, then blocks planning', () => {
   const original = base()
   const left = add(structuredClone(original), 'prescription', { ...prescription, exercises: {} }, 'left')
