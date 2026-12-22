@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CalebsGym</string>
+    <string name="title_activity_main">CalebsGym</string>
+    <string name="package_name">com.calebsgym.app</string>
+    <string name="custom_url_scheme">com.calebsgym.app</string>
+</resources>

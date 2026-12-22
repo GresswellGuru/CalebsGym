@@ -75,6 +75,8 @@ android {
     productFlavors {
         sideload {
             dimension = "channel"
+            // CalebsGym has its own permanent Android sandbox and signing lineage.
+            applicationId "com.calebsgym.app"
             isDefault = true
             buildConfigField "String", "CHANNEL", '"sideload"'
             buildConfigField "boolean", "BACKGROUND_LOCATION", "true"
