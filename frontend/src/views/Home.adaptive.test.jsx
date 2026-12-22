@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import Home from './Home.jsx'
 import { ProgrammeEditor } from '../components/RehabProgramme.jsx'
@@ -15,11 +15,15 @@ import { finishWorkoutNow } from '../sheets.jsx'
 
 let root, host
 function Shell({ showWorkout }) {
+  return <MemoryRouter><ShellContents showWorkout={showWorkout} /></MemoryRouter>
+}
+function ShellContents({ showWorkout }) {
+  const location = useLocation()
   const sheets = useUI(s => s.sheets)
   const active = useStore(s => s.S.active)
-  return <MemoryRouter>{showWorkout && active ? <Workout /> : <Home />}{sheets.map(sheet => <div key={sheet.id}>
+  return <>{(showWorkout || location.pathname === '/workout') && active ? <Workout /> : <Home />}{sheets.map(sheet => <div key={sheet.id}>
     {sheet.render(() => useUI.getState().closeSheet(sheet.id))}
-  </div>)}</MemoryRouter>
+  </div>)}</>
 }
 function mount(showWorkout = false) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -71,6 +75,53 @@ it('puts a direct adaptive action before secondary goal details on Home', () => 
   expect(host.querySelector('[data-adaptive-preview]')).toBeTruthy()
   click('Start workout')
   expect(useStore.getState().S.active.entries.length).toBeGreaterThan(0)
+  expect(useStore.getState().S.workouts).toHaveLength(0)
+})
+
+it('makes the existing active session the Daily Trainer primary action', () => {
+  seed()
+  mount()
+  click('Start adaptive workout')
+  click('Generate workout')
+  click('Start workout')
+
+  const active = useStore.getState().S.active
+  expect(active?.id).toBeTruthy()
+  act(() => useStore.getState().update(s => Object.assign(s.active.entries[0].sets[0], {
+    r: 6, w: 20, done: true, rir: 2,
+  })))
+  const logged = structuredClone(useStore.getState().S.active.entries[0].sets[0])
+  const trainer = host.querySelector('[aria-label="Daily trainer"]')
+  expect(trainer).toBeTruthy()
+  expect(button('Resume workout')).toBeTruthy()
+  expect(button('Adapt remaining workout')).toBeTruthy()
+  expect(button('Start adaptive workout')).toBeUndefined()
+  expect(button('Update recovery')).toBeTruthy()
+  expect(useStore.getState().S.active.id).toBe(active.id)
+  click('Adapt remaining workout')
+  expect(host.querySelector('[data-workout-adaptation]')).toBeTruthy()
+  click('Review changes')
+  click('Apply changes')
+  expect(useStore.getState().S.active.id).toBe(active.id)
+  expect(useStore.getState().S.active.entries[0].sets[0]).toEqual(logged)
+  expect(useStore.getState().S.workouts).toHaveLength(0)
+  click('Resume workout')
+  expect(host.querySelector('[aria-label="Workout options"]')).toBeTruthy()
+  expect(useStore.getState().S.active.id).toBe(active.id)
+})
+
+it('keeps an open saved-workout editor separate from active-session adaptation', () => {
+  const s = structuredClone(DEF)
+  s.active = { id: 'saved-session', editingWorkoutId: 'saved-session', d: '2026-12-23', start: Date.now(),
+    cur: 0, entries: [{ id: '0025', target: { mode: 'reps', sets: 1, reps: 5 }, sets: [{ r: 5, done: true }] }] }
+  useStore.setState({ S: s, user: null, ready: false })
+  mount()
+  const trainer = host.querySelector('[aria-label="Daily trainer"]')
+  expect(trainer).toBeTruthy()
+  expect(trainer.querySelector('button')?.textContent.trim()).toBe('Edit')
+  expect(button('Resume workout')).toBeUndefined()
+  expect(button('Adapt remaining workout')).toBeUndefined()
+  expect(useStore.getState().S.active.editingWorkoutId).toBe('saved-session')
   expect(useStore.getState().S.workouts).toHaveLength(0)
 })
 

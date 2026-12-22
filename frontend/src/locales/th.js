@@ -1,5 +1,6 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "ปรับการออกกำลังกายที่เหลือ",
   "Current focus": "สิ่งที่เน้นในปัจจุบัน",
   "Link existing level routines": "เชื่อมโยงชุดฝึกตามระดับที่มีอยู่",
   "This routine has targets the calendar dose cannot represent.": "ชุดฝึกนี้มีเป้าหมายที่ปริมาณการฝึกในปฏิทินไม่สามารถแสดงได้",

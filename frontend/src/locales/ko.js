@@ -1,5 +1,6 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "남은 운동 조정",
   "Current focus": "현재 중점",
   "Link existing level routines": "기존 레벨 루틴 연결",
   "This routine has targets the calendar dose cannot represent.": "이 루틴에는 달력의 처방량으로 표현할 수 없는 목표가 있습니다.",

@@ -1,5 +1,6 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Adapt remaining workout": "سازگار کردن باقی تمرین",
   "Current focus": "تمرکز فعلی",
   "Link existing level routines": "پیوند برنامه‌های سطح‌بندی‌شده موجود",
   "This routine has targets the calendar dose cannot represent.": "این برنامه اهدافی دارد که دوز تقویم نمی‌تواند نمایش دهد.",

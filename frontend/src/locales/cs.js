@@ -1,5 +1,6 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Přizpůsobit zbytek tréninku",
   "Current focus": "Aktuální zaměření",
   "Link existing level routines": "Propojit stávající rutiny podle úrovní",
   "This routine has targets the calendar dose cannot represent.": "Tato rutina má cíle, které kalendářní dávka nedokáže vyjádřit.",

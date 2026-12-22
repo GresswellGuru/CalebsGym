@@ -1,5 +1,6 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "残りのトレーニングを調整",
   "Current focus": "現在の重点",
   "Link existing level routines": "既存のレベル別ルーティンをリンク",
   "This routine has targets the calendar dose cannot represent.": "このルーティンにはカレンダーの処方量で表せない目標があります。",

@@ -1,5 +1,6 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Sesuaikan sisa latihan",
   "Current focus": "Fokus saat ini",
   "Link existing level routines": "Tautkan rutinitas level yang ada",
   "This routine has targets the calendar dose cannot represent.": "Rutinitas ini memiliki target yang tidak dapat direpresentasikan oleh dosis kalender.",

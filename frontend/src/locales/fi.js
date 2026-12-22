@@ -1,5 +1,6 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Mukauta loppuharjoitusta",
   "Current focus": "Nykyinen painopiste",
   "Link existing level routines": "Yhdistä nykyiset tasorutiinit",
   "This routine has targets the calendar dose cannot represent.": "Rutiinissa on tavoitteita, joita kalenterin annos ei voi kuvata.",

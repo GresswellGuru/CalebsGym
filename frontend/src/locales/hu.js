@@ -1,5 +1,6 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Hátralévő edzés hozzáigazítása",
   "Current focus": "Jelenlegi fókusz",
   "Link existing level routines": "Meglévő szintrutinok összekapcsolása",
   "This routine has targets the calendar dose cannot represent.": "Ez a rutin olyan célokat tartalmaz, amelyeket a naptári adag nem tud ábrázolni.",

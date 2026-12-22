@@ -1,5 +1,6 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Adapter le reste de la séance",
   "Current focus": "Priorité actuelle",
   "Link existing level routines": "Associer les routines de niveau existantes",
   "This routine has targets the calendar dose cannot represent.": "Cette routine comporte des objectifs que la dose du calendrier ne peut pas représenter.",

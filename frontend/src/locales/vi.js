@@ -1,5 +1,6 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Adapt remaining workout": "Điều chỉnh phần tập còn lại",
   "Current focus": "Trọng tâm hiện tại",
   "Link existing level routines": "Liên kết các bài tập theo cấp độ hiện có",
   "This routine has targets the calendar dose cannot represent.": "Bài tập này có mục tiêu mà liều tập trên lịch không thể thể hiện.",

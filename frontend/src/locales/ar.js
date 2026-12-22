@@ -1,5 +1,6 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "تكييف ما تبقى من التمرين",
   "Current focus": "التركيز الحالي",
   "Link existing level routines": "ربط برامج المستويات الحالية",
   "This routine has targets the calendar dose cannot represent.": "تتضمن هذه الخطة أهدافًا لا تستطيع جرعة التقويم تمثيلها.",

@@ -1,5 +1,6 @@
 // Polish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Dostosuj pozostałą część treningu",
   "Current focus": "Aktualny cel",
   "Link existing level routines": "Połącz istniejące procedury poziomów",
   "This routine has targets the calendar dose cannot represent.": "Ta procedura zawiera cele, których dawka kalendarzowa nie może odwzorować.",

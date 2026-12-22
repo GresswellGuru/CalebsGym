@@ -1,5 +1,6 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "调整剩余训练",
   "Current focus": "当前重点",
   "Link existing level routines": "关联现有的等级训练计划",
   "This routine has targets the calendar dose cannot represent.": "此训练计划包含日历剂量无法表示的目标。",

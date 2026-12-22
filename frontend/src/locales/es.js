@@ -1,5 +1,6 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Adaptar el resto del entreno",
   "Current focus": "Enfoque actual",
   "Link existing level routines": "Vincular rutinas de nivel existentes",
   "This routine has targets the calendar dose cannot represent.": "Esta rutina tiene objetivos que la dosis del calendario no puede representar.",

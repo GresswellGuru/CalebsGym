@@ -1,5 +1,6 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Адаптировать оставшуюся тренировку",
   "Current focus": "Текущий приоритет",
   "Link existing level routines": "Связать существующие программы по уровням",
   "This routine has targets the calendar dose cannot represent.": "В этой программе есть цели, которые невозможно представить календарной дозой.",

@@ -1,6 +1,7 @@
 import { setLabel } from '../lib/history.ts'
 import { speedUnitOf } from '../lib/speed.js'
 import { useId, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { fmtChatTimestamp, todayISO, uid } from '../lib/format.ts'
@@ -19,6 +20,7 @@ import { PrescribedWorkStatus } from './PrescribedWorkStatus.jsx'
 import { Thumb } from './Media.jsx'
 import { Button, Segmented } from './ui.jsx'
 import { startPickerSheet } from './StartSheets.jsx'
+import { openWorkoutAdaptation } from './AdaptRemainingWorkout.jsx'
 
 const durationKey = 'gym_adaptive_minutes'
 const presets = [15, 30, 45, 60]
@@ -33,7 +35,7 @@ export function rememberedMinutes() {
 }
 
 function trainerAvailable(state, user) {
-  return !!user || !!state.fitnessCoachEvents?.length || state.routines.some(r => /\blevel\s*[123]\b/i.test(r.name))
+  return !!state.active || !!user || !!state.fitnessCoachEvents?.length || state.routines.some(r => /\blevel\s*[123]\b/i.test(r.name))
 }
 
 function prescriptionBlock({ conflicts, prescription, programme }, now) {
@@ -53,6 +55,7 @@ export function AdaptiveWorkoutDoor() {
 }
 
 export function DailyTrainer() {
+  const navigate = useNavigate()
   const state = useStore(s => s.S)
   const user = useStore(s => s.user)
   const [blocked, setBlocked] = useState(null)
@@ -68,7 +71,16 @@ export function DailyTrainer() {
   return <section className="card" aria-label={t('Daily trainer')}>
     <h2>{t('Daily trainer')}</h2>
     <p className="small muted">{recoverySummary(recovery)}</p>
-    {!state.active && <>
+    {state.active ? <>
+      <Button variant="primary" icon={state.active.editingWorkoutId ? 'pencil' : 'play'}
+        onClick={() => navigate('/workout')}>
+        {state.active.editingWorkoutId ? t('Edit') : t('Resume workout')}
+      </Button>
+      {!state.active.editingWorkoutId && state.active.coach && <Button size="sm" variant="ghost" icon="swap"
+        onClick={() => openWorkoutAdaptation(state.active.id)}>
+        {t('Adapt remaining workout')}
+      </Button>}
+    </> : <>
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
       {reason && <p role="status">{t(blockedMessage(reason))}</p>}
       {proposal.reduced && <p>{t('Prescription reduced for this check-in.')}</p>}
@@ -81,7 +93,7 @@ export function DailyTrainer() {
       </Button>}
     </>}
     <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Update recovery')}</Button>
-    {!state.active && goals.length > 0 && <p className="small muted">{t('Current focus')}: {goals[0].label || goals[0].name || goals[0].muscles?.join(', ') || t('Training goal')}</p>}
+    {goals.length > 0 && <p className="small muted">{t('Current focus')}: {goals[0].label || goals[0].name || goals[0].muscles?.join(', ') || t('Training goal')}</p>}
   </section>
 }
 

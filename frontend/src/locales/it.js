@@ -2,6 +2,7 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Adapt remaining workout": "Adatta il resto dell’allenamento",
   "Current focus": "Focus attuale",
   "Link existing level routines": "Collega le routine di livello esistenti",
   "This routine has targets the calendar dose cannot represent.": "Questa routine ha obiettivi che la dose del calendario non può rappresentare.",

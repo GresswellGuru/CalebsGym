@@ -4,6 +4,7 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Adapt remaining workout": "Adapte o restante do treino",
   "Current focus": "Foco atual",
   "Start adaptive workout": "Iniciar treino adaptativo",
   "Link existing level routines": "Vincular rotinas de nível existentes",

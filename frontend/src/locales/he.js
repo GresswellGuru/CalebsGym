@@ -1,5 +1,6 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "התאמת המשך האימון",
   "Current focus": "המיקוד הנוכחי",
   "Link existing level routines": "קישור תוכניות הרמות הקיימות",
   "This routine has targets the calendar dose cannot represent.": "לתוכנית זו יש יעדים שמינון לוח השנה אינו יכול לייצג.",

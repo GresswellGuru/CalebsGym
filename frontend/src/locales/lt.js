@@ -1,5 +1,6 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Pritaikyti likusią treniruotę",
   "Current focus": "Dabartinis dėmesys",
   "Link existing level routines": "Susieti esamas lygių rutinas",
   "This routine has targets the calendar dose cannot represent.": "Šios rutinos tikslų negalima išreikšti kalendoriaus doze.",

@@ -1,5 +1,6 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Адаптувати решту тренування",
   "Current focus": "Поточний пріоритет",
   "Link existing level routines": "Пов’язати наявні програми рівнів",
   "This routine has targets the calendar dose cannot represent.": "Ця програма містить цілі, яких календарна доза не може відобразити.",

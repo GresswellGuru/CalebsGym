@@ -1,5 +1,6 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "বাকি ওয়ার্কআউট মানিয়ে নিন",
   "Current focus": "বর্তমান মনোযোগ",
   "Link existing level routines": "বিদ্যমান লেভেল রুটিন যুক্ত করুন",
   "This routine has targets the calendar dose cannot represent.": "এই রুটিনের কিছু লক্ষ্য ক্যালেন্ডারের ডোজে প্রকাশ করা যায় না।",

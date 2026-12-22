@@ -1,5 +1,6 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Adapt remaining workout": "Anpassa resten av passet",
   "Current focus": "Aktuellt fokus",
   "Link existing level routines": "Länka befintliga nivåprogram",
   "This routine has targets the calendar dose cannot represent.": "Programmet har mål som kalenderdosen inte kan återge.",

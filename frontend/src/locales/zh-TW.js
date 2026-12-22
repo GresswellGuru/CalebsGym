@@ -1,4 +1,5 @@
 export default {
+  "Adapt remaining workout": "調整剩餘訓練",
   "Current focus": "目前重點",
   "Link existing level routines": "連結現有的等級訓練計畫",
   "This routine has targets the calendar dose cannot represent.": "這個訓練計畫含有行事曆劑量無法表示的目標。",
