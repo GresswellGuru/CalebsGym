@@ -2,6 +2,8 @@
 
 Status: approved 20 December 2026. T01 implemented and independently approved; T02, T03, T04, T07 and T08 integrated and verified; other ticket statuses are recorded below. IDs are stable local tracker keys. Each ticket owns a user-visible behaviour and can be reviewed independently. See [specification](intelligent-trainer-spec.md) for shared invariants and acceptance IDs, [audit](intelligent-trainer-audit.md) for evidence and [execution prompt](intelligent-trainer-execution.md) for the Herdr workflow.
 
+Daily Trainer simplification approved 22 December 2026: [DT01–DT05 local tickets](daily-trainer/README.md). These amend the daily user journey only; they do not replace T01–T12 or authorize release/deployment. Baseline: `1920b3bd5139fa69243c69d9e97ef7ec74c30776`.
+
 ## Order and integration rules
 
 Integrate T01 first, then T02 and T03. T02 and T03 can run concurrently from T01 with an agreed occurrence/evidence interface; integrate T02 before T04. T07 can proceed independently after T01; use separate worktrees and coordinate planner changes. T08 and T09 can proceed independently after T03 with agreed eligibility interface, avoiding concurrent edits to the same planner files. T05 follows T04 and T03; T06 follows T05. T10 integrates the daily experience after T04–T09. T11 verifies the entire cross-client journey after T10; T12 is the release gate. Worktree isolation does not remove dependency checks or integration regressions. Serialise edits to shared profile, planner and token contracts when they overlap.
