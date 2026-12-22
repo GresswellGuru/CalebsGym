@@ -3,7 +3,7 @@ import { speedUnitOf } from '../lib/speed.js'
 import { useId, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { todayISO, uid } from '../lib/format.ts'
+import { fmtChatTimestamp, todayISO, uid } from '../lib/format.ts'
 import { exerciseNameFor, t, tn } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.ts'
 import { isWarmupRow } from '../lib/workout-model.ts'
@@ -51,7 +51,7 @@ export function DailyTrainer() {
     recovery: readCoachProfile(state, now).recovery, unit: state.unit }
   return <section className="card" aria-label={t('Daily trainer')}>
     <h2>{t('Daily trainer')}</h2>
-    <p className="small muted">{['fresh', 'unassessed'].includes(recovery.status) ? recoverySummary(recovery) + ' · ' + t(recovery.status === 'fresh' ? 'Recovery check-in current' : 'recovery needs review') : t('Recovery check-in needed') + ' · ' + t(recoveryLabels[recovery.status] || '')}</p>
+    <p className="small muted">{recoverySummary(recovery)}</p>
     {!state.active && <>
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
       {(blocked || proposal.reason) && <p role="status">{t(blockedMessage(blocked || proposal.reason))}</p>}
@@ -76,26 +76,38 @@ function blockedMessage(reason) {
     case 'invalid-rehab-prescription': return 'Ask your clinician to review the rehabilitation timing or dependencies.'
     case 'preview-changed': return 'The prescription or workout inputs changed. Generate a new preview before starting.'
     case 'no-approved-deficit': return 'No approved exercise matches an outstanding goal.'
+    case 'check-in-save': return 'Could not save'
     case 'check-in-time': return 'A newer check-in is already recorded. Check the device time and reopen this sheet.'
     default: return 'No eligible workout fits right now. Check your recovery, equipment, or available time.'
   }
 }
 
-function recoverySummary(recovery) {
-  return (recovery.observation.pain == null ? t('Some recovery information is unknown.') : t('Pain {0}/10', recovery.observation.pain)) + ' · ' + t('Swelling: {0}', t(swellingLabels[recovery.observation.swelling]))
-}
-
 const recoveryLabels = {
-  unassessed: 'recovery needs review',
+  fresh: 'Recovery check-in current', unassessed: 'Check-in freshness needs clinician confirmation.',
   missing: 'No recovery check-in yet.', unknown: 'Some recovery information is unknown.',
   stale: 'The previous check-in is out of date.', conflict: 'Check-ins disagree. Record a new observation.',
+}
+
+function recoverySummary(recovery) {
+  const status = t(recoveryLabels[recovery.status] || '')
+  if (!recovery.observation) return t('Recovery check-in needed') + ' · ' + status
+  const { pain, swelling } = recovery.observation
+  const symptoms = pain == null ? t('Some recovery information is unknown.') : t('Pain {0}/10', pain)
+  return [t('Saved'), Number.isFinite(recovery.at) ? fmtChatTimestamp(recovery.at) : null,
+    symptoms, t('Swelling: {0}', t(swellingLabels[swelling] || 'Unknown')),
+    ['stale', 'unknown'].includes(recovery.status) ? t('Recovery check-in needed') : null, status].filter(Boolean).join(' · ')
+}
+
+function recoveryDraft(recovery, prefill = false) {
+  const observation = prefill && ['fresh', 'unassessed'].includes(recovery.status) ? recovery.observation : null
+  return { pain: observation?.pain == null ? '' : String(observation.pain), swelling: observation?.swelling || 'unknown' }
 }
 
 function AdaptiveWorkout({ close, editRecovery = false }) {
   const timeLabel = useId()
   const state = useStore(s => s.S)
   const { recovery, prescription, prescriptionRevisions, conflicts } = readCoachProfile(state, Date.now())
-  const [draft, setDraft] = useState(() => ['fresh', 'unassessed'].includes(recovery.status) && !editRecovery ? null : { pain: '', swelling: 'unknown' })
+  const [draft, setDraft] = useState(() => ['fresh', 'unassessed'].includes(recovery.status) && !editRecovery ? null : recoveryDraft(recovery, editRecovery))
   const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
   const [unavailable, setUnavailable] = useState([])
@@ -109,28 +121,29 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
   const [programme, setProgramme] = useState(null)
   const [activity, setActivity] = useState(null)
   const change = fn => { fn(); setPreview(null); setBlocked(null); setRehab(null); setProgramme(null); setActivity(null) }
-  const edit = () => change(() => setDraft({ pain: '', swelling: 'unknown' }))
+  const edit = () => change(() => setDraft(recoveryDraft(recovery, editRecovery)))
+
+  const saveRecovery = () => {
+    if (!draft) return true
+    const at = Date.now(), id = uid()
+    const value = { pain: draft.pain === '' ? null : Number(draft.pain), swelling: draft.swelling }
+    try {
+      useStore.getState().update(s => recordCoachEvent(s, { kind: 'checkIn', id, at, value }))
+      if (!useStore.getState().S.fitnessCoachEvents?.some(event => event.id === id)) throw new Error('Check-in was not saved')
+    } catch (error) {
+      setPreview(null)
+      setBlocked(error.message === 'Check-in must be newer than the latest observation' ? 'check-in-time' : 'check-in-save')
+      setRehab(null)
+      setActivity(null)
+      return false
+    }
+    change(() => setDraft(null))
+    return true
+  }
 
   const generate = () => {
-    if (!validMinutes(Number(minutes))) return
-    const store = useStore.getState()
-    let now = Date.now()
-    if (draft) {
-      const at = now, id = uid()
-      const value = { pain: draft.pain === '' ? null : Number(draft.pain), swelling: draft.swelling }
-      try {
-        store.update(s => recordCoachEvent(s, { kind: 'checkIn', id, at, value }))
-        if (!useStore.getState().S.fitnessCoachEvents?.some(event => event.id === id)) throw new Error('Check-in was not saved')
-      } catch {
-        setPreview(null)
-        setBlocked('check-in-time')
-        setRehab(null)
-        setActivity(null)
-        return
-      }
-      setDraft(null)
-      now = Date.now()
-    }
+    if (!validMinutes(Number(minutes)) || !saveRecovery()) return
+    const now = Date.now()
     try { localStorage.setItem(durationKey, minutes) } catch { /* optional preference */ }
     const day = todayISO()
     const proposal = planFromProfile(useStore.getState().S, { minutes: Number(minutes), now, day, unavailable })
@@ -142,15 +155,14 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
   }
 
   return <div className="sb" data-adaptive-workout>
-    <h3>Adaptive workout</h3>
-    {draft ? <CoachRecoveryFields value={draft} onChange={value => change(() => setDraft(value))}>
-      {recovery.status !== 'fresh' && <p className="small muted" style={{ margin: 0 }}>{t(recoveryLabels[recovery.status])}</p>}
-    </CoachRecoveryFields> : <div className="row between">
-      <span className="small muted">{['fresh', 'unassessed'].includes(recovery.status)
-        ? recoverySummary(recovery) + (recovery.status === 'unassessed' ? ' · ' + t(recoveryLabels.unassessed) : '')
-        : t(recoveryLabels[recovery.status])}</span>
-      <Button size="sm" variant="ghost" onClick={edit}>Update check-in</Button>
-    </div>}
+    <h3>{t(editRecovery ? 'Review recovery' : 'Adaptive workout')}</h3>
+    <p className="small muted" role="status">{recoverySummary(recovery)}</p>
+    {draft ? <>
+      <CoachRecoveryFields value={draft} onChange={value => change(() => setDraft(value))} />
+      <Button variant={editRecovery ? 'primary' : 'ghost'} onClick={saveRecovery}>{t('Save')}</Button>
+    </> : <Button size="sm" variant="ghost" onClick={edit}>Update check-in</Button>}
+    {editRecovery && blocked && <div className="sb-note small" role="status">{t(blockedMessage(blocked))}</div>}
+    {!editRecovery && <>
     <div style={{ marginTop: 12 }}>
       <div id={timeLabel} className="small muted" style={{ marginBottom: 4 }}>Available time</div>
       <Segmented ariaLabelledby={timeLabel} value={custom ? 'custom' : minutes} onChange={value => change(() => {
@@ -163,7 +175,7 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
           value={minutes} onChange={e => change(() => setMinutes(e.target.value))} />
       </label>}
     </div>
-    {blocked && <div className="sb-note small" role="status">{blockedMessage(blocked)}</div>}
+    {blocked && <div className="sb-note small" role="status">{t(blockedMessage(blocked))}</div>}
     {blocked === 'prescription-conflict' && <details className="small" style={{ marginTop: 8 }}>
       <summary>Review prescription revisions</summary>
       <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>
@@ -208,5 +220,6 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
       })}>{t('Start workout')}</Button>
         : <Button variant="primary" disabled={!validMinutes(Number(minutes))} onClick={generate}>Generate workout</Button>}
     </div>
+    </>}
   </div>
 }

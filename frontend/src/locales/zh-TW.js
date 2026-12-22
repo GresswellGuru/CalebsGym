@@ -1,4 +1,8 @@
 export default {
+  "Link existing level routines": "連結現有的等級訓練計畫",
+  "This routine has targets the calendar dose cannot represent.": "這個訓練計畫含有行事曆劑量無法表示的目標。",
+  "Current clinical exercise approvals are required before activating linked routines.": "啟用連結的訓練計畫前，必須取得有效的臨床運動核准。",
+  "Check-in freshness needs clinician confirmation.": "復原評估的有效期間需要醫療專業人員確認。",
   " \u00b7 Reported {0}": " · 已回報 {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} 工作組",
   " \u00b7 {0} min recorded": " · 已記錄 {0} 分鐘",

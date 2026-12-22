@@ -1,5 +1,9 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "既存のレベル別ルーティンをリンク",
+  "This routine has targets the calendar dose cannot represent.": "このルーティンにはカレンダーの処方量で表せない目標があります。",
+  "Current clinical exercise approvals are required before activating linked routines.": "リンクしたルーティンを有効にするには、各運動について有効な臨床的承認が必要です。",
+  "Check-in freshness needs clinician confirmation.": "チェックインの有効期間は担当の医療専門職による確認が必要です。",
   " \u00b7 Reported {0}": " · 報告済み {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} ワーキングセット",
   " \u00b7 {0} min recorded": " · {0} 分記録済み",

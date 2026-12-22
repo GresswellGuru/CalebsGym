@@ -4,6 +4,10 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Link existing level routines": "Vincular rotinas de nível existentes",
+  "This routine has targets the calendar dose cannot represent.": "Esta rotina tem metas que a dose do calendário não consegue representar.",
+  "Current clinical exercise approvals are required before activating linked routines.": "São necessárias autorizações clínicas válidas para os exercícios antes de ativar as rotinas vinculadas.",
+  "Check-in freshness needs clinician confirmation.": "O profissional de saúde deve confirmar por quanto tempo a avaliação de recuperação é válida.",
   " · {0} min recorded": " · {0} min registrados",
   "Check-ins disagree. Record a new observation.": "As avaliações são contraditórias. Registre uma nova observação.",
   " (earlier revision recorded today; review before repeating)": " (versão anterior registrada hoje; revise antes de repetir)",

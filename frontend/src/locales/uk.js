@@ -1,5 +1,9 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Пов’язати наявні програми рівнів",
+  "This routine has targets the calendar dose cannot represent.": "Ця програма містить цілі, яких календарна доза не може відобразити.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Перед активацією пов’язаних програм потрібні чинні клінічні дозволи на вправи.",
+  "Check-in freshness needs clinician confirmation.": "Медичний фахівець має підтвердити, скільки часу оцінка відновлення залишається актуальною.",
   " \u00b7 Reported {0}": " · Повідомлено {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} робочих підходів",
   " \u00b7 {0} min recorded": " · записано {0} хв",

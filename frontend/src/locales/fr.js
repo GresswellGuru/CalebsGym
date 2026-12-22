@@ -1,5 +1,9 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Associer les routines de niveau existantes",
+  "This routine has targets the calendar dose cannot represent.": "Cette routine comporte des objectifs que la dose du calendrier ne peut pas représenter.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Des autorisations cliniques en cours de validité sont nécessaires pour les exercices avant d’activer les routines associées.",
+  "Check-in freshness needs clinician confirmation.": "Le professionnel de santé doit confirmer la durée de validité de l’évaluation.",
   " \u00b7 Reported {0}": " · Déclaré {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} séries de travail",
   " \u00b7 {0} min recorded": " · {0} min enregistrées",

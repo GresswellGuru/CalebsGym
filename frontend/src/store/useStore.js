@@ -784,7 +784,9 @@ export const useStore = create((set, get) => {
     // A copy that replaces the last one wholesale and keeps an older stamp — adopted from the
     // server — goes to the file at once. Until it does, the file holds the copy it replaced,
     // which looks newer, and a start in between would take that one back (restoreFromMirror).
-    if (MOBILE) nativePersist(!stamp || workoutMoved || entryDeleted)
+    // An immutable coaching observation can affect safety before the next workout.
+    const coachingChanged = S.fitnessCoachEvents !== prev?.fitnessCoachEvents
+    if (MOBILE) nativePersist(!stamp || workoutMoved || entryDeleted || coachingChanged)
     if (push && get().user) {
       // Before boot has pulled, the copy in hand may be older than the server's: a push now
       // would carry it with a stale (or no) baseRev. It waits for finishBoot.

@@ -1,5 +1,9 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Tautkan rutinitas level yang ada",
+  "This routine has targets the calendar dose cannot represent.": "Rutinitas ini memiliki target yang tidak dapat direpresentasikan oleh dosis kalender.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Persetujuan klinis latihan yang masih berlaku diperlukan sebelum mengaktifkan rutinitas tertaut.",
+  "Check-in freshness needs clinician confirmation.": "Tenaga kesehatan perlu mengonfirmasi masa berlaku penilaian pemulihan.",
   " \u00b7 Reported {0}": " · Dilaporkan {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} set kerja",
   " \u00b7 {0} min recorded": " · {0} menit tercatat",

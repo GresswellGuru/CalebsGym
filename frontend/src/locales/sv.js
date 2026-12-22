@@ -1,5 +1,9 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Länka befintliga nivåprogram",
+  "This routine has targets the calendar dose cannot represent.": "Programmet har mål som kalenderdosen inte kan återge.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Aktuella kliniska träningsgodkännanden krävs innan länkade program aktiveras.",
+  "Check-in freshness needs clinician confirmation.": "Vårdpersonalen behöver bekräfta hur länge återhämtningsbedömningen är aktuell.",
   " \u00b7 Reported {0}": " · Rapporterat {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} arbetsset",
   " \u00b7 {0} min recorded": " · {0} min registrerade",

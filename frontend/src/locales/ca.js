@@ -1,5 +1,9 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Enllaça les rutines de nivell existents",
+  "This routine has targets the calendar dose cannot represent.": "Aquesta rutina té objectius que la dosi del calendari no pot representar.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Calen autoritzacions clíniques vigents dels exercicis abans d’activar les rutines enllaçades.",
+  "Check-in freshness needs clinician confirmation.": "El professional sanitari ha de confirmar la vigència de la valoració.",
   " \u00b7 Reported {0}": " · Informat {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} sèries de treball",
   " \u00b7 {0} min recorded": " · {0} min registrats",

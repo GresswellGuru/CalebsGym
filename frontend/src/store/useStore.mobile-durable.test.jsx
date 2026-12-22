@@ -458,7 +458,8 @@ it('restores and merges recovery saved offline even without a prescription', { t
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   try {
     phone.getState().update(s => recordCoachEvent(s, { id: 'new-observation', kind: 'checkIn', at, value: { pain: 3, swelling: 'less' } }))
-    await phone.getState().saveNow()
+    await tick() // the saved observation must reach the mirror without the usual debounce
+    expect(readFile('opengym-state.json').fitnessCoachEvents.some(event => event.id === 'new-observation')).toBe(true)
     localStorage.clear()
     const restored = await freshStore()
     await restored.getState().boot()

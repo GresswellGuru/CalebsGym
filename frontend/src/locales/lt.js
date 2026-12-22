@@ -1,5 +1,9 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Susieti esamas lygių rutinas",
+  "This routine has targets the calendar dose cannot represent.": "Šios rutinos tikslų negalima išreikšti kalendoriaus doze.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Prieš aktyvinant susietas rutinas reikia galiojančių klinikinių pratimų patvirtinimų.",
+  "Check-in freshness needs clinician confirmation.": "Sveikatos priežiūros specialistas turi patvirtinti, kiek laiko galioja atsigavimo įvertinimas.",
   " \u00b7 Reported {0}": " · Pranešta {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} darbo serijų",
   " \u00b7 {0} min recorded": " · užregistruota {0} min.",

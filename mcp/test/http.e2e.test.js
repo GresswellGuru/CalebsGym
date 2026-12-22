@@ -22,7 +22,7 @@ const HAVE_API = fs.existsSync(path.join(API, 'node_modules', '@simplewebauthn',
 if (!HAVE_API && process.env.CI) throw new Error('api/node_modules is missing: run `npm ci` in api/ before the MCP tests in CI')
 
 const SECRET = crypto.randomBytes(32).toString('hex')
-const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar', QUALITY = 'u_http_quality', TRANSITION = 'u_http_transition', APPROVAL = 'u_http_approval', FORTNIGHT = 'u_http_fortnight'
+const A = 'u_http_a', B = 'u_http_b', HQ = 'u_http_hq', DOT = 'u_http_dot', REHAB = 'u_http_rehab', ACTIVITY = 'u_http_activity', CALENDAR = 'u_http_calendar', QUALITY = 'u_http_quality', TRANSITION = 'u_http_transition', APPROVAL = 'u_http_approval', FORTNIGHT = 'u_http_fortnight', RECOVERY = 'u_http_recovery'
 const cookie = (uid, sv = 0) => {
   const payload = `${uid}:${Date.now() + 86400000}:${sv}:c`
   return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url')
@@ -60,11 +60,16 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-mcp-http-'))
     fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 })
-    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR, QUALITY, TRANSITION, APPROVAL, FORTNIGHT].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [A, B, HQ, DOT, REHAB, ACTIVITY, CALENDAR, QUALITY, TRANSITION, APPROVAL, FORTNIGHT, RECOVERY].map(id => ({ id, name: id, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }))
     fs.writeFileSync(path.join(dataDir, `state-${A}.json`), JSON.stringify(DOC('Ana')))
     fs.writeFileSync(path.join(dataDir, `state-${B}.json`), JSON.stringify(DOC('Bo')))
     fs.writeFileSync(path.join(dataDir, `state-${HQ}.json`), JSON.stringify(DOC('Synthetic HQ')))
     fs.writeFileSync(path.join(dataDir, `state-${DOT}.json`), JSON.stringify(DOC('Synthetic Dot')))
+    const recovery = DOC('Synthetic recovery')
+    recordCoachEvent(recovery, { kind: 'goals', id: 'recovery-goals', at: 1000, value: [] })
+    recordCoachEvent(recovery, { kind: 'checkIn', id: 'old-observation', at: 1000, value: { pain: 2, swelling: 'same' } })
+    fs.writeFileSync(path.join(dataDir, `state-${RECOVERY}.json`), JSON.stringify(recovery))
+
     const quality = { ...DOC('Synthetic opportunity'), workouts: [] }
     const now = Date.now()
     recordCoachEvent(quality, { kind: 'prescription', id: 'quality-rules', at: now - 1000, value: {
@@ -144,6 +149,35 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     mcpUrl = `http://127.0.0.1:${mcp.address().port}/mcp`
   }, 30000)
   afterAll(() => { child?.kill('SIGKILL'); mcp?.close(); fs.rmSync(dataDir, { recursive: true, force: true }) })
+
+  test('reconciles a native recovery observation without a prescription and reports the same clinical hold', async () => {
+    const reader = await connect((await makeToken(RECOVERY, { fitness: 'view' })).token)
+    const headers = { Cookie: cookie(RECOVERY), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }
+    const get = async () => (await (await fetch(apiBase + '/api/data', { headers })).json()).state
+    const put = state => fetch(apiBase + '/api/data', { method: 'PUT', headers,
+      body: JSON.stringify({ state, baseRev: state._rev, baseWid: state._wid, trainerSync: true, stamped: true }) })
+    try {
+      const local = await get()
+      const remote = await get()
+      const day = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+      const at = Date.parse(day + 'T00:01:00+11:00')
+      recordCoachEvent(local, { kind: 'checkIn', id: 'offline-observation', at, value: { pain: 3, swelling: 'less' } })
+      recordCoachEvent(remote, { kind: 'personalGoals', id: 'concurrent-goal', at, value: [] })
+      expect((await put(remote)).status).toBe(200)
+      expect((await put(local)).status).toBe(409)
+      const latest = await get()
+      const merged = mergeStates(latest, local)
+      merged._rev = latest._rev; merged._wid = latest._wid
+      expect((await put(merged)).status).toBe(200)
+      const synced = await get()
+      const after = await call(reader, 'fitness_summary', { day, minutes: 60 })
+      expect(after.today.recovery).toEqual({ status: 'unassessed', at, observation: { pain: 3, swelling: 'less' } })
+      expect(after.today.workout).toMatchObject({ reason: 'approval-unavailable', entries: [] })
+      expect(after.today).toEqual(JSON.parse(JSON.stringify(todaySnapshot(synced, { now: after.serverTime, day, minutes: 60 }))))
+      expect(after.freshness.deviceEvidence).toBe('unknown')
+      expect(synced.fitnessCoachEvents.some(event => event.id === 'concurrent-goal')).toBe(true)
+    } finally { await reader.close() }
+  })
 
   test('recommends a persisted qualitative opportunity through the scoped reader', async () => {
     const reader = await connect((await makeToken(QUALITY, { fitness: 'view' })).token)

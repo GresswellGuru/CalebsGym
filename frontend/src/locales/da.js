@@ -1,6 +1,10 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Link existing level routines": "Forbind eksisterende niveaurutiner",
+  "This routine has targets the calendar dose cannot represent.": "Rutinen har mål, som kalenderdosen ikke kan repræsentere.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Aktuelle kliniske godkendelser af øvelserne kræves, før de forbundne rutiner aktiveres.",
+  "Check-in freshness needs clinician confirmation.": "Behandleren skal bekræfte, hvor længe restitutionsvurderingen er gældende.",
   " \u00b7 Reported {0}": " · Rapporteret {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} arbejdssæt",
   " \u00b7 {0} min recorded": " · {0} min registreret",

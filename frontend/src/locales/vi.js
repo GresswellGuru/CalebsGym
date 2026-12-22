@@ -1,5 +1,9 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Link existing level routines": "Liên kết các bài tập theo cấp độ hiện có",
+  "This routine has targets the calendar dose cannot represent.": "Bài tập này có mục tiêu mà liều tập trên lịch không thể thể hiện.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Cần có phê duyệt lâm sàng còn hiệu lực cho các bài tập trước khi kích hoạt các chương trình được liên kết.",
+  "Check-in freshness needs clinician confirmation.": "Chuyên gia y tế cần xác nhận thời hạn hiệu lực của đánh giá phục hồi.",
   " \u00b7 Reported {0}": " · Đã báo cáo {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} hiệp tập chính",
   " \u00b7 {0} min recorded": " · đã ghi {0} phút",

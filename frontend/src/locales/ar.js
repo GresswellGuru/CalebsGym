@@ -1,5 +1,9 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "ربط برامج المستويات الحالية",
+  "This routine has targets the calendar dose cannot represent.": "تتضمن هذه الخطة أهدافًا لا تستطيع جرعة التقويم تمثيلها.",
+  "Current clinical exercise approvals are required before activating linked routines.": "يلزم الحصول على موافقات سريرية سارية للتمارين قبل تفعيل البرامج المرتبطة.",
+  "Check-in freshness needs clinician confirmation.": "يجب أن يؤكد المختص السريري مدة صلاحية تقييم التعافي.",
   " \u00b7 Reported {0}": " · مُبلغ عنه {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} مجموعات العمل",
   " \u00b7 {0} min recorded": " · تم تسجيل {0} دقيقة",

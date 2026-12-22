@@ -1,5 +1,9 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "मौजूदा स्तर रूटीन जोड़ें",
+  "This routine has targets the calendar dose cannot represent.": "इस रूटीन के कुछ लक्ष्य कैलेंडर की निर्धारित मात्रा में व्यक्त नहीं हो सकते।",
+  "Current clinical exercise approvals are required before activating linked routines.": "जुड़े रूटीन सक्रिय करने से पहले व्यायाम की वर्तमान चिकित्सकीय मंजूरी आवश्यक है।",
+  "Check-in freshness needs clinician confirmation.": "चेक-इन कितने समय तक मान्य है, इसकी पुष्टि चिकित्सक को करनी होगी।",
   " \u00b7 Reported {0}": " · रिपोर्ट किया गया {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} कार्य सेट",
   " \u00b7 {0} min recorded": " · {0} मिनट दर्ज",

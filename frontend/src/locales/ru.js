@@ -1,5 +1,9 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Связать существующие программы по уровням",
+  "This routine has targets the calendar dose cannot represent.": "В этой программе есть цели, которые невозможно представить календарной дозой.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Для активации связанных программ требуется действующее клиническое разрешение на упражнения.",
+  "Check-in freshness needs clinician confirmation.": "Лечащий специалист должен подтвердить срок актуальности оценки восстановления.",
   " \u00b7 Reported {0}": " · Сообщено {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} рабочих подходов",
   " \u00b7 {0} min recorded": " · записано {0} мин",

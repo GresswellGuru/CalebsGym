@@ -1,5 +1,9 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Yhdistä nykyiset tasorutiinit",
+  "This routine has targets the calendar dose cannot represent.": "Rutiinissa on tavoitteita, joita kalenterin annos ei voi kuvata.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Yhdistettyjen rutiinien aktivointi edellyttää voimassa olevia kliinisiä harjoitehyväksyntöjä.",
+  "Check-in freshness needs clinician confirmation.": "Hoitavan ammattilaisen on vahvistettava palautumisarvion voimassaoloaika.",
   " \u00b7 Reported {0}": " · Ilmoitettu {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} työsarjaa",
   " \u00b7 {0} min recorded": " · {0} min kirjattu",

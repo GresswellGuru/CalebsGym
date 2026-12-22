@@ -2,6 +2,10 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Link existing level routines": "Collega le routine di livello esistenti",
+  "This routine has targets the calendar dose cannot represent.": "Questa routine ha obiettivi che la dose del calendario non può rappresentare.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Prima di attivare le routine collegate servono autorizzazioni cliniche valide per gli esercizi.",
+  "Check-in freshness needs clinician confirmation.": "Il professionista sanitario deve confermare la durata di validità della valutazione.",
   " \u00b7 Reported {0}": " · Segnalato {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} serie di lavoro",
   " \u00b7 {0} min recorded": " · {0} min registrati",

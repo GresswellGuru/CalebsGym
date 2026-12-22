@@ -1,5 +1,9 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Meglévő szintrutinok összekapcsolása",
+  "This routine has targets the calendar dose cannot represent.": "Ez a rutin olyan célokat tartalmaz, amelyeket a naptári adag nem tud ábrázolni.",
+  "Current clinical exercise approvals are required before activating linked routines.": "A kapcsolt rutinok aktiválásához érvényes klinikai gyakorlatengedélyek szükségesek.",
+  "Check-in freshness needs clinician confirmation.": "A regenerációs felmérés érvényességi idejét az egészségügyi szakembernek kell megerősítenie.",
   " \u00b7 Reported {0}": " · Jelentett: {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} munkasorozat",
   " \u00b7 {0} min recorded": " · {0} perc rögzítve",

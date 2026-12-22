@@ -1,5 +1,9 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "קישור תוכניות הרמות הקיימות",
+  "This routine has targets the calendar dose cannot represent.": "לתוכנית זו יש יעדים שמינון לוח השנה אינו יכול לייצג.",
+  "Current clinical exercise approvals are required before activating linked routines.": "נדרשים אישורים קליניים תקפים לתרגילים לפני הפעלת התוכניות המקושרות.",
+  "Check-in freshness needs clinician confirmation.": "משך התוקף של הערכת ההתאוששות דורש אישור של המטפל.",
   " \u00b7 Reported {0}": " · דווח {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} סטים של עבודה",
   " \u00b7 {0} min recorded": " · {0} דקות נרשמו",

@@ -1,5 +1,9 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Link existing level routines": "پیوند برنامه‌های سطح‌بندی‌شده موجود",
+  "This routine has targets the calendar dose cannot represent.": "این برنامه اهدافی دارد که دوز تقویم نمی‌تواند نمایش دهد.",
+  "Current clinical exercise approvals are required before activating linked routines.": "پیش از فعال‌سازی برنامه‌های پیوندی، تأیید بالینی معتبر تمرین‌ها لازم است.",
+  "Check-in freshness needs clinician confirmation.": "مدت اعتبار ارزیابی بهبودی نیاز به تأیید متخصص درمان دارد.",
   " \u00b7 Reported {0}": " · گزارش شده {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} ست کاری",
   " \u00b7 {0} min recorded": " · {0} دقیقه ثبت شده",

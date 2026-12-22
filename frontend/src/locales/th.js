@@ -1,5 +1,9 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "เชื่อมโยงชุดฝึกตามระดับที่มีอยู่",
+  "This routine has targets the calendar dose cannot represent.": "ชุดฝึกนี้มีเป้าหมายที่ปริมาณการฝึกในปฏิทินไม่สามารถแสดงได้",
+  "Current clinical exercise approvals are required before activating linked routines.": "ต้องมีการอนุมัติการออกกำลังกายทางคลินิกที่ยังมีผลก่อนเปิดใช้งานชุดฝึกที่เชื่อมโยง",
+  "Check-in freshness needs clinician confirmation.": "ผู้ดูแลทางการแพทย์ต้องยืนยันว่าการประเมินการฟื้นตัวมีระยะเวลาใช้ได้เท่าใด",
   " \u00b7 Reported {0}": " · รายงาน {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} เซตการฝึก",
   " \u00b7 {0} min recorded": " · บันทึก {0} นาที",

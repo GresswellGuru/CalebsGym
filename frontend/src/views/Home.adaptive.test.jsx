@@ -127,6 +127,53 @@ it('updates recovery in place and discards a preview invalidated before launch',
   expect(button('Start workout')).toBeTruthy()
 })
 
+it('saves recovery independently from Review recovery and reads it back after reopening', () => {
+  seed({ check: false })
+  useStore.getState().update(s => {
+    s.fitnessCoachEvents = s.fitnessCoachEvents.filter(e => e.kind !== 'prescription')
+    observation(s, Date.now() - 86400000)
+  })
+  mount()
+  click('Review recovery')
+  expect(button('Generate workout')).toBeUndefined()
+  choose('Pain (0–10)', '3')
+  choose('Swelling', 'less')
+  click('Save')
+  expect(host.textContent).toContain('Saved')
+  expect(host.textContent).toContain('Pain 3/10')
+  expect(host.textContent).toContain('No current prescription is available.')
+  expect(useStore.getState().S.active).toBeNull()
+  act(() => useUI.getState().closeAll())
+  click('Review recovery')
+  expect(host.textContent).toContain('Pain 3/10')
+  expect(button('Generate workout')).toBeUndefined()
+  expect(host.querySelector('select[aria-label="Pain (0–10)"]').value).toBe('3')
+})
+
+it('saves recovery in Adaptive workout even when the workout duration is invalid', () => {
+  seed({ check: false })
+  useStore.getState().update(s => { s.fitnessCoachEvents = s.fitnessCoachEvents.filter(e => e.kind !== 'prescription') })
+  mount()
+  click('Adaptive workout')
+  choose('Pain (0–10)', '4')
+  choose('Swelling', 'same')
+  click('Custom')
+  const input = host.querySelector('[data-adaptive-workout] input[type="number"]')
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '0')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(button('Generate workout').disabled).toBe(true)
+  click('Save')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).toContain('Pain 4/10')
+  expect(host.textContent).toContain('Check-in freshness needs clinician confirmation.')
+  expect(button('Start workout')).toBeUndefined()
+  act(() => useUI.getState().closeAll())
+  click('Adaptive workout')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).toContain('Pain 4/10')
+  expect(useStore.getState().S.active).toBeNull()
+})
+
 it('retains a new recovery check-in without claiming freshness or starting an unprescribed workout', () => {
   seed({ check: false })
   useStore.getState().update(s => {
@@ -423,6 +470,42 @@ it('imports the Android acceptance backup and launches its protected workout off
   expect(fetch).not.toHaveBeenCalled()
 })
 
+it('prepares held level links from existing routines and preserves their original targets until clinician confirmation', () => {
+  seed({ check: false })
+  const routines = [
+    { id: 'existing-1', name: 'Level 1 synthetic', prog: 'off', note: 'Synthetic routine note', ex: [{ id: '0025', sets: 2, reps: 7, weight: 12, mode: 'reps' }] },
+    { id: 'existing-2', name: 'Level 2 synthetic', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 6, weight: 10, mode: 'reps', repHold: 4, side: true }] },
+    { id: 'existing-3', name: 'Level 3 synthetic', prog: 'off', ex: [{ id: '0025', sets: 3, reps: 8, weight: 20, mode: 'reps' }] },
+  ]
+  useStore.getState().update(s => {
+    s.fitnessCoachEvents = s.fitnessCoachEvents.filter(e => e.kind !== 'prescription')
+    s.routines = structuredClone(routines)
+  })
+  act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  mount()
+  click('Set rehabilitation programme')
+  click('Link existing level routines')
+  const fields = label => [...host.querySelectorAll('label')].filter(el => el.firstChild?.textContent.trim() === label || el.textContent.trim() === label).map(el => el.querySelector('input,select'))
+  expect(fields('Routine or activity').map(el => el.value)).toEqual(routines.map(r => r.id))
+  expect(fields('Cadence').map(el => el.value)).toEqual(['', '', ''])
+  expect(fields('Independent anchor').map(el => el.value)).toEqual(['', '', ''])
+  expect(fields('Active stage').every(el => !el.checked)).toBe(true)
+  expect(fields('Dose confirmed').every(el => !el.checked)).toBe(true)
+  expect(fields('Dose confirmed')[1].disabled).toBe(true)
+  act(() => fields('Dose confirmed')[0].click())
+  expect(fields('Work rows')[0].value).toBe('2')
+  expect(fields('Reps')[0].value).toBe('7')
+  expect(fields('Load (kg)')[0].value).toBe('12')
+  expect(host.textContent).toContain('Current clinical exercise approvals are required before activating linked routines.')
+  expect(host.textContent).toContain('Synthetic routine note')
+  expect(host.textContent).toContain('hold 4 s')
+  click('Preview programme')
+  expect(button('Confirm programme')).toBeUndefined()
+  expect(useStore.getState().S.fitnessCoachEvents.some(e => e.kind === 'prescription')).toBe(false)
+  expect(useStore.getState().S.routines.map(r => ({ id: r.id, ex: r.ex }))).toEqual(routines.map(r => ({ id: r.id, ex: r.ex })))
+})
+
 it('signed-in owner can preview and confirm a held programme from Home', () => {
   seed()
   act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
@@ -462,6 +545,30 @@ it('signed-in owner can preview and confirm a held programme from Home', () => {
   const revised = useStore.getState().S.fitnessCoachEvents.find(e => e.value?.programme?.stages[0].label === 'Synthetic Stage revised')
   expect(revised.parents).toEqual([programme.id])
   expect(revised.value.programme.activationId).toBe(programme.value.programme.activationId)
+})
+
+it('preserves an unknown prior clinical approval window when revising a held programme', () => {
+  seed({ check: false })
+  useStore.getState().update(s => {
+    s.fitnessCoachEvents = s.fitnessCoachEvents.filter(event => event.kind !== 'prescription')
+    recordCoachEvent(s, { kind: 'prescription', id: 'first-held', at: Date.now(), value: {
+      exercises: {}, validUntil: Date.parse('2099-01-01T00:00:00Z'), maxCheckInAgeMs: 60000,
+      priorLimits: {}, priorValidUntil: null, priorMaxCheckInAgeMs: null,
+      programme: { source: 'Synthetic source', timeZone: 'Australia/Melbourne', effectiveOn: '2026-01-01',
+        activeStage: 'one', activationId: 'first', hold: true, stages: [{ id: 'one', label: 'Synthetic held stage',
+          blocks: [{ id: 'cycle', label: 'Synthetic cycle', cadence: 'daily', anchor: '2026-01-01', sport: 'cycling', dose: null }] }] },
+    } })
+  })
+  act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  mount()
+  click('Review rehabilitation programme')
+  click('Preview programme')
+  click('Confirm programme')
+  const revision = useStore.getState().S.fitnessCoachEvents.find(event => event.parents?.includes('first-held'))
+  expect(revision.value.priorValidUntil).toBeNull()
+  expect(revision.value.priorMaxCheckInAgeMs).toBeNull()
+  expect(revision.value.programme.hold).toBe(true)
 })
 
 it('updates the initial preview when travel equipment changes and retains restrictions at launch', () => {

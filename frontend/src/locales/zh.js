@@ -1,5 +1,9 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "关联现有的等级训练计划",
+  "This routine has targets the calendar dose cannot represent.": "此训练计划包含日历剂量无法表示的目标。",
+  "Current clinical exercise approvals are required before activating linked routines.": "启用关联的训练计划前，必须获得有效的临床运动批准。",
+  "Check-in freshness needs clinician confirmation.": "恢复评估的有效期需要医疗专业人员确认。",
   " \u00b7 Reported {0}": " · 已报告 {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} 工作组",
   " \u00b7 {0} min recorded": " · 已记录 {0} 分钟",

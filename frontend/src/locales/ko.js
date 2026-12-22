@@ -1,5 +1,9 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "기존 레벨 루틴 연결",
+  "This routine has targets the calendar dose cannot represent.": "이 루틴에는 달력의 처방량으로 표현할 수 없는 목표가 있습니다.",
+  "Current clinical exercise approvals are required before activating linked routines.": "연결된 루틴을 활성화하려면 유효한 임상 운동 승인이 필요합니다.",
+  "Check-in freshness needs clinician confirmation.": "회복 평가의 유효 기간은 담당 의료진의 확인이 필요합니다.",
   " \u00b7 Reported {0}": " · 보고됨 {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} 작업 세트",
   " \u00b7 {0} min recorded": " · {0}분 기록됨",

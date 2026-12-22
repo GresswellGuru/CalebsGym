@@ -1,5 +1,9 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Link existing level routines": "Propojit stávající rutiny podle úrovní",
+  "This routine has targets the calendar dose cannot represent.": "Tato rutina má cíle, které kalendářní dávka nedokáže vyjádřit.",
+  "Current clinical exercise approvals are required before activating linked routines.": "Před aktivací propojených rutin je nutné aktuální klinické schválení cviků.",
+  "Check-in freshness needs clinician confirmation.": "Platnost kontroly zotavení musí potvrdit zdravotník.",
   " \u00b7 Reported {0}": " · Hlášeno {0}",
   " \u00b7 {0}/{1} work sets": " · {0}/{1} pracovních sérií",
   " \u00b7 {0} min recorded": " · zaznamenáno {0} min",
