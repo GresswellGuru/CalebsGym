@@ -45,6 +45,8 @@ export default {
   "Resume programme": "继续计划",
   "Reverse transition": "撤销阶段变更",
   "Review recovery": "检查恢复情况",
+  "Update recovery": "更新恢复情况",
+  "Update check-in": "更新检查",
   "Review rehabilitation programme": "复核康复计划",
   "Set rehabilitation programme": "设置康复计划",
   "Set training goals in your coaching setup first.": "请先在训练指导设置中设定训练目标。",

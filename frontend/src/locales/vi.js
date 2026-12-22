@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Tiếp tục chương trình",
   "Reverse transition": "Hủy chuyển giai đoạn",
   "Review recovery": "Xem lại tình trạng hồi phục",
+  "Update recovery": "Cập nhật tình trạng hồi phục",
+  "Update check-in": "Cập nhật lần kiểm tra",
   "Review rehabilitation programme": "Xem lại chương trình phục hồi chức năng",
   "Set rehabilitation programme": "Thiết lập chương trình phục hồi chức năng",
   "Set training goals in your coaching setup first.": "Trước tiên đặt mục tiêu tập luyện trong cài đặt huấn luyện.",

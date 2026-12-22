@@ -74,7 +74,7 @@ export function DailyTrainer() {
       {proposal.entries.length > 0 && recovery.status === 'fresh' && <Button variant="primary" onClick={() => startCoachedSession({ minutes, preview }, { onBlocked: setBlocked })}>{t('Start recommended workout')}</Button>}
       <AdaptiveWorkoutDoor />
     </>}
-    <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Review recovery')}</Button>
+    <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Update recovery')}</Button>
     {!state.active && <PrescribedWorkStatus slots={proposal.rehab} />}
     {goals.length > 0 && <ul className="small">{goals.map(goal => <li key={goal.index}>{goal.label || goal.name || goal.muscles?.join(', ') || t('Training goal')} · {goal.metric === 'qualitative' ? <>{t('{0} participation reports', goal.participation?.length || 0)}{goal.participation?.slice(0, 3).map(report => <div key={report.id}>{report.date || report.to || t('Unknown date')} {report.sport || ''} {report.observations?.map(o => o.text).join(' · ')}</div>)}</> : `${goal.coverage}/${goal.ideal}`}</li>)}</ul>}
   </section>
@@ -100,7 +100,7 @@ function blockedMessage(reason) {
 }
 
 const recoveryLabels = {
-  fresh: 'Recovery check-in current', unassessed: 'Check-in freshness needs clinician confirmation.',
+  fresh: 'Recovery check-in current',
   missing: 'No recovery check-in yet.', unknown: 'Some recovery information is unknown.',
   stale: 'The previous check-in is out of date.', conflict: 'Check-ins disagree. Record a new observation.',
 }
@@ -112,7 +112,8 @@ function recoverySummary(recovery) {
   const symptoms = pain == null ? t('Some recovery information is unknown.') : t('Pain {0}/10', pain)
   return [t('Saved'), Number.isFinite(recovery.at) ? fmtChatTimestamp(recovery.at) : null,
     symptoms, t('Swelling: {0}', t(swellingLabels[swelling] || 'Unknown')),
-    ['stale', 'unknown'].includes(recovery.status) ? t('Recovery check-in needed') : null, status].filter(Boolean).join(' · ')
+    ['stale', 'unknown'].includes(recovery.status) ? t('Recovery check-in needed') : null,
+    recovery.status === 'unassessed' ? null : status].filter(Boolean).join(' · ')
 }
 
 function recoveryDraft(recovery, prefill = false) {
@@ -174,12 +175,12 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
   }
 
   return <div className="sb" data-adaptive-workout>
-    <h3>{t(editRecovery ? 'Review recovery' : 'Adaptive workout')}</h3>
+    <h3>{t(editRecovery ? 'Update recovery' : 'Adaptive workout')}</h3>
     <p className="small muted" role="status">{recoverySummary(recovery)}</p>
     {draft ? <>
       <CoachRecoveryFields value={draft} onChange={value => change(() => setDraft(value))} />
       <Button variant="primary" onClick={saveRecovery}>{t('Save')}</Button>
-    </> : <Button size="sm" variant="ghost" onClick={edit}>Update check-in</Button>}
+    </> : <Button size="sm" variant="ghost" onClick={edit}>{t('Update check-in')}</Button>}
     {saveError && <p role="alert">{t(blockedMessage(saveError))}</p>}
     {editRecovery && blocked && <div className="sb-note small" role="status">{t(blockedMessage(blocked))}</div>}
     {!editRecovery && <>

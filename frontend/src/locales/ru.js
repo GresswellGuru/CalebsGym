@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Возобновить программу",
   "Reverse transition": "Отменить переход на другой этап",
   "Review recovery": "Проверить восстановление",
+  "Update recovery": "Обновить восстановление",
+  "Update check-in": "Обновить запись",
   "Review rehabilitation programme": "Пересмотреть программу реабилитации",
   "Set rehabilitation programme": "Настроить программу реабилитации",
   "Set training goals in your coaching setup first.": "Сначала задайте цели тренировки в настройках тренера.",

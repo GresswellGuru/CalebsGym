@@ -45,6 +45,8 @@ export default {
   "Resume programme": "از سرگیری برنامه",
   "Reverse transition": "بازگرداندن تغییر مرحله",
   "Review recovery": "بررسی وضعیت بهبودی",
+  "Update recovery": "به‌روزرسانی وضعیت بهبودی",
+  "Update check-in": "به‌روزرسانی بررسی وضعیت",
   "Review rehabilitation programme": "بررسی برنامه توان‌بخشی",
   "Set rehabilitation programme": "تنظیم برنامه توان‌بخشی",
   "Set training goals in your coaching setup first.": "ابتدا هدف‌های تمرین را در تنظیمات مربی مشخص کنید.",

@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Lanjutkan program",
   "Reverse transition": "Batalkan perubahan tahap",
   "Review recovery": "Tinjau pemulihan",
+  "Update recovery": "Perbarui pemulihan",
+  "Update check-in": "Perbarui check-in",
   "Review rehabilitation programme": "Tinjau program rehabilitasi",
   "Set rehabilitation programme": "Atur program rehabilitasi",
   "Set training goals in your coaching setup first.": "Tetapkan dulu tujuan latihan di pengaturan pelatihan.",

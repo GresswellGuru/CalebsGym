@@ -46,6 +46,8 @@ export default {
   "Resume programme": "Genoptag programmet",
   "Reverse transition": "Fortryd faseovergang",
   "Review recovery": "Gennemgå restitution",
+  "Update recovery": "Opdater restitution",
+  "Update check-in": "Opdater tjek-ind",
   "Review rehabilitation programme": "Gennemgå rehabiliteringsprogram",
   "Set rehabilitation programme": "Indstil rehabiliteringsprogram",
   "Set training goals in your coaching setup first.": "Angiv først træningsmål i dine træningsindstillinger.",

@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Pokračovat v programu",
   "Reverse transition": "Vrátit změnu fáze",
   "Review recovery": "Zkontrolovat zotavení",
+  "Update recovery": "Aktualizovat zotavení",
+  "Update check-in": "Aktualizovat kontrolu",
   "Review rehabilitation programme": "Zkontrolovat rehabilitační program",
   "Set rehabilitation programme": "Nastavit rehabilitační program",
   "Set training goals in your coaching setup first.": "Nejprve nastavte tréninkové cíle v nastavení tréninku.",

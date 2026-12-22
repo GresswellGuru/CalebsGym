@@ -45,6 +45,8 @@ export default {
   "Resume programme": "ดำเนินโปรแกรมต่อ",
   "Reverse transition": "ย้อนกลับการเปลี่ยนระยะ",
   "Review recovery": "ทบทวนการฟื้นตัว",
+  "Update recovery": "อัปเดตการฟื้นตัว",
+  "Update check-in": "อัปเดตการเช็กอิน",
   "Review rehabilitation programme": "ทบทวนโปรแกรมฟื้นฟู",
   "Set rehabilitation programme": "ตั้งค่าโปรแกรมฟื้นฟู",
   "Set training goals in your coaching setup first.": "ตั้งเป้าหมายในการตั้งค่าการฝึกก่อน",

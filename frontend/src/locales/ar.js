@@ -45,6 +45,8 @@ export default {
   "Resume programme": "استئناف البرنامج",
   "Reverse transition": "التراجع عن الانتقال",
   "Review recovery": "مراجعة التعافي",
+  "Update recovery": "تحديث التعافي",
+  "Update check-in": "تحديث تسجيل الحالة",
   "Review rehabilitation programme": "مراجعة برنامج إعادة التأهيل",
   "Set rehabilitation programme": "إعداد برنامج إعادة التأهيل",
   "Set training goals in your coaching setup first.": "حدد أهداف التدريب أولًا في إعدادات التدريب.",

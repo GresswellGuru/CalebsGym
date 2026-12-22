@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Återuppta programmet",
   "Reverse transition": "Ångra fasövergång",
   "Review recovery": "Granska återhämtningen",
+  "Update recovery": "Uppdatera återhämtningen",
+  "Update check-in": "Uppdatera avstämningen",
   "Review rehabilitation programme": "Granska rehabiliteringsprogrammet",
   "Set rehabilitation programme": "Ställ in rehabiliteringsprogrammet",
   "Set training goals in your coaching setup first.": "Ange först träningsmål i tränarinställningarna.",

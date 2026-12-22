@@ -44,6 +44,8 @@ export default {
   "Resume programme": "繼續計畫",
   "Reverse transition": "撤銷階段變更",
   "Review recovery": "檢查恢復情況",
+  "Update recovery": "更新恢復情況",
+  "Update check-in": "更新檢查",
   "Review rehabilitation programme": "複核復健計畫",
   "Set rehabilitation programme": "設定復健計畫",
   "Set training goals in your coaching setup first.": "請先在訓練指導設定中設定訓練目標。",

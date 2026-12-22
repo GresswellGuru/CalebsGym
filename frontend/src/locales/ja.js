@@ -45,6 +45,8 @@ export default {
   "Resume programme": "プログラムを再開",
   "Reverse transition": "段階の変更を取り消す",
   "Review recovery": "回復状態を確認",
+  "Update recovery": "回復状況を更新",
+  "Update check-in": "チェックインを更新",
   "Review rehabilitation programme": "リハビリテーション計画を確認",
   "Set rehabilitation programme": "リハビリテーション計画を設定",
   "Set training goals in your coaching setup first.": "まずコーチング設定でトレーニング目標を設定してください。",

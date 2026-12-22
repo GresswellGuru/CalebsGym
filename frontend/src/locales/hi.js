@@ -45,6 +45,8 @@ export default {
   "Resume programme": "कार्यक्रम फिर से शुरू करें",
   "Reverse transition": "चरण परिवर्तन वापस लें",
   "Review recovery": "स्वास्थ्य सुधार की समीक्षा करें",
+  "Update recovery": "स्वास्थ्य सुधार अपडेट करें",
+  "Update check-in": "चेक-इन अपडेट करें",
   "Review rehabilitation programme": "पुनर्वास कार्यक्रम की समीक्षा करें",
   "Set rehabilitation programme": "पुनर्वास कार्यक्रम निर्धारित करें",
   "Set training goals in your coaching setup first.": "पहले प्रशिक्षण सेटिंग्स में लक्ष्य तय करें।",

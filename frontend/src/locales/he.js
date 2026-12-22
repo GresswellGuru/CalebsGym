@@ -45,6 +45,8 @@ export default {
   "Resume programme": "חידוש התוכנית",
   "Reverse transition": "ביטול המעבר בין השלבים",
   "Review recovery": "בדיקת ההתאוששות",
+  "Update recovery": "עדכון ההתאוששות",
+  "Update check-in": "עדכון בדיקה",
   "Review rehabilitation programme": "בדיקת תוכנית השיקום",
   "Set rehabilitation programme": "הגדרת תוכנית השיקום",
   "Set training goals in your coaching setup first.": "הגדר תחילה יעדי אימון בהגדרות האימון.",

@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Program folytatása",
   "Reverse transition": "Szakaszváltás visszavonása",
   "Review recovery": "Felépülés ellenőrzése",
+  "Update recovery": "Frissítse a felépülést",
+  "Update check-in": "Frissítse az állapotfelmérést",
   "Review rehabilitation programme": "Rehabilitációs program felülvizsgálata",
   "Set rehabilitation programme": "Rehabilitációs program beállítása",
   "Set training goals in your coaching setup first.": "Először állíts be edzési célokat az edzői beállításokban.",

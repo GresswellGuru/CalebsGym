@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Programa devam et",
   "Reverse transition": "Aşama değişikliğini geri al",
   "Review recovery": "İyileşmeyi değerlendir",
+  "Update recovery": "İyileşmeyi güncelle",
+  "Update check-in": "Kontrolü güncelle",
   "Review rehabilitation programme": "Rehabilitasyon programını gözden geçir",
   "Set rehabilitation programme": "Rehabilitasyon programını ayarla",
   "Set training goals in your coaching setup first.": "Önce koçluk ayarlarında antrenman hedeflerini belirle.",

@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Jatka ohjelmaa",
   "Reverse transition": "Peru vaiheen vaihto",
   "Review recovery": "Tarkista palautuminen",
+  "Update recovery": "Päivitä palautuminen",
+  "Update check-in": "Päivitä tarkistus",
   "Review rehabilitation programme": "Tarkista kuntoutusohjelma",
   "Set rehabilitation programme": "Määritä kuntoutusohjelma",
   "Set training goals in your coaching setup first.": "Aseta ensin harjoittelutavoitteet valmennusasetuksissa.",

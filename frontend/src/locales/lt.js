@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Tęsti programą",
   "Reverse transition": "Atšaukti etapo pakeitimą",
   "Review recovery": "Peržiūrėti atsigavimą",
+  "Update recovery": "Atnaujinti atsigavimą",
+  "Update check-in": "Atnaujinti patikrą",
   "Review rehabilitation programme": "Peržiūrėti reabilitacijos programą",
   "Set rehabilitation programme": "Nustatyti reabilitacijos programą",
   "Set training goals in your coaching setup first.": "Pirmiausia nustatykite treniruočių tikslus treniravimo nustatymuose.",

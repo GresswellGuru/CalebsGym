@@ -45,6 +45,8 @@ export default {
   "Resume programme": "Reanudar programa",
   "Reverse transition": "Revertir transición de fase",
   "Review recovery": "Revisar recuperación",
+  "Update recovery": "Actualizar recuperación",
+  "Update check-in": "Actualizar registro",
   "Review rehabilitation programme": "Revisar programa de rehabilitación",
   "Set rehabilitation programme": "Configurar programa de rehabilitación",
   "Set training goals in your coaching setup first.": "Primero define tus objetivos en la configuración de entrenamiento.",
