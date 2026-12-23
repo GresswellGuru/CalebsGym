@@ -70,9 +70,10 @@ function levelStages(routines) {
       candidates.filter(routine => /\bdaily\b/i.test(routine.name)),
       candidates.filter(routine => /\balternate\b/i.test(routine.name)),
     ]
-    const blocks = groups.filter(group => group.length).map(group => ({
-      ...newBlock(), label: group.length === 1 ? group[0].name : '', routineId: group.length === 1 ? group[0].id : '', cadence: '',
-    }))
+    const blocks = groups.filter(group => group.length).map(group => {
+      const routine = group.length === 1 && groups.filter(other => other.includes(group[0])).length === 1 ? group[0] : null
+      return { ...newBlock(), label: routine?.name || '', routineId: routine?.id || '', cadence: '' }
+    })
     return blocks.length ? [{ id: uid(), label: t('Level {0}', level), blocks }] : []
   })
 }

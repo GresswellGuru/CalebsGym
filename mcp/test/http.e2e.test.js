@@ -229,6 +229,22 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     } finally { await editor.close(); await reader.close() }
   })
 
+  test('ordinary programme schedules expose stable routine IDs even for duplicate names', async () => {
+    const headers = { Cookie: cookie(DOT), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }
+    const { state } = await (await fetch(apiBase + '/api/data', { headers })).json()
+    state.routines.push({ ...state.routines[0], id: 'same-name' })
+    state.programmes = { ordinary: { id: 'ordinary', name: 'Synthetic block', days: { 1: ['same-name'], 2: ['r1'] }, weeks: [{ rpe: 7 }] } }
+    expect((await fetch(apiBase + '/api/data', { method: 'PUT', headers, body: JSON.stringify({ state, baseRev: state._rev, baseWid: state._wid }) })).status).toBe(200)
+    const reader = await connect((await makeToken(DOT, { routines: 'view', plans: 'view', fitness: 'view' })).token)
+    try {
+      const routines = await call(reader, 'list_routines')
+      expect(routines.routines.filter(r => r.name === state.routines[0].name).map(r => r.id)).toEqual(['r1', 'same-name'])
+      expect((await call(reader, 'get_programme')).programmes[0].schedule).toMatchObject({ kind: 'weekdays', day_routine_ids: { Monday: ['same-name'], Tuesday: ['r1'] } })
+      expect((await reader.listTools()).tools.map(t => t.name)).not.toContain('save_personal_routine')
+      expect((await reader.listTools()).tools.map(t => t.name)).not.toContain('apply_stage_transition')
+    } finally { await reader.close() }
+  })
+
   test('Personal HQ reads, logs, adapts and applies only the exact owner-approved goal revision', async () => {
     const now = Date.now()
     const day = new Date(now).toISOString().slice(0, 10)

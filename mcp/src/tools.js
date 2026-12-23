@@ -939,7 +939,7 @@ export const previewSession = {
 /** get_programme — the programmes saved, and where the running one stands (#159). */
 export const getProgramme = {
   name: 'get_programme',
-  description: 'Show the user\'s programmes: routines run as a block of 1 to 16 calendar weeks, each week with optional targets (a %1RM per exercise, an RPE per exercise or for the whole week, a deload week). `running` is the one in progress, or null: its current week (1-based) of how many, whether it is paused or done, and this week\'s targets. While one runs, its schedule IS the user\'s weekday plan or rotation (get_week_plan shows it), and preview_session already opens sessions at its targets. `programmes` lists every saved one with its schedule and weeks. Targets are keyed by exercise id, or by "routineId:exerciseId" for one routine only.',
+  description: 'Show the user\'s ordinary fixed-week programmes (clinical rehabilitation is in fitness_summary): routines run as a block of 1 to 16 calendar weeks, each week with optional targets (a %1RM per exercise, an RPE per exercise or for the whole week, a deload week). `running` is the one in progress, or null: its current week (1-based) of how many, whether it is paused or done, and this week\'s targets. While one runs, its schedule IS the user\'s weekday plan or rotation (get_week_plan shows it), and preview_session already opens sessions at its targets. `programmes` lists every saved one with its schedule, stable routine IDs per weekday or rotation position, and weeks. Targets are keyed by exercise id, or by "routineId:exerciseId" for one routine only.',
   schema: {},
   handler: () => {
     const S = getState()
@@ -966,8 +966,9 @@ export const getProgramme = {
       programmes: programmesOf(S).map(p => ({
         id: p.id, name: p.name, weeks: p.weeks.length,
         schedule: p.sequence
-          ? { kind: 'rotation', sequence: p.sequence.map(id => (id === 'rest' ? 'rest' : nameOf(id))) }
-          : { kind: 'weekdays', days: Object.fromEntries(Object.entries(p.days || {}).map(([d, ids]) => [DAY_NAMES[d], ids.map(nameOf).filter(Boolean)])) },
+          ? { kind: 'rotation', sequence: p.sequence.map(id => (id === 'rest' ? 'rest' : nameOf(id))), sequence_routine_ids: p.sequence }
+          : { kind: 'weekdays', days: Object.fromEntries(Object.entries(p.days || {}).map(([d, ids]) => [DAY_NAMES[d], ids.map(nameOf).filter(Boolean)])),
+            day_routine_ids: Object.fromEntries(Object.entries(p.days || {}).map(([d, ids]) => [DAY_NAMES[d], ids])) },
         routine_ids: programmeRoutineIds(S, p),
         week_targets: p.weeks.map(weekOut),
       })),

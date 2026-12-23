@@ -658,6 +658,21 @@ it('prepares held level links from existing routines and preserves their origina
   expect(useStore.getState().S.routines.filter(r => r.id !== 'reference-3').map(r => ({ id: r.id, ex: r.ex }))).toEqual(routines.map(r => ({ id: r.id, ex: r.ex })))
 })
 
+it('leaves an ambiguous level cadence routine unlinked for clinical review', () => {
+  seed({ check: false })
+  useStore.getState().update(s => {
+    s.fitnessCoachEvents = s.fitnessCoachEvents.filter(e => e.kind !== 'prescription')
+    s.routines = [{ id: 'ambiguous', name: 'Level 2 Daily Alternate', prog: 'off', ex: [{ id: '0025', sets: 2, reps: 5, weight: 0 }] }]
+  })
+  act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
+  mount()
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
+  click('Link existing level routines')
+  const links = [...host.querySelectorAll('label')].filter(el => el.firstChild?.textContent.trim() === 'Routine or activity').map(el => el.querySelector('select').value)
+  expect(links).toEqual(['', ''])
+  expect(useStore.getState().S.fitnessCoachEvents.some(e => e.kind === 'prescription')).toBe(false)
+})
+
 it('signed-in owner can preview and confirm a held programme in the editor', () => {
   seed()
   act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))

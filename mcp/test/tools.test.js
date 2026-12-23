@@ -1522,6 +1522,15 @@ describe('get_programme', () => {
     expect(bench.reps_source).toBe('routine_plan')
   })
 
+  test('keeps stable routine IDs in rotation order, including rest positions', () => {
+    const { days, ...programme } = block()
+    S.programmes = { P: { ...programme, sequence: [S.routines[0].id, 'rest', S.routines[1].id] } }
+    _seedStateForTests(S)
+    expect(call('get_programme').programmes[0].schedule).toMatchObject({
+      kind: 'rotation', sequence_routine_ids: [S.routines[0].id, 'rest', S.routines[1].id],
+    })
+  })
+
   test('a profile without programmes answers empty', () => {
     const r = call('get_programme')
     expect(r).toMatchObject({ running: null, programmes: [] })
