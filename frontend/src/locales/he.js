@@ -1,5 +1,6 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "אישור התרגיל הקודם",
   "Stage transition evidence needs review.": "יש לבדוק את הראיות למעבר לשלב הבא.",
   "Prescription validity is unknown.": "תוקף ההנחיות הרפואיות אינו ידוע.",
   "Prescription expired. Ask your clinician to review or renew it.": "תוקף ההנחיות פג. בקשו מאיש המקצוע לבדוק או לחדש אותן.",

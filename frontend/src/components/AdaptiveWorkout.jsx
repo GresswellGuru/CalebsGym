@@ -38,10 +38,18 @@ function trainerAvailable(state, user) {
   return !!state.active || !!user || !!state.fitnessCoachEvents?.some(event => event.kind !== 'checkIn') || state.routines.some(r => /\blevel\s*[123]\b/i.test(r.name))
 }
 
-function prescriptionBlock({ conflicts, prescription, programme }, now) {
+function prescriptionBlock({ conflicts, prescription, sourcePrescription = prescription, programme }, now) {
   if (conflicts.includes('prescription')) return 'prescription-conflict'
   if (!prescription) return 'approval-unavailable'
   const expiry = validityEnd(prescription.validUntil, prescription.openEnded)
+  if (programme?.reason === 'transition-evidence-review') return programme.reason
+  if (programme?.status === 'held' && (sourcePrescription?.programme?.hold || prescription.programme?.hold)) return 'programme-held'
+  const sourceExpiry = validityEnd(sourcePrescription?.validUntil, sourcePrescription?.openEnded)
+  if (sourceExpiry !== null && sourceExpiry !== Infinity && now >= sourceExpiry) return 'prescription-expired'
+  if (sourcePrescription?.programme && sourcePrescription.openEnded === true) {
+    if (expiry === null) return 'prior-approval-unknown'
+    if (expiry !== Infinity && now >= expiry) return 'prior-approval-expired'
+  }
   if (expiry === null) return 'validity-unknown'
   if (now >= expiry) return 'prescription-expired'
   if (programme?.status === 'held') {
@@ -74,9 +82,11 @@ export function DailyTrainer() {
     </section>
   }
   const now = Date.now(), minutes = rememberedMinutes(), day = todayISO()
-  const { workout: proposal, recovery, goals: dailyGoals, programme } = todaySnapshot(state, { minutes, now, day })
+  const { workout: proposal, recovery, goals: dailyGoals, programme, prescription: effectivePrescription } =
+    todaySnapshot(state, { minutes, now, day })
   const profile = readCoachProfile(state, now)
-  const reason = prescriptionBlock({ ...profile, programme }, now) || blocked || proposal.reason
+  const reason = prescriptionBlock({ ...profile, prescription: effectivePrescription,
+    sourcePrescription: profile.prescription, programme }, now) || blocked || proposal.reason
   const goals = dailyGoals
     .filter(goal => !goal.invalid).sort((a, b) => b.priority - a.priority)
   const preview = { ...proposal, requestedMinutes: minutes, unavailable: [], day,
@@ -96,6 +106,10 @@ export function DailyTrainer() {
     </> : <>
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
       {reason && <p role="status">{t(blockedMessage(reason))}</p>}
+      {user && ['prior-approval-expired', 'prior-approval-unknown'].includes(reason) &&
+        <Button size="sm" variant="ghost" icon="calendar" onClick={() => navigate('/settings')}>
+          {t('Review rehabilitation programme')}
+        </Button>}
       {proposal.reduced && <p>{t('Prescription reduced for this check-in.')}</p>}
       <Button variant="primary" icon="figureStrength"
         onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} />)}>
@@ -112,6 +126,8 @@ export function DailyTrainer() {
 
 function blockedMessage(reason) {
   switch (reason) {
+    case 'prior-approval-expired': return t('Prior exercise approval') + ': ' + t('Prescription expired. Ask your clinician to review or renew it.')
+    case 'prior-approval-unknown': return t('Prior exercise approval') + ': ' + t('Prescription validity is unknown.')
     case 'prescription-conflict': return 'Prescriptions disagree. Ask your clinician to review the competing revisions before starting a coached workout.'
     case 'goals-conflict': return 'Goal settings disagree. Review your goal revisions in your coaching setup.'
     case 'prescription-expired': return 'Prescription expired. Ask your clinician to review or renew it.'
@@ -155,11 +171,14 @@ function recoveryDraft(recovery, prefill = false) {
 }
 
 function AdaptiveWorkout({ close, editRecovery = false }) {
+  const navigate = useNavigate()
   const timeLabel = useId()
   const state = useStore(s => s.S)
+  const user = useStore(s => s.user)
   const now = Date.now()
-  const { prescription, prescriptionRevisions, conflicts } = readCoachProfile(state, now)
-  const { recovery, programme: currentProgramme } = currentLimits(state, now)
+  const profile = readCoachProfile(state, now)
+  const { prescription, recovery, programme: currentProgramme } = currentLimits(state, now)
+  const { prescriptionRevisions, conflicts } = profile
   const [draft, setDraft] = useState(() => ['fresh', 'unassessed'].includes(recovery.status) && !editRecovery ? null : recoveryDraft(recovery, editRecovery))
   const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
@@ -169,7 +188,8 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
   const [generationBlock, setGenerationBlock] = useState(null)
   const [saveError, setSaveError] = useState(null)
   const setBlocked = reason => setGenerationBlock(reason ? { reason, state: useStore.getState().S } : null)
-  const clinicalBlock = prescriptionBlock({ conflicts, prescription, programme: currentProgramme }, now)
+  const clinicalBlock = prescriptionBlock({ conflicts, prescription, sourcePrescription: profile.prescription,
+    programme: currentProgramme }, now)
   const blocked = clinicalBlock || (generationBlock?.state === state ? generationBlock.reason : null)
   const [rehab, setRehab] = useState(null)
   const [programme, setProgramme] = useState(null)
@@ -232,6 +252,10 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
       </label>}
     </div>
     {blocked && <div className="sb-note small" role="status">{t(blockedMessage(blocked))}</div>}
+    {user && ['prior-approval-expired', 'prior-approval-unknown'].includes(blocked) &&
+      <Button size="sm" variant="ghost" icon="calendar" onClick={() => navigate('/settings')}>
+        {t('Review rehabilitation programme')}
+      </Button>}
     {blocked === 'prescription-conflict' && <details className="small" style={{ marginTop: 8 }}>
       <summary>Review prescription revisions</summary>
       <p>Share these revision identifiers with your clinician. Coached workouts stay paused until the reviewed prescription is saved.</p>

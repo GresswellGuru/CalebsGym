@@ -1,5 +1,6 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Předchozí schválení cvičení",
   "Stage transition evidence needs review.": "Podklady pro přechod do další fáze vyžadují kontrolu.",
   "Prescription validity is unknown.": "Platnost předpisu není známa.",
   "Prescription expired. Ask your clinician to review or renew it.": "Platnost předpisu vypršela. Požádejte odborníka o kontrolu nebo obnovení.",

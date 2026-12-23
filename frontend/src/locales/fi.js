@@ -1,5 +1,6 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Aiempi harjoitteluhyväksyntä",
   "Stage transition evidence needs review.": "Vaiheen vaihtamisen perusteet on tarkistettava.",
   "Prescription validity is unknown.": "Määräyksen voimassaolo on tuntematon.",
   "Prescription expired. Ask your clinician to review or renew it.": "Määräys on vanhentunut. Pyydä ammattilaista tarkistamaan tai uusimaan se.",

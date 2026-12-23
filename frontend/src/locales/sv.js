@@ -1,5 +1,6 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Tidigare godkännande för övningen",
   "Stage transition evidence needs review.": "Underlaget för fasövergången behöver granskas.",
   "Prescription validity is unknown.": "Ordinationens giltighet är okänd.",
   "Prescription expired. Ask your clinician to review or renew it.": "Ordinationen har gått ut. Be din vårdgivare granska eller förnya den.",

@@ -1,5 +1,6 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Prior exercise approval": "تأیید قبلی تمرین",
   "Stage transition evidence needs review.": "شواهد تغییر مرحله نیاز به بررسی دارد.",
   "Prescription validity is unknown.": "اعتبار نسخه نامشخص است.",
   "Prescription expired. Ask your clinician to review or renew it.": "اعتبار نسخه پایان یافته است. از پزشک بخواهید آن را بررسی یا تمدید کند.",

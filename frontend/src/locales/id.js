@@ -1,5 +1,6 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Persetujuan latihan sebelumnya",
   "Stage transition evidence needs review.": "Bukti perpindahan tahap perlu ditinjau.",
   "Prescription validity is unknown.": "Masa berlaku resep tidak diketahui.",
   "Prescription expired. Ask your clinician to review or renew it.": "Resep kedaluwarsa. Minta tenaga kesehatan meninjau atau memperbaruinya.",

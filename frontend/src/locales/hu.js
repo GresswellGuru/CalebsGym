@@ -1,5 +1,6 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Korábbi gyakorlat jóváhagyása",
   "Stage transition evidence needs review.": "A szakaszváltás bizonyítékait felül kell vizsgálni.",
   "Prescription validity is unknown.": "Az előírás érvényessége ismeretlen.",
   "Prescription expired. Ask your clinician to review or renew it.": "Az előírás lejárt. Kérje a kezelőorvos felülvizsgálatát vagy megújítását.",

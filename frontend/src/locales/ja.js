@@ -1,5 +1,6 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "以前の運動承認",
   "Stage transition evidence needs review.": "段階移行の根拠を再確認する必要があります。",
   "Prescription validity is unknown.": "処方の有効期限は不明です。",
   "Prescription expired. Ask your clinician to review or renew it.": "処方の有効期限が切れています。担当医療者に確認または更新を依頼してください。",

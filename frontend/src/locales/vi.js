@@ -1,5 +1,6 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Prior exercise approval": "Phê duyệt bài tập trước đó",
   "Stage transition evidence needs review.": "Cần xem xét lại bằng chứng chuyển giai đoạn.",
   "Prescription validity is unknown.": "Chưa rõ thời hạn hiệu lực của chỉ định.",
   "Prescription expired. Ask your clinician to review or renew it.": "Chỉ định đã hết hạn. Hãy nhờ chuyên gia y tế xem xét hoặc gia hạn.",

@@ -1,5 +1,6 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Предыдущее разрешение на упражнение",
   "Stage transition evidence needs review.": "Необходимо проверить основания для перехода на следующий этап.",
   "Prescription validity is unknown.": "Срок действия назначения неизвестен.",
   "Prescription expired. Ask your clinician to review or renew it.": "Срок действия назначения истёк. Попросите специалиста пересмотреть или продлить его.",

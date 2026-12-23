@@ -1,5 +1,6 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "先前的运动许可",
   "Stage transition evidence needs review.": "需要重新审查阶段转换的依据。",
   "Prescription validity is unknown.": "处方有效期限未知。",
   "Prescription expired. Ask your clinician to review or renew it.": "处方已到期。请医疗专业人员审查或更新。",

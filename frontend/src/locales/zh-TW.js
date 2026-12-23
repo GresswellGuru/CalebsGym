@@ -1,4 +1,5 @@
 export default {
+  "Prior exercise approval": "先前的運動許可",
   "Stage transition evidence needs review.": "需要重新審查階段轉換的依據。",
   "Prescription validity is unknown.": "處方有效期限未知。",
   "Prescription expired. Ask your clinician to review or renew it.": "處方已到期。請醫療專業人員審查或更新。",

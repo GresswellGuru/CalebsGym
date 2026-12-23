@@ -1,5 +1,6 @@
 // German UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Frühere Übungsfreigabe",
   "Stage transition evidence needs review.": "Die Nachweise für den Phasenwechsel müssen überprüft werden.",
   "Prescription validity is unknown.": "Die Gültigkeit der Verordnung ist unbekannt.",
   "Prescription expired. Ask your clinician to review or renew it.": "Die Verordnung ist abgelaufen. Bitte die behandelnde Fachkraft um Prüfung oder Verlängerung.",

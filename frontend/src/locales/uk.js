@@ -1,5 +1,6 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Попередній дозвіл на вправу",
   "Stage transition evidence needs review.": "Підстави для переходу на наступний етап потребують перегляду.",
   "Prescription validity is unknown.": "Термін дії призначення невідомий.",
   "Prescription expired. Ask your clinician to review or renew it.": "Термін дії призначення минув. Попросіть фахівця переглянути або поновити його.",

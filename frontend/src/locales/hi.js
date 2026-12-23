@@ -1,5 +1,6 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "पिछले व्यायाम की स्वीकृति",
   "Stage transition evidence needs review.": "चरण बदलने के प्रमाणों की समीक्षा आवश्यक है।",
   "Prescription validity is unknown.": "प्रिस्क्रिप्शन की वैधता अज्ञात है।",
   "Prescription expired. Ask your clinician to review or renew it.": "प्रिस्क्रिप्शन की अवधि समाप्त है। चिकित्सक से समीक्षा या नवीनीकरण कराएँ।",

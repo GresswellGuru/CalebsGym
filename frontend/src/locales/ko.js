@@ -1,5 +1,6 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "이전 운동 승인",
   "Stage transition evidence needs review.": "단계 전환의 근거를 검토해야 합니다.",
   "Prescription validity is unknown.": "처방의 유효기간을 알 수 없습니다.",
   "Prescription expired. Ask your clinician to review or renew it.": "처방이 만료되었습니다. 의료 전문가에게 검토 또는 갱신을 요청하세요.",

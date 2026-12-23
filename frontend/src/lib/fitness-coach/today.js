@@ -11,6 +11,7 @@ export function todaySnapshot(state, { now, day, minutes, unavailable = [] }) {
     workout,
     goals: goalProgress(state, [...(profile.goals || []), ...(profile.personalGoals || [])], profile.prescription, now),
     recovery: profile.recovery,
+    prescription: profile.prescription,
     conflicts: profile.conflicts,
     programme: state.active ? profile.programme : workout.programme || profile.programme,
     programmeReview: reviewProgramme(state, now),

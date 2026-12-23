@@ -1,5 +1,6 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "موافقة التمرين السابقة",
   "Stage transition evidence needs review.": "تحتاج أدلة الانتقال إلى المرحلة التالية إلى مراجعة.",
   "Prescription validity is unknown.": "صلاحية الوصفة غير معروفة.",
   "Prescription expired. Ask your clinician to review or renew it.": "انتهت صلاحية الوصفة. اطلب من طبيبك مراجعتها أو تجديدها.",

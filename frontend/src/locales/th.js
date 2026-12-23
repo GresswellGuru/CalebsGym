@@ -1,5 +1,6 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "การอนุมัติการออกกำลังกายก่อนหน้า",
   "Stage transition evidence needs review.": "ต้องทบทวนหลักฐานการเปลี่ยนระยะ",
   "Prescription validity is unknown.": "ไม่ทราบระยะเวลาที่ใบสั่งมีผล",
   "Prescription expired. Ask your clinician to review or renew it.": "ใบสั่งหมดอายุแล้ว ขอให้ผู้เชี่ยวชาญทางการแพทย์ทบทวนหรือต่ออายุ",

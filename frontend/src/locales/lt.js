@@ -1,5 +1,6 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Ankstesnis pratimo patvirtinimas",
   "Stage transition evidence needs review.": "Reikia peržiūrėti perėjimo į kitą etapą įrodymus.",
   "Prescription validity is unknown.": "Nurodymų galiojimas nežinomas.",
   "Prescription expired. Ask your clinician to review or renew it.": "Nurodymai nebegalioja. Paprašykite specialisto juos peržiūrėti arba atnaujinti.",

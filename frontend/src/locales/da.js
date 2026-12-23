@@ -1,6 +1,7 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Prior exercise approval": "Tidligere øvelsesgodkendelse",
   "Stage transition evidence needs review.": "Grundlaget for faseskiftet skal gennemgås.",
   "Prescription validity is unknown.": "Ordinationens gyldighed er ukendt.",
   "Prescription expired. Ask your clinician to review or renew it.": "Ordinationen er udløbet. Bed din behandler gennemgå eller forny den.",

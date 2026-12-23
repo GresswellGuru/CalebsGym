@@ -21,9 +21,9 @@ function ShellContents({ showWorkout }) {
   const location = useLocation()
   const sheets = useUI(s => s.sheets)
   const active = useStore(s => s.S.active)
-  return <>{(showWorkout || location.pathname === '/workout') && active ? <Workout /> : <Home />}{sheets.map(sheet => <div key={sheet.id}>
+  return <div data-shell-path={location.pathname}>{(showWorkout || location.pathname === '/workout') && active ? <Workout /> : <Home />}{sheets.map(sheet => <div key={sheet.id}>
     {sheet.render(() => useUI.getState().closeSheet(sheet.id))}
-  </div>)}</>
+  </div>)}</div>
 }
 function mount(showWorkout = false) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -58,6 +58,69 @@ const seed = ({ check = true, conflict = false } = {}) => {
   if (check) observation(s)
   useStore.setState({ S: s, user: null, ready: false })
 }
+
+const seedOpenEndedProgrammeWithPriorValidity = validity => {
+  seed()
+  const now = Date.now()
+  const day = new Date().toISOString().slice(0, 10)
+  useStore.getState().update(s => {
+    s.routines = [{ id: 'synthetic-rehab', name: 'Synthetic rehab', prog: 'off',
+      ex: [{ id: '0025', sets: 2, reps: 5, weight: 20 }] }]
+    s.fitnessCoachEvents = s.fitnessCoachEvents.filter(event => event.kind !== 'prescription')
+    recordCoachEvent(s, { kind: 'prescription', id: 'open-ended-rehab', at: now, value: {
+      validUntil: null, openEnded: true,
+      priorValidUntil: validity === 'expired' ? now - 1000 : null,
+      priorOpenEnded: validity === 'confirmed-open-ended',
+      priorMaxCheckInAgeMs: 60000,
+      priorLimits: { '0025': { maxKg: 100, maxRows: 8, maxReps: 20 } },
+      exercises: {},
+      programme: { source: 'Synthetic confirmed instructions', timeZone: 'UTC', effectiveOn: day,
+        activeStage: 'stage', activationId: 'activation', hold: false,
+        stages: [{ id: 'stage', label: 'Synthetic stage', blocks: [{ id: 'block', label: 'Synthetic dose',
+          cadence: 'daily', anchor: day, routineId: 'synthetic-rehab',
+          dose: { exercises: [{ id: '0025', rows: 2, reps: 5, kg: 20 }] } }] }] },
+    } })
+  })
+  useStore.setState({ user: { id: 'synthetic-owner', name: 'Synthetic' } })
+}
+
+it.each(['expired', 'unknown'])('explains %s prior approval under a confirmed open-ended programme on Home and in adaptive setup', validity => {
+  seedOpenEndedProgrammeWithPriorValidity(validity)
+  mount()
+  const status = validity === 'expired'
+    ? 'Prior exercise approval: Prescription expired. Ask your clinician to review or renew it.'
+    : 'Prior exercise approval: Prescription validity is unknown.'
+  expect(host.querySelector('[aria-label="Daily trainer"]').textContent).toContain(status)
+  expect(host.querySelector('[aria-label="Daily trainer"]').textContent).not.toContain('No current prescription is available.')
+  expect(button('Review rehabilitation programme')).toBeTruthy()
+  click('Review rehabilitation programme')
+  expect(host.querySelector('[data-shell-path]').dataset.shellPath).toBe('/settings')
+  act(() => useUI.getState().closeAll())
+
+  click('Start adaptive workout')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).toContain(status)
+  expect(host.querySelector('[data-adaptive-workout]').textContent).not.toContain('No current prescription is available.')
+  const review = [...host.querySelector('[data-adaptive-workout]').querySelectorAll('button')]
+    .find(item => item.textContent.trim() === 'Review rehabilitation programme')
+  expect(review).toBeTruthy()
+  act(() => review.click())
+  expect(host.querySelector('[data-shell-path]').dataset.shellPath).toBe('/settings')
+  click('Generate workout')
+  expect(button('Start workout')).toBeUndefined()
+  expect(useStore.getState().S.active).toBeNull()
+})
+
+it('keeps an explicitly open-ended prior exercise approval eligible', () => {
+  seedOpenEndedProgrammeWithPriorValidity('confirmed-open-ended')
+  mount()
+  expect(host.querySelector('[aria-label="Daily trainer"]').textContent).not.toContain('Prior exercise approval')
+  expect(button('Review rehabilitation programme')).toBeUndefined()
+  click('Start adaptive workout')
+  click('Generate workout')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).not.toContain('Prior exercise approval')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).not.toContain('Prescription validity is unknown.')
+  expect(host.querySelector('[data-adaptive-workout]').textContent).not.toContain('Prescription expired.')
+})
 
 it('puts a direct adaptive action before secondary goal details on Home', () => {
   seed()

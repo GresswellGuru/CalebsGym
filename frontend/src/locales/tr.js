@@ -1,5 +1,6 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Prior exercise approval": "Önceki egzersiz onayı",
   "Stage transition evidence needs review.": "Aşama geçişinin dayanakları gözden geçirilmeli.",
   "Prescription validity is unknown.": "Reçetenin geçerliliği bilinmiyor.",
   "Prescription expired. Ask your clinician to review or renew it.": "Reçetenin süresi doldu. Sağlık uzmanınızdan gözden geçirmesini veya yenilemesini isteyin.",
