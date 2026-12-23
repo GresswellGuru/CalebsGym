@@ -1,5 +1,6 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Clinician confirms no expiry": "پزشک تأیید می‌کند که تاریخ انقضا ندارد",
   "Adapt remaining workout": "سازگار کردن باقی تمرین",
   "Current focus": "تمرکز فعلی",
   "Link existing level routines": "پیوند برنامه‌های سطح‌بندی‌شده موجود",

@@ -1,5 +1,6 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Tenaga kesehatan mengonfirmasi tidak ada tanggal kedaluwarsa",
   "Adapt remaining workout": "Sesuaikan sisa latihan",
   "Current focus": "Fokus saat ini",
   "Link existing level routines": "Tautkan rutinitas level yang ada",

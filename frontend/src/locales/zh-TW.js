@@ -1,4 +1,5 @@
 export default {
+  "Clinician confirms no expiry": "醫療專業人員確認無到期日",
   "Adapt remaining workout": "調整剩餘訓練",
   "Current focus": "目前重點",
   "Link existing level routines": "連結現有的等級訓練計畫",

@@ -12,7 +12,7 @@ import { LB_TO_KG } from '../lib/recovery.ts'
 import { uid, todayISO } from '../lib/format.ts'
 import { currentLimits } from '../lib/fitness-coach/plan.js'
 import { todaySnapshot } from '../lib/fitness-coach/today.js'
-import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
+import { validityEnd, readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { programmeLinksValid, calendarProgramme } from '../../../api/coach/core/rehab-programme.js'
 import { attributeCalendarActivity, calendarActivityCandidates } from '../lib/fitness-coach/calendar-activity.js'
 import { occurrenceLink } from '../lib/fitness-coach/calendar-rehab.js'
@@ -187,7 +187,10 @@ export function ProgrammeEditor({ close }) {
   const [epoch] = useState(() => Number(state.resetAt) || 0)
   const [baseRevision, setBaseRevision] = useState(() => profile.conflicts.includes('prescription') ? '' : revisions[0] ?? '')
   const [draft, setDraft] = useState(() => initialProgramme(profile.prescription))
-  const [until, setUntil] = useState(() => profile.prescription?.validUntil ? new Date(profile.prescription.validUntil).toISOString().slice(0, 10) : '')
+  const [originalExpiry] = useState(() => Number.isFinite(profile.prescription?.validUntil) ? profile.prescription.validUntil : null)
+  const [until, setUntil] = useState(() => originalExpiry === null ? '' : new Date(originalExpiry).toISOString().slice(0, 10))
+  const [dateEdited, setDateEdited] = useState(false)
+  const [openEnded, setOpenEnded] = useState(() => validityEnd(profile.prescription?.validUntil, profile.prescription?.openEnded) === Infinity)
   const [preview, setPreview] = useState(null)
   const [recoveryHours, setRecoveryHours] = useState(() => profile.prescription?.maxCheckInAgeMs ? profile.prescription.maxCheckInAgeMs / 3600000 : '')
   const [error, setError] = useState('')
@@ -195,24 +198,27 @@ export function ProgrammeEditor({ close }) {
   const base = profile.prescription || state.fitnessCoachEvents?.find(event => event.id === baseRevision)?.value
   const priorLimits = base?.priorLimits || base?.exercises || {}
   const priorValidUntil = base?.programme ? base.priorValidUntil : base?.validUntil
+  const priorOpenEnded = base?.programme ? base.priorOpenEnded : base?.openEnded
+  const priorExpiry = validityEnd(priorValidUntil, priorOpenEnded)
   const linkedExerciseIds = draft.stages.flatMap(stage => stage.blocks.flatMap(block => routines.find(r => r.id === block.routineId)?.ex.map(ex => ex.id) || []))
-  const missingApprovals = linkedExerciseIds.length > 0 && (!(priorValidUntil > Date.now()) || linkedExerciseIds.some(id => !priorLimits[id]))
+  const missingApprovals = linkedExerciseIds.length > 0 && (!(priorExpiry > Date.now()) || linkedExerciseIds.some(id => !priorLimits[id]))
   const patch = fields => { setDraft(value => ({ ...value, ...fields })); setPreview(null) }
   const editStage = (index, fields) => patch({ stages: draft.stages.map((stage, i) => i === index ? { ...stage, ...fields } : stage) })
   const editBlock = (si, bi, fields) => editStage(si, { blocks: draft.stages[si].blocks.map((block, i) => i === bi ? { ...block, ...fields } : block) })
   const now = Date.now()
-  const validUntil = Date.parse(until + 'T00:00:00Z')
+  const validUntil = openEnded ? null : !dateEdited && originalExpiry !== null ? originalExpiry : Date.parse(until + 'T00:00:00Z')
+  const expiry = validityEnd(validUntil, openEnded)
   const review = () => {
     if (!draft.hold && missingApprovals) { setError(t('Current clinical exercise approvals are required before activating linked routines.')); return }
-    if (!reviewLinks(state, draft) || (profile.conflicts.includes('prescription') && !baseRevision) || !(validUntil > now) || (recoveryHours !== '' && !(Number.isFinite(recoveryHours) && recoveryHours > 0))) { setError('Confirm valid dates, known doses and linked routines with progression off.'); return }
+    if (!reviewLinks(state, draft) || (profile.conflicts.includes('prescription') && !baseRevision) || !(expiry > now) || (recoveryHours !== '' && !(Number.isFinite(recoveryHours) && recoveryHours > 0))) { setError('Confirm valid dates, known doses and linked routines with progression off.'); return }
     setError('')
-    setPreview(calendarProgramme(draft, 'preview', now, validUntil, state))
+    setPreview(calendarProgramme(draft, 'preview', now, expiry, state))
   }
   const confirm = () => {
     const current = useStore.getState()
     if (!current.user || current.user.id !== owner || (Number(current.S.resetAt) || 0) !== epoch) { setError('Profile changed. Reopen and review again.'); return }
     try {
-      if (!(validUntil > Date.now())) throw new Error('Programme validity expired. Review again.')
+      if (!(expiry > Date.now())) throw new Error('Programme validity expired. Review again.')
       const id = uid()
       current.update(s => {
         const fresh = readCoachProfile(s, Date.now())
@@ -220,14 +226,15 @@ export function ProgrammeEditor({ close }) {
         if (!reviewLinks(s, draft)) throw new Error('Linked routines changed. Reopen and review again.')
         const base = fresh.prescription || s.fitnessCoachEvents.find(event => event.id === baseRevision)?.value
         if (fresh.conflicts.includes('prescription') && !base) throw new Error('Review and select the clinical revision to retain.')
-        if (!draft.hold && linkedExerciseIds.length && (missingApprovals || !(priorValidUntil > Date.now())))
+        if (!draft.hold && linkedExerciseIds.length && (missingApprovals || !(priorExpiry > Date.now())))
           throw new Error(t('Current clinical exercise approvals are required before activating linked routines.'))
         recordCoachEvent(s, { kind: 'prescription', id, at: Date.now(), resolves: revisions,
-          provenance: { via: 'owner-confirmed-programme' }, value: { exercises: {}, validUntil, programme: draft,
+          provenance: { via: 'owner-confirmed-programme' }, value: { exercises: {}, validUntil, ...(openEnded ? { openEnded: true } : {}), programme: draft,
             maxCheckInAgeMs: recoveryHours === '' ? 0 : recoveryHours * 3600000,
             priorLimits: base?.priorLimits || base?.exercises || {},
             priorBlocks: base?.priorBlocks || base?.blocks || {},
             priorValidUntil: (base?.programme ? base.priorValidUntil : base?.validUntil) ?? null,
+            ...((base?.programme ? base.priorOpenEnded : base?.openEnded) === true ? { priorOpenEnded: true } : {}),
             priorMaxCheckInAgeMs: (base?.programme ? base.priorMaxCheckInAgeMs : base?.maxCheckInAgeMs) ?? null,
             legacySchedule: base?.legacySchedule || { week: s.week, dayPlan: s.dayPlan, dayPlanIds: s.dayPlanIds, queue: s.queue, rotation: s.rotation, programme: s.programme } } })
       })
@@ -247,7 +254,8 @@ export function ProgrammeEditor({ close }) {
     <label>Clinician instruction source <input value={draft.source} onChange={e => patch({ source: e.target.value })} /></label>
     <label>Programme time zone <input value={draft.timeZone} onChange={e => patch({ timeZone: e.target.value })} /></label>
     <label>Effective date <input type="date" value={draft.effectiveOn} onChange={e => patch({ effectiveOn: e.target.value, activationId: uid() })} /></label>
-    <label>Valid until (UTC date) <input type="date" value={until} onChange={e => { setUntil(e.target.value); setPreview(null) }} /></label>
+    <label>Valid until (UTC date) <input type="date" value={until} disabled={openEnded} onChange={e => { setUntil(e.target.value); setDateEdited(true); setPreview(null) }} /></label>
+    <label><input type="checkbox" checked={openEnded} onChange={e => { setOpenEnded(e.target.checked); setUntil(''); setDateEdited(true); setPreview(null) }} /> {t('Clinician confirms no expiry')}</label>
     <label>Confirmed recovery freshness (hours, blank if unknown) <input type="number" min="0" value={recoveryHours} onChange={e => { setRecoveryHours(e.target.value === '' ? '' : e.target.valueAsNumber); setPreview(null) }} /></label>
     </details>
     {missingApprovals && <p role="status">{t('Current clinical exercise approvals are required before activating linked routines.')}</p>}
@@ -302,7 +310,7 @@ export function ProgrammeEditor({ close }) {
     {error && <p role="alert">{error}</p>}
     <Button onClick={review}>Preview programme</Button>
     {preview && <div role="status"><p>{preview.stage.label} · {preview.day} · {preview.status}</p><ul>{preview.occurrences.map(o => <li key={o.id}>{o.block.label} · {o.status}</li>)}</ul>
-      <p>{draft.timeZone} · Effective {draft.effectiveOn} · Valid until {until} UTC</p>
+      <p>{draft.timeZone} · Effective {draft.effectiveOn} · {openEnded ? t('Clinician confirms no expiry') : `Valid until ${new Date(validUntil).toISOString()}`}</p>
       {draft.stages.map(stage => <div key={stage.id}><strong>{stage.label}{stage.id === draft.activeStage ? ' (active)' : ''}</strong><ul>{stage.blocks.map(block => <li key={block.id}>{block.label} · {block.cadence} · Anchor {block.anchor} · {block.dose === null ? 'Dose unconfirmed' : block.sport ? `${block.dose.minutes} minutes` : block.dose.exercises.map(ex => `${exerciseNameFor(exOr(ex.id))}: ${ex.rows} rows, ${ex.reps || ex.seconds + ' seconds'}, ${ex.kg} kg`).join('; ')}</li>)}</ul></div>)}
       {draft.transitionRule && <p>Transition {draft.transitionRule.authorised ? 'authorised' : 'requires approval'} · {draft.transitionRule.periodDays} days · {draft.transitionRule.minimumRecoveryObservations} recovery observations · {draft.transitionRule.requiredToleranceSports.join(', ') || 'No separate tolerance sport recorded'} · {draft.transitionRule.source}</p>}
       <p>Confirm this matches the clinician instructions. Linked routines lose their old weekly and rotation scheduling assignments. Any running fixed-week programme using them also ends. Their routines and actual records are retained. Coached launch rechecks the prescribed dose and clinical restrictions. Ordinary workout logging remains available.</p>

@@ -21,6 +21,42 @@ it('launchable calendar dose retains occurrence attribution and completed work s
   expect(currentLimits(state, now + 3000).programme.occurrences.map(o => [o.blockId, o.status])).toEqual([['daily', 'completed'], ['cycle', 'due']])
 })
 
+it('plans and attributes explicitly open-ended calendar doses while retaining both independent expiry boundaries', async () => {
+  const { personalHqHistory } = await import('../../../../api/coach/core/personal-hq-history.js')
+  const { personalHq } = await import('../../../../api/coach/core/personal-hq.js')
+  const { attributeCalendarActivity } = await import('./calendar-activity.js')
+  const state = fixture()
+  const value = structuredClone(state.fitnessCoachEvents.find(event => event.id === 'program').value)
+  Object.assign(value, { validUntil: null, openEnded: true, priorValidUntil: null, priorOpenEnded: true })
+  recordCoachEvent(state, { kind: 'prescription', id: 'confirmed-open', at: now, value })
+  const restored = JSON.parse(JSON.stringify(state))
+  const later = now + 1000, after = now + 12 * 60000
+  const entry = plan(restored, later).entries[0]
+  expect(entry.sets.map(row => [row.r, row.w])).toEqual([[5, 10], [5, 10]])
+  restored.workouts = [{ id: 'actual', d: day, start: later, end: later + 200,
+    entries: [{ ...entry, target: { ...entry.target, calendarOccurrence: undefined }, sets: entry.sets.map(row => ({ ...row, done: true, at: later + 100 })) }] }]
+  restored.activities = { cycle: { d: day, sport: 'ride', min: 10, at: later, src: 'manual' } }
+  const before = personalHqHistory(restored, { from: day, to: day }, after).body
+  const occurrence = before.calendarOccurrences.find(item => item.blockId === 'daily' && item.revisionId === 'confirmed-open')
+  expect(occurrence.closesAt).toBe(Date.parse('2026-11-07T00:00:00Z'))
+  const { id, revisionId, activationId, blockId } = occurrence
+  const result = personalHq('synthetic-test-secret').mutate(restored, { action: 'history-batch', revision: 0, requestId: 'history', operations: [{ kind: 'calendar-attribution', occurrence: { id, revisionId, activationId, blockId, day }, record: 'workout', recordId: 'actual', exerciseId: '0025' }] }, { uid: 'synthetic', actor: 'synthetic', now: after, canCorrect: true })
+  expect(result.next).toBeTruthy()
+  const updated = result.next
+  const cycle = currentLimits(updated, after).programme.occurrences.find(item => item.blockId === 'cycle')
+  expect(attributeCalendarActivity(updated, cycle, 'cycle', { actor: 'synthetic', now: after })).toBe(true)
+  expect(personalHqHistory(updated, { from: day, to: day }, after).body.calendarOccurrences.filter(item => item.revisionId === 'confirmed-open').map(item => [item.blockId, item.status])).toEqual([['daily', 'completed'], ['cycle', 'completed']])
+  for (const validity of [
+    { validUntil: null, openEnded: false }, { validUntil: undefined, openEnded: undefined },
+    { validUntil: after, openEnded: false }, { priorValidUntil: after, priorOpenEnded: false }, { priorValidUntil: null, priorOpenEnded: false },
+  ]) {
+    const blocked = fixture()
+    Object.assign(blocked.fitnessCoachEvents.find(event => event.id === 'program').value, value, validity)
+    expect(plan(blocked, after).entries).toEqual([])
+    expect(currentLimits(blocked, after).programme.occurrences[0].status).toBe('held')
+  }
+})
+
 it('keeps active partial work, defers finished partial work, and never catches up the missed day', () => {
   const state = fixture()
   const entry = plan(state).entries[0]

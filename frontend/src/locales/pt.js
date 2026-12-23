@@ -1,5 +1,6 @@
 // Portuguese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "O profissional de saúde confirma que não há data de validade",
   "Adapt remaining workout": "Adaptar o resto do treino",
   "Current focus": "Foco atual",
   "Link existing level routines": "Associar rotinas de nível existentes",

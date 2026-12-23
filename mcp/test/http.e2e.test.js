@@ -193,6 +193,32 @@ describe.skipIf(!HAVE_API)('MCP over HTTP with scoped tokens', () => {
     } finally { await reader.close() }
   })
 
+  test('reads confirmed open-ended validity through authenticated sync and preserves it across legacy omission', async () => {
+    const headers = { Cookie: cookie(QUALITY), 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }
+    const get = async () => (await (await fetch(apiBase + '/api/data', { headers })).json()).state
+    const put = state => fetch(apiBase + '/api/data', { method: 'PUT', headers, body: JSON.stringify({ state, baseRev: state._rev, baseWid: state._wid }) })
+    const state = await get()
+    const prior = state.fitnessCoachEvents.find(event => event.kind === 'prescription').value
+    recordCoachEvent(state, { kind: 'prescription', id: 'quality-open-ended', at: Date.now(), value: { ...prior, validUntil: null, openEnded: true } })
+    expect((await put(state)).status).toBe(200)
+    const reader = await connect((await makeToken(QUALITY, { fitness: 'view' })).token)
+    try {
+      const summary = await call(reader, 'fitness_summary')
+      expect(summary.restrictions).toMatchObject({ validUntil: null, openEnded: true, eligibleExerciseIds: ['0025'] })
+      expect(summary.today.workout.entries.map(entry => entry.id)).toEqual(['0025'])
+      const legacy = await get()
+      delete legacy.fitnessCoachEvents
+      expect((await put(legacy)).status).toBe(200)
+      expect((await call(reader, 'fitness_summary')).restrictions).toEqual(summary.restrictions)
+      const renewed = await get()
+      recordCoachEvent(renewed, { kind: 'prescription', id: 'quality-expired', at: Date.now(), value: { ...prior, validUntil: Date.now() - 1 } })
+      expect((await put(renewed)).status).toBe(200)
+      const expired = await call(reader, 'fitness_summary')
+      expect(expired.restrictions).toMatchObject({ openEnded: false, eligibleExerciseIds: [] })
+      expect(expired.today.workout.entries).toEqual([])
+    } finally { await reader.close() }
+  })
+
   test('explicit personal edits use narrow grants, revisions and replay receipts', async () => {
     const scopes = { fitness: 'view', fitnessEdits: 'apply' }
     const editor = await connect((await makeToken(DOT, scopes)).token)

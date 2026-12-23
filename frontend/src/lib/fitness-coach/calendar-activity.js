@@ -1,6 +1,6 @@
 import { activityGroups, qualifiedActivityGroups } from '../../../../api/coach/core/manual-activity.js'
 import { eligibleEvidence } from '../../../../api/coach/core/evidence.js'
-import { historicalReports, readCoachProfile } from '../../../../api/coach/core/fitness-profile.js'
+import { calendarValidityEnd, historicalReports, readCoachProfile } from '../../../../api/coach/core/fitness-profile.js'
 import { mergeFitnessEvents } from '../../../../api/coach/core/fitness-events.js'
 import { programmeDayBoundary } from '../../../../api/coach/core/rehab-programme.js'
 import { occurrenceLink, sameOccurrence } from './calendar-rehab.js'
@@ -13,7 +13,9 @@ export function calendarActivityCandidates(state, occurrence, now) {
   if (!zone || revision.value.programme.hold) return []
   const opensAt = Math.max(revision.at, programmeDayBoundary(zone, occurrence.day))
   const tomorrow = new Date(Date.parse(occurrence.day) + 86400000).toISOString().slice(0, 10)
-  const closesAt = Math.min(revision.value.validUntil, revision.value.priorValidUntil ?? revision.value.validUntil, programmeDayBoundary(zone, tomorrow), now)
+  const expiry = calendarValidityEnd(revision.value, true)
+  if (expiry === null) return []
+  const closesAt = Math.min(expiry, programmeDayBoundary(zone, tomorrow), now)
   const known = historicalReports(state).filter(report => report.kind === 'calendar-attribution' && report.record === 'activity')
   return qualifiedActivityGroups(activityGroups(state.activities)).filter(group => !known.some(report => group.some(item => item.id === report.recordId))).map(group => group[0]).filter(activity => {
     const raw = state.activities[activity.id]

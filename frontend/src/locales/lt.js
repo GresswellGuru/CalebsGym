@@ -1,5 +1,6 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Gydantis specialistas patvirtina, kad galiojimo pabaigos datos nėra",
   "Adapt remaining workout": "Pritaikyti likusią treniruotę",
   "Current focus": "Dabartinis dėmesys",
   "Link existing level routines": "Susieti esamas lygių rutinas",

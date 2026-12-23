@@ -78,6 +78,18 @@ it('puts a direct adaptive action before secondary goal details on Home', () => 
   expect(useStore.getState().S.workouts).toHaveLength(0)
 })
 
+it('offers a reviewed adaptive preview for a confirmed open-ended prescription without displaying an expiry', () => {
+  seed()
+  useStore.getState().update(s => recordCoachEvent(s, { kind: 'prescription', id: 'open-ended', at: Date.now(),
+    value: { ...s.fitnessCoachEvents.find(event => event.kind === 'prescription').value, validUntil: null, openEnded: true } }))
+  mount()
+  expect(host.textContent).not.toContain('Prescription expired.')
+  click('Start adaptive workout')
+  click('Generate workout')
+  expect(button('Start workout')).toBeTruthy()
+  expect(host.textContent).not.toContain('Prescription expired.')
+})
+
 it('makes the existing active session the Daily Trainer primary action', () => {
   seed()
   mount()
@@ -673,7 +685,7 @@ it('leaves an ambiguous level cadence routine unlinked for clinical review', () 
   expect(useStore.getState().S.fitnessCoachEvents.some(e => e.kind === 'prescription')).toBe(false)
 })
 
-it('signed-in owner can preview and confirm a held programme in the editor', () => {
+it.each([false, true])('signed-in owner can preview and confirm a held programme with open-ended validity (%s)', openEnded => {
   seed()
   act(() => useStore.setState({ user: { id: 'synthetic', name: 'Synthetic' } }))
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
@@ -692,10 +704,19 @@ it('signed-in owner can preview and confirm a held programme in the editor', () 
   const day = new Date().toISOString().slice(0, 10)
   field('Effective date', day)
   field('Independent anchor', day)
-  field('Valid until (UTC date)', '2099-01-01')
+  if (openEnded) {
+    field('Valid until (UTC date)', '')
+  } else field('Valid until (UTC date)', '2099-01-01')
   field('Stage name', 'Synthetic Stage')
   field('Block name', 'Synthetic Cycle')
   field('Routine or activity', 'cycling')
+  if (openEnded) {
+    click('Preview programme')
+    expect(button('Confirm programme')).toBeUndefined()
+    const confirmation = [...host.querySelectorAll('label')].find(el => el.textContent.trim() === 'Clinician confirms no expiry')?.querySelector('input')
+    expect(confirmation).toBeTruthy()
+    act(() => confirmation.click())
+  }
   click('Preview programme')
   expect(host.textContent).toContain('Synthetic Stage')
   click('Confirm programme')
@@ -704,6 +725,9 @@ it('signed-in owner can preview and confirm a held programme in the editor', () 
   const programme = events.find(e => e.value?.programme)
   expect(programme.value.exercises).toEqual({})
   expect(programme.value.programme.source).toBe('Synthetic reviewed instructions')
+  expect(programme.value.validUntil).toBe(openEnded ? null : Date.parse('2099-01-01T00:00:00Z'))
+  expect(programme.value.openEnded === true).toBe(openEnded)
+  expect(programme.value.priorOpenEnded === true).toBe(false)
   act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
   field('Stage name', 'Synthetic Stage revised')
   click('Preview programme')
@@ -712,6 +736,8 @@ it('signed-in owner can preview and confirm a held programme in the editor', () 
   const revised = useStore.getState().S.fitnessCoachEvents.find(e => e.value?.programme?.stages[0].label === 'Synthetic Stage revised')
   expect(revised.parents).toEqual([programme.id])
   expect(revised.value.programme.activationId).toBe(programme.value.programme.activationId)
+  expect(revised.value.validUntil).toBe(programme.value.validUntil)
+  expect(revised.value.openEnded === true).toBe(openEnded)
 })
 
 it('preserves an unknown prior clinical approval window when revising a held programme', () => {

@@ -12,7 +12,7 @@ import { isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment } from '../lib/fitness-coach/adapt.ts'
 import { planFromProfile } from '../lib/fitness-coach/plan.js'
 import { todaySnapshot } from '../lib/fitness-coach/today.js'
-import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
+import { validityEnd, readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
 import { CoachRecoveryFields, swellingLabels } from './CoachRecoveryFields.jsx'
 import { CalendarWorkStatus } from './CalendarWorkStatus.jsx'
@@ -41,7 +41,9 @@ function trainerAvailable(state, user) {
 function prescriptionBlock({ conflicts, prescription, programme }, now) {
   if (conflicts.includes('prescription')) return 'prescription-conflict'
   if (!prescription) return 'approval-unavailable'
-  if (now >= prescription.validUntil) return 'prescription-expired'
+  const expiry = validityEnd(prescription.validUntil, prescription.openEnded)
+  if (expiry === null) return 'approval-unavailable'
+  if (now >= expiry) return 'prescription-expired'
   return programme?.status === 'held' ? 'programme-held' : null
 }
 

@@ -1,5 +1,6 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "चिकित्सक पुष्टि करते हैं कि कोई समाप्ति तिथि नहीं है",
   "Adapt remaining workout": "बाकी वर्कआउट को अनुकूलित करें",
   "Current focus": "वर्तमान प्राथमिकता",
   "Link existing level routines": "मौजूदा स्तर रूटीन जोड़ें",

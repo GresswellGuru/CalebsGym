@@ -1,5 +1,6 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Klinik potvrzuje, že platnost není časově omezena",
   "Adapt remaining workout": "Přizpůsobit zbytek tréninku",
   "Current focus": "Aktuální zaměření",
   "Link existing level routines": "Propojit stávající rutiny podle úrovní",

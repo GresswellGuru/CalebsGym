@@ -1,6 +1,23 @@
 import { mergeFitnessEvents } from './fitness-events.js'
 import { calendarProgramme, programmeLinksValid, suppressProgrammeSchedule } from './rehab-programme.js'
 
+// A JSON null with an explicit confirmation is open-ended. Missing or unknown
+// validity stays closed. A real timestamp always takes precedence in old records.
+export function validityEnd(validUntil, openEnded) {
+  if (Number.isFinite(validUntil)) return validUntil
+  return validUntil === null && openEnded === true ? Infinity : null
+}
+
+// Exercise blocks inherit prior approval caps; an independently prescribed sport
+// has its own confirmed dose and expiry when no previous approval was recorded.
+export function calendarValidityEnd(value, independentSport = false) {
+  const end = validityEnd(value?.validUntil, value?.openEnded)
+  const prior = validityEnd(value?.priorValidUntil, value?.priorOpenEnded)
+  if (end === null) return null
+  if (prior === null) return independentSport && value.priorValidUntil == null && value.priorOpenEnded !== true ? end : null
+  return Math.min(end, prior)
+}
+
 const kinds = ['goals', 'personalGoals', 'prescription', 'checkIn']
 const epochOf = state => Number(state.resetAt) || 0
 const eventsOf = state => mergeFitnessEvents(epochOf(state), state.fitnessCoachEvents)
@@ -50,7 +67,9 @@ export function recordCoachEvent(state, { kind, value, id, at, resolves = [], pr
   if (!kinds.includes(kind) || typeof id !== 'string' || !id || !Number.isFinite(at)
     || (kind === 'checkIn' && !checkInValid(value))
     || (['goals', 'personalGoals'].includes(kind) && !Array.isArray(value))
-    || (kind === 'prescription' && (!value?.exercises || !Number.isFinite(value.validUntil)
+    || (kind === 'prescription' && (!value?.exercises || (validityEnd(value.validUntil, value.openEnded) === null
+      || (value.openEnded === true && value.validUntil !== null)
+      || (value.priorOpenEnded === true && value.priorValidUntil !== null))
       || (value.programme !== undefined && (!programmeLinksValid(state, value.programme) || Object.keys(value.exercises).length)))))
     throw new Error('Invalid fitness coach record')
   const events = eventsOf(state)
@@ -85,7 +104,7 @@ export function readCoachProfile(state, now) {
   else if (!(Number.isFinite(maxAge) && maxAge > 0)) status = 'unassessed'
   else if (!checkInValid(observation) || observation.pain === null || observation.swelling === 'unknown') status = 'unknown'
   const programme = prescription?.programme
-    ? calendarProgramme(prescription.programme, current.prescription[0].id, now, prescription.validUntil, state)
+    ? calendarProgramme(prescription.programme, current.prescription[0].id, now, validityEnd(prescription.validUntil, prescription.openEnded), state)
     : conflicts.includes('prescription') && current.prescription.some(event => event.value?.programme)
       ? { status: 'conflict', occurrences: [] } : null
   return {

@@ -150,7 +150,7 @@ export const PERSONAL_HQ_TOOLS = [
         conflicts,
         ...(programme ? { programme, programmeReview: reviewProgramme(state, now) } : {}),
         restrictions: {
-          validUntil: prescription?.validUntil ?? null, exercises: prescription?.exercises ?? {},
+          validUntil: prescription?.validUntil ?? null, openEnded: prescription?.validUntil === null && prescription.openEnded === true, exercises: prescription?.exercises ?? {},
           eligibleExerciseIds: Object.keys(exercises), prescriptionRevisions,
         },
         recentTraining: {

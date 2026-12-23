@@ -11,7 +11,7 @@ import { measurementFields, measurementMetric, measurementAllowsProgression } fr
 import { stackOf } from '../dumbbells.ts'
 import { readRehabRules, rehabProgress, prerequisiteDone, meetsDose, withinRowBounds } from './rehab.js'
 import { musclesOf } from '../muscles.ts'
-import { readCoachProfile } from './profile.js'
+import { calendarValidityEnd, validityEnd, readCoachProfile } from './profile.js'
 import { allExercises, isAssisted, isCardio, isDistanceEx, isOneLimb } from '../exercises.ts'
 import { buildSession } from '../session-builder.js'
 import { buildPlannedEntry } from '../session-start.js'
@@ -247,7 +247,8 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
     const planned = slot.due && picks.some(pick => pick.id === slot.id)
     return { ...slot, planned, status: planned && slot.status === 'deferred' ? 'due' : slot.status }
   }) } : {}) })
-  if (!Number.isFinite(prescription.validUntil) || now >= prescription.validUntil)
+  const expiry = validityEnd(prescription.validUntil, prescription.openEnded)
+  if (expiry === null || now >= expiry)
     return { ...empty('approval-unavailable'), ...report([]) }
   const priorities = new Map()
   const qualitativeIds = new Set()
@@ -398,7 +399,7 @@ export function planWorkout(state, { now, day, minutes, goals, prescription, rem
           completed: (entry?.sets || []).filter(hasCompletedWork),
         }, dose, now)
         if (dose?.occurrence && assessed && assessed.entry.sets.some(row => !isWarmupRow(row) && Math.abs(row.w - dose.target.weight) > 1e-5)) return null
-        if (dose && assessed && now + (minutes - budget + assessed.minutes) * 60000 >= Math.min(dose.end, prescription.validUntil)) return null
+        if (dose && assessed && now + (minutes - budget + assessed.minutes) * 60000 >= Math.min(dose.end, expiry)) return null
         if (!needed && assessed && !goalsForPick.some(({ goal, coverage, qualitative }) => {
           if (qualitative) return linkedOpportunity(goal, assessed.entry, configured)
           if (Object.hasOwn(measurementMetric, goal.metric))
@@ -490,11 +491,14 @@ export function currentLimits(state, now, active = null) {
     }
   }
   const calendar = profile.prescription?.programme ? calendarProgress(state, { ...profile, recovery }, now, active) : null
+  const calendarEnd = calendar && calendarValidityEnd(profile.prescription)
+  // Keep the projected prescription JSON-safe too. Infinity is only used for comparisons.
   const prescription = calendar ? { ...profile.prescription, exercises: calendar.configured, blocks: profile.prescription.priorBlocks || {},
-    validUntil: Math.min(profile.prescription.validUntil, profile.prescription.priorValidUntil ?? 0) } : profile.prescription
+    validUntil: Number.isFinite(calendarEnd) ? calendarEnd : null, openEnded: calendarEnd === Infinity } : profile.prescription
   const configured = Object.entries(prescription?.exercises || {}).filter(([id]) => !calendar || !calendar.linked.has(id) || calendar.available.has(id))
   const exercises = Object.fromEntries(configured.flatMap(([id, limits]) => {
-    const allowed = Number.isFinite(prescription.validUntil) && now < prescription.validUntil && applyResponse(limits, recovery, isAssisted(id))
+    const expiry = validityEnd(prescription.validUntil, prescription.openEnded)
+    const allowed = expiry !== null && now < expiry && applyResponse(limits, recovery, isAssisted(id))
     return allowed ? [[id, allowed]] : []
   }))
   if (calendar) {

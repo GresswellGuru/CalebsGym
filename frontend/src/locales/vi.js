@@ -1,5 +1,6 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Clinician confirms no expiry": "Chuyên gia y tế xác nhận không có ngày hết hạn",
   "Adapt remaining workout": "Điều chỉnh phần tập còn lại",
   "Current focus": "Trọng tâm hiện tại",
   "Link existing level routines": "Liên kết các bài tập theo cấp độ hiện có",

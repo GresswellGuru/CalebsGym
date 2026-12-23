@@ -2,6 +2,7 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Clinician confirms no expiry": "Il professionista sanitario conferma che non c’è una scadenza",
   "Adapt remaining workout": "Adatta il resto dell’allenamento",
   "Current focus": "Focus attuale",
   "Link existing level routines": "Collega le routine di livello esistenti",

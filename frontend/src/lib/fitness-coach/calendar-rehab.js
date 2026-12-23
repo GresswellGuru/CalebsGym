@@ -1,7 +1,7 @@
 import { eligibleEvidence, measuredWork } from '../../../../api/coach/core/evidence.js'
 import { programmeDay, programmeDayBoundary, programmeExerciseIds } from '../../../../api/coach/core/rehab-programme.js'
 import { activityGroups, qualifiedActivityGroups, readActivity } from '../../../../api/coach/core/manual-activity.js'
-import { coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
+import { calendarValidityEnd, validityEnd, coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
 import { LB_TO_KG } from '../recovery.ts'
 import { hasCompletedWork, isWarmupRow } from '../workout-model.ts'
 import { isOneLimb, isAssisted } from '../exercises.ts'
@@ -46,7 +46,9 @@ export function calendarProgress(state, profile, now, active = null, { historica
   }
   const current = coachRevisionAt(state, 'prescription', now)
   const precedingRevisions = new Set((state.fitnessCoachEvents || []).filter(event => event.kind === 'prescription' && event.at < current?.at).map(event => event.id))
-  const valid = Number.isFinite(prescription.priorValidUntil) && now < prescription.priorValidUntil && current?.id === programme.revisionId
+  const priorEnd = validityEnd(prescription.priorValidUntil, prescription.priorOpenEnded)
+  const exerciseEnd = calendarValidityEnd(prescription)
+  const valid = priorEnd !== null && now < priorEnd && current?.id === programme.revisionId
   if (valid && programme.status === 'active') for (const [id, limits] of Object.entries(prior)) {
     if (!linked.has(id)) configured[id] = limits
     else {
@@ -81,14 +83,14 @@ export function calendarProgress(state, profile, now, active = null, { historica
       || links.some(report => earlier(report.occurrence) && eligibleEvidence(report.record === 'activity'
         ? state.activities?.[report.recordId] : (state.workouts || []).find(workout => workout.id === report.recordId)))
     if (!block.dose || block.sport) {
-      const cycleExpiry = Math.min(prescription.validUntil, prescription.priorValidUntil ?? prescription.validUntil)
-      const cycleValid = Number.isFinite(cycleExpiry) && now < cycleExpiry && current?.id === link.revisionId && occurrence.status === 'due'
+      const cycleExpiry = calendarValidityEnd(prescription, true)
+      const cycleValid = cycleExpiry !== null && now < cycleExpiry && current?.id === link.revisionId && occurrence.status === 'due'
       const activities = block.sport && block.dose ? links.filter(report => report.record === 'activity' && sameOccurrence(report.occurrence, link) && !disputedLink(report)).map(report => {
         const group = activityGroupsById.get(report.recordId)
         const raw = group && qualifiedIds.has(report.recordId) ? state.activities?.[report.recordId] : null
         const activity = eligibleEvidence(raw) && readActivity(raw)
         const end = activity && (activity.end ?? (activity.at + (activity.min ?? 0) * 60000))
-        return activity && activity.sport === 'ride' && activity.at >= current?.at && end <= evidenceNow && end <= cycleExpiry
+        return activity && activity.sport === 'ride' && activity.at >= current?.at && end <= evidenceNow && cycleExpiry !== null && end <= cycleExpiry
           && coachRevisionAt(state, 'prescription', activity.at)?.id === link.revisionId
           && coachRevisionAt(state, 'prescription', end - 1)?.id === link.revisionId
           && programmeDay(value.timeZone, activity.at) === link.day && programmeDay(value.timeZone, end - 1) === link.day ? activity.min : null
@@ -128,7 +130,7 @@ export function calendarProgress(state, profile, now, active = null, { historica
         const rows = relevant.flatMap(entry => (entry.sets || []).filter(row => !isWarmupRow(row) && hasCompletedWork(row)).map(row => ({ entry, row })))
         const done = limits ? rows.filter(({ entry, row }) => {
           const at = Number.isFinite(row.at) ? row.at : workout.start
-          return at >= (current?.at ?? Infinity) && at <= now && at < Math.min(prescription.validUntil, prescription.priorValidUntil ?? 0) && programmeDay(value.timeZone, at) === link.day
+          return at >= (current?.at ?? Infinity) && at <= now && exerciseEnd !== null && at < exerciseEnd && programmeDay(value.timeZone, at) === link.day
             && coachRevisionAt(state, 'prescription', at)?.id === link.revisionId && creditedRow(row, entry, ex, limits, state.unit)
         }).length : 0
         if (rows.length) {

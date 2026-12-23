@@ -58,7 +58,8 @@ export function calendarProgramme(value, revisionId, now, validUntil, state) {
   if (!validProgramme(value)) return { status: 'invalid', occurrences: [] }
   const day = programmeDay(value.timeZone, now)
   const stage = value.stages.find(stage => stage.id === value.activeStage)
-  const status = value.hold ? 'held' : day < value.effectiveOn ? 'pending' : now >= validUntil ? 'expired' : 'active'
+  const status = value.hold || validUntil == null ? 'held' : day < value.effectiveOn ? 'pending' : now >= validUntil ? 'expired' : 'active'
+  const reason = validUntil == null ? 'validity-unknown' : status
   const occurrences = day < value.effectiveOn ? [] : stage.blocks.filter(block => {
     const days = offset(day, block.anchor)
     return days >= 0 && (block.cadence === 'daily' || days % 2 === 0)
@@ -67,9 +68,9 @@ export function calendarProgramme(value, revisionId, now, validUntil, state) {
     const held = status !== 'active' || block.dose === null || invalidLink
     return { id: `${revisionId}:${value.activationId}:${block.id}:${day}`, blockId: block.id, block,
       day, revisionId, activationId: value.activationId, status: held ? 'held' : 'due',
-      reason: status !== 'active' ? status : block.dose === null ? 'unknown-dose' : invalidLink ? 'invalid-block-link' : null }
+      reason: status !== 'active' ? reason : block.dose === null ? 'unknown-dose' : invalidLink ? 'invalid-block-link' : null }
   })
-  return { status, day, stage, revisionId, activationId: value.activationId, occurrences }
+  return { status, ...(validUntil == null ? { reason: 'validity-unknown' } : {}), day, stage, revisionId, activationId: value.activationId, occurrences }
 }
 
 // The calendar programme owns its linked routines. Remove only their old scheduling pointers;

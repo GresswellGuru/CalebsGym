@@ -1,5 +1,6 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Фахівець підтверджує відсутність терміну закінчення дії",
   "Adapt remaining workout": "Адаптувати решту тренування",
   "Current focus": "Поточний пріоритет",
   "Link existing level routines": "Пов’язати наявні програми рівнів",

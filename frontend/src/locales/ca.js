@@ -1,5 +1,6 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "El professional sanitari confirma que no caduca",
   "Adapt remaining workout": "Adapta la resta de l’entrenament",
   "Current focus": "Enfocament actual",
   "Link existing level routines": "Enllaça les rutines de nivell existents",

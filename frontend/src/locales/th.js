@@ -1,5 +1,6 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "ผู้เชี่ยวชาญทางการแพทย์ยืนยันว่าไม่มีวันหมดอายุ",
   "Adapt remaining workout": "ปรับการออกกำลังกายที่เหลือ",
   "Current focus": "สิ่งที่เน้นในปัจจุบัน",
   "Link existing level routines": "เชื่อมโยงชุดฝึกตามระดับที่มีอยู่",

@@ -6,7 +6,7 @@ import { eligibleEvidence, measuredWork, classifyEvidence } from './evidence.js'
 import { measurementFields, validMeasurement, validMovementQuality } from './exercise-measurements.js';
 import { libraryHas } from './library.js';
 import { activityGroups, qualifiedActivityGroups, activityMatchCandidates, linkActivityReports, captureManualActivity, activityRangeValue, readActivity, correctActivity, SPORTS } from './manual-activity.js';
-import { coachRevisionAt, historicalReports } from './fitness-profile.js';
+import { calendarValidityEnd, validityEnd, coachRevisionAt, historicalReports } from './fitness-profile.js';
 import { readRehabRules } from './rehab-rules.js';
 
 const DAY = 86400000;
@@ -39,27 +39,28 @@ function scheduleFor(state, period) {
     const prescription = coachRevisionAt(state, 'prescription', start);
     const goals = coachRevisionAt(state, 'goals', start);
     versions.push({ start, end, prescriptionId: prescription?.id ?? null, goalsId: goals?.id ?? null,
-      goals: goals?.value ?? null, validUntil: prescription?.value?.validUntil ?? null });
+      goals: goals?.value ?? null, validUntil: prescription?.value?.validUntil ?? null, openEnded: validityEnd(prescription?.value?.validUntil, prescription?.value?.openEnded) === Infinity });
     const raw = prescription?.value;
     const linked = validProgramme(raw?.programme) ? programmeExerciseIds(state, raw.programme) : null;
-    const value = linked ? { ...raw, validUntil: Math.min(raw.validUntil, raw.priorValidUntil ?? 0), blocks: raw.priorBlocks || {},
+    const value = linked ? { ...raw, blocks: raw.priorBlocks || {},
       exercises: Object.fromEntries(Object.entries(raw.priorLimits || {}).map(([id, limits]) => {
         if (!linked.has(id)) return [id, limits];
         const { rehab, ...other } = limits;
         return [id, other];
       })) } : raw;
-    const rules = value && Number.isFinite(value.validUntil) && readRehabRules(value);
-    if (!rules || start >= value.validUntil) {
+    const expiry = linked ? calendarValidityEnd(raw) : validityEnd(raw?.validUntil, raw?.openEnded);
+    const rules = value && expiry !== null && readRehabRules(value);
+    if (!rules || start >= expiry) {
       gaps.push({ start, end });
       continue;
     }
-    if (value.validUntil < end) gaps.push({ start: value.validUntil, end });
+    if (expiry < end) gaps.push({ start: expiry, end });
     for (const [exerciseId, dose] of rules.timing) {
       let opensAt = dose.startsAt + Math.max(0, Math.ceil((start - dose.startsAt) / dose.interval)) * dose.interval;
       // Goals may change inside a slot. Only a prescription change invalidates it.
       for (; opensAt < end; opensAt += dose.interval) {
         const closesAt = opensAt + dose.window;
-        if (closesAt > Math.min(period.end, value.validUntil)
+        if (closesAt > Math.min(period.end, expiry)
           || coachRevisionAt(state, 'prescription', closesAt - 1)?.id !== prescription.id) continue;
         if (slots.size >= 500) return null;
         const id = JSON.stringify([prescription.id, exerciseId, opensAt]);
@@ -84,10 +85,12 @@ function programmeOccurrences(state, from, to, now) {
       const start = Math.max(midnight, event.at);
       const nextRevision = events.filter(other => other.at > start && coachRevisionAt(state, 'prescription', other.at)?.id !== event.id)
         .reduce((earliest, other) => Math.min(earliest, other.at), Infinity);
-      const end = Math.min(nextMidnight, event.value.validUntil, nextRevision);
+      const expiry = validityEnd(event.value.validUntil, event.value.openEnded);
+      if (expiry === null) continue;
+      const end = Math.min(nextMidnight, expiry, nextRevision);
       if (start >= end || start > now || coachRevisionAt(state, 'prescription', start)?.id !== event.id) continue;
       const at = Math.min(now, end - 1);
-      const programme = calendarProgramme(value, event.id, at, event.value.validUntil, state);
+      const programme = calendarProgramme(value, event.id, at, expiry, state);
       const snapshot = end > now && at === now ? currentLimits(state, now)
         : calendarProgress(state, { prescription: event.value, programme, recovery: { status: 'unknown' } }, at, null,
           { historical: true, evidenceNow: now, closed: end <= now });
@@ -306,7 +309,9 @@ export function applyHistoryBatch(next, body, { actor, now, canCorrect }, id, no
         if (existing.some(report => !sameOccurrence(report.occurrence, occurrence))) return conflict('This actual already has another occurrence attribution.');
         if (existing.length) break;
         const revision = (next.fitnessCoachEvents || []).find(event => event.id === occurrence.revisionId && event.kind === 'prescription');
-        const expiry = Math.min(occurrence.closesAt, revision?.value?.priorValidUntil ?? (op.record === 'activity' ? occurrence.closesAt : 0));
+        const approvalEnd = calendarValidityEnd(revision?.value, op.record === 'activity');
+        if (approvalEnd === null) return conflict('Confirmed prescription validity is required for attribution.');
+        const expiry = Math.min(occurrence.closesAt, approvalEnd);
         if (revision?.value?.programme?.hold) return conflict('A held programme cannot qualify prescribed actuals. Keep ordinary logging available.');
         if (op.record === 'workout') {
           const workout = (next.workouts || []).find(item => item.id === op.recordId);

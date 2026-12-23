@@ -1,5 +1,6 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "איש המקצוע המטפל מאשר שאין תאריך תפוגה",
   "Adapt remaining workout": "התאמת המשך האימון",
   "Current focus": "המיקוד הנוכחי",
   "Link existing level routines": "קישור תוכניות הרמות הקיימות",

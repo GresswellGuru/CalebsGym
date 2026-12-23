@@ -1,5 +1,6 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "의료 전문가가 유효기간 없음을 확인했습니다",
   "Adapt remaining workout": "남은 운동 조정",
   "Current focus": "현재 중점",
   "Link existing level routines": "기존 레벨 루틴 연결",

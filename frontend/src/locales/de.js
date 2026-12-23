@@ -1,5 +1,6 @@
 // German UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Behandelnde Fachkraft bestätigt, dass kein Ablaufdatum gilt",
   "Adapt remaining workout": "Verbleibendes Training anpassen",
   "Current focus": "Aktueller Schwerpunkt",
   "Link existing level routines": "Vorhandene Stufenroutinen verknüpfen",

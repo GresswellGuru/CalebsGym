@@ -17,10 +17,11 @@ import { recordCoachEvent } from './profile.js'
 import { buildCompletedWorkout } from '../finish-workout.ts'
 import { attributeCalendarActivity } from './calendar-activity.js'
 
-it('a completed prescribed period and explicit tolerance yields review readiness, with corrected evidence and stale recovery holding', () => {
+it.each([false, true])('a completed prescribed period yields review readiness with finite/open-ended validity (%s)', openEnded => {
   const start = now - 86400000
   const state = calendarFixture(start)
   const prescription = state.fitnessCoachEvents.find(event => event.id === 'program').value
+  if (openEnded) Object.assign(prescription, { validUntil: null, openEnded: true, priorValidUntil: null, priorOpenEnded: true })
   const stage = prescription.programme.stages[0]
   prescription.programme.stages.push({ ...structuredClone(stage), id: 'two' })
   prescription.programme.transitionRule = { id: 'rule', fromStage: 'one', toStage: 'two', authorised: true,
@@ -38,6 +39,12 @@ it('a completed prescribed period and explicit tolerance yields review readiness
   expect(reviewProgramme(state, now).blockers).toContain('tolerance-not-confirmed')
   expect(recordTolerance(state, { revisionId: 'program', sport: 'walking', from: '2026-11-05', to: '2026-11-05', tolerated: true }, { id: 'tolerance', actor: 'synthetic', now })).toBe(true)
   expect(reviewProgramme(state, now)).toMatchObject({ status: 'ready-for-stage-review', blockers: [], applied: false })
+  const unknown = structuredClone(state)
+  Object.assign(unknown.fitnessCoachEvents.find(event => event.id === 'program').value, { validUntil: null, openEnded: false })
+  expect(applyProgrammeTransition(unknown, { now, expectedRevision: 'program', epoch: 0, synced: true }).applied).toBe(false)
+  const priorExpired = structuredClone(state)
+  Object.assign(priorExpired.fitnessCoachEvents.find(event => event.id === 'program').value, { priorValidUntil: now, priorOpenEnded: false })
+  expect(applyProgrammeTransition(priorExpired, { now, expectedRevision: 'program', epoch: 0, synced: true }).applied).toBe(false)
   const clinicallyPermitted = structuredClone(state)
   clinicallyPermitted.fitnessCoachEvents.find(event => event.id === 'program').value.priorLimits['0025'].response = { minPain: 4, action: 'exclude' }
   clinicallyPermitted.fitnessCoachEvents.find(event => event.id === 'check').value.pain = 2

@@ -1,5 +1,6 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "医疗专业人员确认无到期日",
   "Adapt remaining workout": "调整剩余训练",
   "Current focus": "当前重点",
   "Link existing level routines": "关联现有的等级训练计划",

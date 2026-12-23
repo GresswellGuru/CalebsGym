@@ -1,5 +1,6 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Специалист подтверждает отсутствие срока окончания действия",
   "Adapt remaining workout": "Адаптировать оставшуюся тренировку",
   "Current focus": "Текущий приоритет",
   "Link existing level routines": "Связать существующие программы по уровням",

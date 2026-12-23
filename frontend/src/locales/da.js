@@ -1,6 +1,7 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Clinician confirms no expiry": "Behandleren bekræfter, at der ikke er en udløbsdato",
   "Adapt remaining workout": "Tilpas resten af træningen",
   "Current focus": "Aktuelt fokus",
   "Link existing level routines": "Forbind eksisterende niveaurutiner",

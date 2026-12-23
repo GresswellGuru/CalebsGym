@@ -1,5 +1,6 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "A kezelőorvos megerősíti, hogy nincs lejárati idő",
   "Adapt remaining workout": "Hátralévő edzés hozzáigazítása",
   "Current focus": "Jelenlegi fókusz",
   "Link existing level routines": "Meglévő szintrutinok összekapcsolása",

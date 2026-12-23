@@ -1,5 +1,6 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Sağlık uzmanı son geçerlilik tarihi olmadığını doğruluyor",
   "Adapt remaining workout": "Kalan antrenmanı uyarla",
   "Current focus": "Şu anki odak",
   "Link existing level routines": "Mevcut seviye rutinlerini bağla",

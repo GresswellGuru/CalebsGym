@@ -1,5 +1,6 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Terveydenhuollon ammattilainen vahvistaa, ettei voimassaolo pääty",
   "Adapt remaining workout": "Mukauta loppuharjoitusta",
   "Current focus": "Nykyinen painopiste",
   "Link existing level routines": "Yhdistä nykyiset tasorutiinit",

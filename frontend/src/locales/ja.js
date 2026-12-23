@@ -1,5 +1,6 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "担当医療者が有効期限なしと確認済み",
   "Adapt remaining workout": "残りのトレーニングを調整",
   "Current focus": "現在の重点",
   "Link existing level routines": "既存のレベル別ルーティンをリンク",

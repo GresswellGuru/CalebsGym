@@ -1,5 +1,6 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "চিকিৎসক নিশ্চিত করেছেন যে মেয়াদ শেষ হবে না",
   "Adapt remaining workout": "বাকি ওয়ার্কআউট মানিয়ে নিন",
   "Current focus": "বর্তমান মনোযোগ",
   "Link existing level routines": "বিদ্যমান লেভেল রুটিন যুক্ত করুন",

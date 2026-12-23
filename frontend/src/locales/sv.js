@@ -1,5 +1,6 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Clinician confirms no expiry": "Vårdgivaren bekräftar att det inte finns något slutdatum",
   "Adapt remaining workout": "Anpassa resten av passet",
   "Current focus": "Aktuellt fokus",
   "Link existing level routines": "Länka befintliga nivåprogram",

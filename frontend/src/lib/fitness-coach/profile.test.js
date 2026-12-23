@@ -68,6 +68,28 @@ it('records observations independently of clinical freshness and reassesses them
   expect(planFromProfile(state, { now: now + 60000, day: '2026-11-06', minutes: 8 })).toMatchObject({ reason: 'approval-unavailable', entries: [] })
 })
 
+it('requires explicit open-ended validity and preserves it across old-client omission without weakening finite expiry', () => {
+  const original = add(base(), 'checkIn', { pain: 2, swelling: 'same' }, 'check')
+  const confirmed = { ...prescription, validUntil: null, openEnded: true }
+  add(original, 'prescription', confirmed, 'open-ended', now - 500)
+  const legacy = { ...structuredClone(original), fitnessCoachEvents: undefined }
+  for (const state of [JSON.parse(JSON.stringify(original)), mergeStates(original, legacy), stampPut(original, legacy, { stamped: true })]) {
+    expect(readCoachProfile(state, now).prescription).toEqual(confirmed)
+    expect(plan(state).entries.map(entry => entry.id)).toEqual(['0025'])
+  }
+  for (const value of [{ ...prescription, validUntil: null }, { ...prescription, validUntil: undefined }, { ...prescription, openEnded: true, validUntil: now }]) {
+    const state = structuredClone(original)
+    // Synced historical records can predate validation. They must fail closed.
+    state.fitnessCoachEvents.find(event => event.id === 'open-ended').value = value
+    expect(plan(state).entries).toEqual([])
+  }
+  const finite = add(structuredClone(original), 'prescription', { ...prescription, validUntil: now + 1 }, 'finite', now)
+  expect(plan(finite).entries.length).toBeGreaterThan(0)
+  expect(planFromProfile(finite, { now: now + 1, day: '2026-11-06', minutes: 8 }).entries).toEqual([])
+  expect(() => add(structuredClone(original), 'prescription', { ...prescription, validUntil: null }, 'ambiguous', now)).toThrow()
+  expect(() => add(structuredClone(original), 'prescription', { ...prescription, validUntil: now + 1000, openEnded: true }, 'contradictory', now)).toThrow()
+})
+
 it('retains competing edits through client merge and server PUT, then blocks planning', () => {
   const original = base()
   const left = add(structuredClone(original), 'prescription', { ...prescription, exercises: {} }, 'left')

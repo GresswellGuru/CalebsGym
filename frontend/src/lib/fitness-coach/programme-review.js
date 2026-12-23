@@ -2,7 +2,7 @@ import { satisfactoryRecovery } from './transition-evidence.js'
 import { currentLimits } from './plan.js'
 import { activityContext } from './activity.ts'
 import { mergeFitnessEvents } from '../../../../api/coach/core/fitness-events.js'
-import { readCoachProfile, coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
+import { calendarValidityEnd, validityEnd, readCoachProfile, coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
 import { calendarProgramme, programmeDayBoundary } from '../../../../api/coach/core/rehab-programme.js'
 import { calendarProgress, doseLimits } from './calendar-rehab.js'
 
@@ -25,12 +25,14 @@ export function reviewProgramme(state, now) {
     const from = programmeDayBoundary(value.timeZone, start)
     const until = programmeDayBoundary(value.timeZone, day)
     const revision = coachRevisionAt(state, 'prescription', now)
+    const expiry = validityEnd(profile.prescription.validUntil, profile.prescription.openEnded)
+    const nextExpiry = calendarValidityEnd(profile.prescription)
     if (start < value.effectiveOn || revision?.at > from) blockers.push('period-not-elapsed')
     if (rule.periodDays > 366) blockers.push('unsupported-review-period')
     else for (let i = 0; i < rule.periodDays; i++) {
       const date = new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10)
       const end = programmeDayBoundary(value.timeZone, new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10)) - 1
-      const programme = calendarProgramme(value, revision?.id, end, profile.prescription.validUntil, state)
+      const programme = calendarProgramme(value, revision?.id, end, expiry, state)
       occurrences.push(...calendarProgress(state, { ...profile, programme }, end, null,
         { historical: true, evidenceNow: now, closed: true }).programme.occurrences)
     }
@@ -46,7 +48,7 @@ export function reviewProgramme(state, now) {
     const reports = historicalReports(state).filter(report => report.kind === 'tolerance' && report.revisionId === revision?.id && report.from === start && report.to === new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10))
     tolerance.push(...reports)
     if (rule.requiredToleranceSports.some(sport => !reports.some(report => report.sport === sport && report.tolerated === true) || reports.some(report => report.sport === sport && report.tolerated !== true))) blockers.push('tolerance-not-confirmed')
-    if (!next || now >= Math.min(profile.prescription.validUntil, profile.prescription.priorValidUntil ?? 0) || next.blocks.some(block => !block.dose || block.dose.exercises?.some(ex => !doseLimits(ex, profile.prescription.priorLimits?.[ex.id])))) blockers.push('next-prescription-unconfirmed')
+    if (!next || nextExpiry === null || now >= nextExpiry || next.blocks.some(block => !block.dose || block.dose.exercises?.some(ex => !doseLimits(ex, profile.prescription.priorLimits?.[ex.id])))) blockers.push('next-prescription-unconfirmed')
     if (profile.programme.status !== 'active') blockers.push('programme-held')
     if (activityContext(state, now).holdProgression) blockers.push('recent-activity-hold')
   }
