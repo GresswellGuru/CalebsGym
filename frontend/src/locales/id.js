@@ -1,5 +1,9 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Bukti perpindahan tahap perlu ditinjau.",
+  "Prescription validity is unknown.": "Masa berlaku resep tidak diketahui.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Resep kedaluwarsa. Minta tenaga kesehatan meninjau atau memperbaruinya.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Program rehabilitasi dijeda. Pemulihan masih dapat dicatat.",
   "Clinician confirms no expiry": "Tenaga kesehatan mengonfirmasi tidak ada tanggal kedaluwarsa",
   "Adapt remaining workout": "Sesuaikan sisa latihan",
   "Current focus": "Fokus saat ini",

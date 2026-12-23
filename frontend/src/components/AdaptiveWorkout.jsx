@@ -10,7 +10,7 @@ import { exOr } from '../lib/exercises.ts'
 import { requiredEquipment } from '../lib/equipment.js'
 import { isWarmupRow } from '../lib/workout-model.ts'
 import { adaptationEquipment } from '../lib/fitness-coach/adapt.ts'
-import { planFromProfile } from '../lib/fitness-coach/plan.js'
+import { currentLimits, planFromProfile } from '../lib/fitness-coach/plan.js'
 import { todaySnapshot } from '../lib/fitness-coach/today.js'
 import { validityEnd, readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { startCoachedSession } from '../sheets.jsx'
@@ -42,9 +42,13 @@ function prescriptionBlock({ conflicts, prescription, programme }, now) {
   if (conflicts.includes('prescription')) return 'prescription-conflict'
   if (!prescription) return 'approval-unavailable'
   const expiry = validityEnd(prescription.validUntil, prescription.openEnded)
-  if (expiry === null) return 'approval-unavailable'
+  if (expiry === null) return 'validity-unknown'
   if (now >= expiry) return 'prescription-expired'
-  return programme?.status === 'held' ? 'programme-held' : null
+  if (programme?.status === 'held') {
+    if (programme.reason === 'transition-evidence-review') return programme.reason
+    return prescription.programme?.hold ? 'programme-held' : 'programme-review-required'
+  }
+  return programme?.status === 'invalid' ? 'programme-review-required' : null
 }
 
 export function AdaptiveWorkoutDoor() {
@@ -63,9 +67,9 @@ export function DailyTrainer() {
   const [blocked, setBlocked] = useState(null)
   if (!trainerAvailable(state, user)) return null
   const now = Date.now(), minutes = rememberedMinutes(), day = todayISO()
-  const { workout: proposal, recovery, goals: dailyGoals } = todaySnapshot(state, { minutes, now, day })
+  const { workout: proposal, recovery, goals: dailyGoals, programme } = todaySnapshot(state, { minutes, now, day })
   const profile = readCoachProfile(state, now)
-  const reason = prescriptionBlock(profile, now) || blocked || proposal.reason
+  const reason = prescriptionBlock({ ...profile, programme }, now) || blocked || proposal.reason
   const goals = dailyGoals
     .filter(goal => !goal.invalid).sort((a, b) => b.priority - a.priority)
   const preview = { ...proposal, requestedMinutes: minutes, unavailable: [], day,
@@ -105,6 +109,9 @@ function blockedMessage(reason) {
     case 'goals-conflict': return 'Goal settings disagree. Review your goal revisions in your coaching setup.'
     case 'prescription-expired': return 'Prescription expired. Ask your clinician to review or renew it.'
     case 'programme-held': return 'Rehabilitation programme held. Recovery can still be recorded.'
+    case 'transition-evidence-review': return 'Stage transition evidence needs review.'
+    case 'validity-unknown': return 'Prescription validity is unknown.'
+    case 'programme-review-required': return 'Clinical programme needs review.'
     case 'approval-unavailable': return 'No current prescription is available. Ask your clinician to review or renew it.'
     case 'goals-unavailable': return 'Set training goals in your coaching setup first.'
     case 'recovery-needed': return 'Recovery information is missing, uncertain, or out of date. Update your check-in to try again.'
@@ -143,7 +150,9 @@ function recoveryDraft(recovery, prefill = false) {
 function AdaptiveWorkout({ close, editRecovery = false }) {
   const timeLabel = useId()
   const state = useStore(s => s.S)
-  const { recovery, prescription, programme: currentProgramme, prescriptionRevisions, conflicts } = readCoachProfile(state, Date.now())
+  const now = Date.now()
+  const { prescription, prescriptionRevisions, conflicts } = readCoachProfile(state, now)
+  const { recovery, programme: currentProgramme } = currentLimits(state, now)
   const [draft, setDraft] = useState(() => ['fresh', 'unassessed'].includes(recovery.status) && !editRecovery ? null : recoveryDraft(recovery, editRecovery))
   const [minutes, setMinutes] = useState(() => String(rememberedMinutes()))
   const [custom, setCustom] = useState(() => !presets.includes(rememberedMinutes()))
@@ -153,7 +162,7 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
   const [generationBlock, setGenerationBlock] = useState(null)
   const [saveError, setSaveError] = useState(null)
   const setBlocked = reason => setGenerationBlock(reason ? { reason, state: useStore.getState().S } : null)
-  const clinicalBlock = prescriptionBlock({ conflicts, prescription, programme: currentProgramme }, Date.now())
+  const clinicalBlock = prescriptionBlock({ conflicts, prescription, programme: currentProgramme }, now)
   const blocked = clinicalBlock || (generationBlock?.state === state ? generationBlock.reason : null)
   const [rehab, setRehab] = useState(null)
   const [programme, setProgramme] = useState(null)

@@ -1,5 +1,9 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "단계 전환의 근거를 검토해야 합니다.",
+  "Prescription validity is unknown.": "처방의 유효기간을 알 수 없습니다.",
+  "Prescription expired. Ask your clinician to review or renew it.": "처방이 만료되었습니다. 의료 전문가에게 검토 또는 갱신을 요청하세요.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "재활 프로그램이 보류되었습니다. 회복 상태는 계속 기록할 수 있습니다.",
   "Clinician confirms no expiry": "의료 전문가가 유효기간 없음을 확인했습니다",
   "Adapt remaining workout": "남은 운동 조정",
   "Current focus": "현재 중점",

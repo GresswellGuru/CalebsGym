@@ -1,4 +1,8 @@
 export default {
+  "Stage transition evidence needs review.": "需要重新審查階段轉換的依據。",
+  "Prescription validity is unknown.": "處方有效期限未知。",
+  "Prescription expired. Ask your clinician to review or renew it.": "處方已到期。請醫療專業人員審查或更新。",
+  "Rehabilitation programme held. Recovery can still be recorded.": "復健計畫暫停。仍可記錄恢復狀況。",
   "Clinician confirms no expiry": "醫療專業人員確認無到期日",
   "Adapt remaining workout": "調整剩餘訓練",
   "Current focus": "目前重點",

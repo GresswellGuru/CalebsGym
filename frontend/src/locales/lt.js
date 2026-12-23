@@ -1,5 +1,9 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Reikia peržiūrėti perėjimo į kitą etapą įrodymus.",
+  "Prescription validity is unknown.": "Nurodymų galiojimas nežinomas.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Nurodymai nebegalioja. Paprašykite specialisto juos peržiūrėti arba atnaujinti.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Reabilitacijos programa sustabdyta. Atsigavimą vis dar galima fiksuoti.",
   "Clinician confirms no expiry": "Gydantis specialistas patvirtina, kad galiojimo pabaigos datos nėra",
   "Adapt remaining workout": "Pritaikyti likusią treniruotę",
   "Current focus": "Dabartinis dėmesys",

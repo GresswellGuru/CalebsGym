@@ -1,5 +1,9 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Stage transition evidence needs review.": "شواهد تغییر مرحله نیاز به بررسی دارد.",
+  "Prescription validity is unknown.": "اعتبار نسخه نامشخص است.",
+  "Prescription expired. Ask your clinician to review or renew it.": "اعتبار نسخه پایان یافته است. از پزشک بخواهید آن را بررسی یا تمدید کند.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "برنامه توان‌بخشی متوقف شده است. هنوز می‌توانید بهبودی را ثبت کنید.",
   "Clinician confirms no expiry": "پزشک تأیید می‌کند که تاریخ انقضا ندارد",
   "Adapt remaining workout": "سازگار کردن باقی تمرین",
   "Current focus": "تمرکز فعلی",

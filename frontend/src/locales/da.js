@@ -1,6 +1,10 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Stage transition evidence needs review.": "Grundlaget for faseskiftet skal gennemgås.",
+  "Prescription validity is unknown.": "Ordinationens gyldighed er ukendt.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Ordinationen er udløbet. Bed din behandler gennemgå eller forny den.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Rehabiliteringsprogrammet er sat på pause. Du kan stadig registrere restitution.",
   "Clinician confirms no expiry": "Behandleren bekræfter, at der ikke er en udløbsdato",
   "Adapt remaining workout": "Tilpas resten af træningen",
   "Current focus": "Aktuelt fokus",

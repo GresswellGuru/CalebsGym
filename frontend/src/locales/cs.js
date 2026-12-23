@@ -1,5 +1,9 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Podklady pro přechod do další fáze vyžadují kontrolu.",
+  "Prescription validity is unknown.": "Platnost předpisu není známa.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Platnost předpisu vypršela. Požádejte odborníka o kontrolu nebo obnovení.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Rehabilitační program je pozastaven. Regeneraci lze stále zaznamenat.",
   "Clinician confirms no expiry": "Klinik potvrzuje, že platnost není časově omezena",
   "Adapt remaining workout": "Přizpůsobit zbytek tréninku",
   "Current focus": "Aktuální zaměření",

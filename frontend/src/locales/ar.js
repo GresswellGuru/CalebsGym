@@ -1,5 +1,9 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "تحتاج أدلة الانتقال إلى المرحلة التالية إلى مراجعة.",
+  "Prescription validity is unknown.": "صلاحية الوصفة غير معروفة.",
+  "Prescription expired. Ask your clinician to review or renew it.": "انتهت صلاحية الوصفة. اطلب من طبيبك مراجعتها أو تجديدها.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "برنامج إعادة التأهيل متوقف مؤقتًا. لا يزال بإمكانك تسجيل التعافي.",
   "Clinician confirms no expiry": "يؤكد الطبيب عدم وجود تاريخ انتهاء",
   "Adapt remaining workout": "تكييف ما تبقى من التمرين",
   "Current focus": "التركيز الحالي",

@@ -1,5 +1,9 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "יש לבדוק את הראיות למעבר לשלב הבא.",
+  "Prescription validity is unknown.": "תוקף ההנחיות הרפואיות אינו ידוע.",
+  "Prescription expired. Ask your clinician to review or renew it.": "תוקף ההנחיות פג. בקשו מאיש המקצוע לבדוק או לחדש אותן.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "תוכנית השיקום מושהית. עדיין ניתן לתעד התאוששות.",
   "Clinician confirms no expiry": "איש המקצוע המטפל מאשר שאין תאריך תפוגה",
   "Adapt remaining workout": "התאמת המשך האימון",
   "Current focus": "המיקוד הנוכחי",

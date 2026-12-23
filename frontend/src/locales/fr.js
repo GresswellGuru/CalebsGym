@@ -1,5 +1,9 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Les éléments justifiant le changement de phase doivent être réexaminés.",
+  "Prescription validity is unknown.": "La validité de la prescription est inconnue.",
+  "Prescription expired. Ask your clinician to review or renew it.": "La prescription a expiré. Demandez au professionnel de santé de la revoir ou de la renouveler.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Programme de rééducation suspendu. Le suivi de la récupération reste possible.",
   "Clinician confirms no expiry": "Le professionnel de santé confirme l’absence de date d’expiration",
   "Adapt remaining workout": "Adapter le reste de la séance",
   "Current focus": "Priorité actuelle",

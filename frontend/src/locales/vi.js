@@ -1,5 +1,9 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Stage transition evidence needs review.": "Cần xem xét lại bằng chứng chuyển giai đoạn.",
+  "Prescription validity is unknown.": "Chưa rõ thời hạn hiệu lực của chỉ định.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Chỉ định đã hết hạn. Hãy nhờ chuyên gia y tế xem xét hoặc gia hạn.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Chương trình phục hồi chức năng đang tạm dừng. Vẫn có thể ghi nhận quá trình phục hồi.",
   "Clinician confirms no expiry": "Chuyên gia y tế xác nhận không có ngày hết hạn",
   "Adapt remaining workout": "Điều chỉnh phần tập còn lại",
   "Current focus": "Trọng tâm hiện tại",

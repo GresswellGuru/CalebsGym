@@ -1,5 +1,9 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "পর্যায় পরিবর্তনের প্রমাণ পর্যালোচনা করা প্রয়োজন।",
+  "Prescription validity is unknown.": "প্রেসক্রিপশনের মেয়াদ অজানা।",
+  "Prescription expired. Ask your clinician to review or renew it.": "প্রেসক্রিপশনের মেয়াদ শেষ। চিকিৎসককে পর্যালোচনা বা নবায়ন করতে বলুন।",
+  "Rehabilitation programme held. Recovery can still be recorded.": "পুনর্বাসন কর্মসূচি স্থগিত। পুনরুদ্ধারের তথ্য এখনও সংরক্ষণ করা যায়।",
   "Clinician confirms no expiry": "চিকিৎসক নিশ্চিত করেছেন যে মেয়াদ শেষ হবে না",
   "Adapt remaining workout": "বাকি ওয়ার্কআউট মানিয়ে নিন",
   "Current focus": "বর্তমান মনোযোগ",

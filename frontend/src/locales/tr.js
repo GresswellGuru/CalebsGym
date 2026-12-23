@@ -1,5 +1,9 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Aşama geçişinin dayanakları gözden geçirilmeli.",
+  "Prescription validity is unknown.": "Reçetenin geçerliliği bilinmiyor.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Reçetenin süresi doldu. Sağlık uzmanınızdan gözden geçirmesini veya yenilemesini isteyin.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Rehabilitasyon programı duraklatıldı. Toparlanma hâlâ kaydedilebilir.",
   "Clinician confirms no expiry": "Sağlık uzmanı son geçerlilik tarihi olmadığını doğruluyor",
   "Adapt remaining workout": "Kalan antrenmanı uyarla",
   "Current focus": "Şu anki odak",

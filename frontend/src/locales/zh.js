@@ -1,5 +1,9 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "需要重新审查阶段转换的依据。",
+  "Prescription validity is unknown.": "处方有效期限未知。",
+  "Prescription expired. Ask your clinician to review or renew it.": "处方已到期。请医疗专业人员审查或更新。",
+  "Rehabilitation programme held. Recovery can still be recorded.": "康复计划暂停。仍可记录恢复情况。",
   "Clinician confirms no expiry": "医疗专业人员确认无到期日",
   "Adapt remaining workout": "调整剩余训练",
   "Current focus": "当前重点",

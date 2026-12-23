@@ -312,6 +312,45 @@ it.each(['held', 'expired'])('records observations from both Home entries with a
   expect(useStore.getState().S.active).toBeNull()
 })
 
+it.each([false, true])('explains a transition-evidence hold before generation, even with no due occurrence (%s)', async pending => {
+  const { calendarFixture } = await import('../lib/fitness-coach/calendar-rehab.fixture.js')
+  const now = Date.now()
+  const state = { ...structuredClone(DEF), ...calendarFixture(now), weighIn: false }
+  const value = state.fitnessCoachEvents.find(event => event.id === 'program').value
+  value.transition = { toStage: value.programme.activeStage, fromRevision: 'previous', at: now - 1000, occurrenceIds: [] }
+  value.transitionEvidence = { workouts: [{ id: 'missing-corrected-actual', digest: 'synthetic-previous' }], activities: [] }
+  if (pending) value.programme.effectiveOn = new Date(now + 86400000).toISOString().slice(0, 10)
+  useStore.setState({ S: state, user: null, ready: false })
+  mount()
+  const trainer = host.querySelector('[aria-label="Daily trainer"]')
+  expect(trainer.textContent).toContain('Stage transition evidence needs review.')
+  expect(button('Update recovery')).toBeTruthy()
+  click('Start adaptive workout')
+  const sheet = host.querySelector('[data-adaptive-workout]')
+  expect(sheet.textContent).toContain('Stage transition evidence needs review.')
+  click('Generate workout')
+  expect(sheet.textContent).toContain('Stage transition evidence needs review.')
+  expect(button('Start workout')).toBeUndefined()
+  expect([...sheet.querySelectorAll('button')].some(b => b.textContent === 'Choose a different workout')).toBe(true)
+  expect(useStore.getState().S.active).toBeNull()
+})
+
+it('explains unknown prescription validity without implying expiry or clearance', () => {
+  seed()
+  useStore.getState().update(s => {
+    const value = s.fitnessCoachEvents.find(event => event.kind === 'prescription').value
+    value.validUntil = null
+  })
+  mount()
+  expect(host.querySelector('[aria-label="Daily trainer"]').textContent).toContain('Prescription validity is unknown.')
+  click('Start adaptive workout')
+  const sheet = host.querySelector('[data-adaptive-workout]')
+  expect(sheet.textContent).toContain('Prescription validity is unknown.')
+  click('Generate workout')
+  expect(button('Start workout')).toBeUndefined()
+  expect(sheet.textContent).not.toContain('Prescription expired.')
+})
+
 it('saves recovery in Adaptive workout even when the workout duration is invalid', () => {
   seed({ check: false })
   useStore.getState().update(s => { s.fitnessCoachEvents = s.fitnessCoachEvents.filter(e => e.kind !== 'prescription') })
@@ -819,7 +858,7 @@ it('launches calendar work offline and displays the completed occurrence with in
   expect(fetch).not.toHaveBeenCalled()
 })
 
-it('shows an immediately actionable daily recommendation and starts directly when recovery is fresh', () => {
+it('shows a daily recommendation and starts after preview when recovery is fresh', () => {
   seed()
   mount()
   expect(host.textContent).toContain('Daily trainer')

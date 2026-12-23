@@ -486,7 +486,7 @@ export function currentLimits(state, now, active = null) {
     const qualifiedActivityIds = new Set(qualifiedActivityGroups(groups).flat().map(item => item.id))
     const unresolvedActivity = (baseline.activities || []).some(record => !qualifiedActivityIds.has(record.id))
     if (changes(baseline.workouts, workouts) || changes(baseline.activities, state.activities || {}) || unresolvedActivity || concerning || competingReport) {
-      profile.programme = { ...profile.programme, status: 'held', occurrences: profile.programme.occurrences.map(item => ({ ...item, status: 'held', reason: 'transition-evidence-review' })) }
+      profile.programme = { ...profile.programme, status: 'held', reason: 'transition-evidence-review', occurrences: profile.programme.occurrences.map(item => ({ ...item, status: 'held', reason: 'transition-evidence-review' })) }
       profile.prescription = { ...profile.prescription, programme: { ...profile.prescription.programme, hold: true } }
     }
   }

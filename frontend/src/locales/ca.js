@@ -1,5 +1,9 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Cal revisar les proves del canvi de fase.",
+  "Prescription validity is unknown.": "Es desconeix la validesa de la prescripció.",
+  "Prescription expired. Ask your clinician to review or renew it.": "La prescripció ha caducat. Demana al professional sanitari que la revisi o renovi.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Programa de rehabilitació en pausa. Encara pots registrar la recuperació.",
   "Clinician confirms no expiry": "El professional sanitari confirma que no caduca",
   "Adapt remaining workout": "Adapta la resta de l’entrenament",
   "Current focus": "Enfocament actual",

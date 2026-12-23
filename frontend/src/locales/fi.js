@@ -1,5 +1,9 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Vaiheen vaihtamisen perusteet on tarkistettava.",
+  "Prescription validity is unknown.": "Määräyksen voimassaolo on tuntematon.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Määräys on vanhentunut. Pyydä ammattilaista tarkistamaan tai uusimaan se.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Kuntoutusohjelma on tauolla. Palautumista voi yhä kirjata.",
   "Clinician confirms no expiry": "Terveydenhuollon ammattilainen vahvistaa, ettei voimassaolo pääty",
   "Adapt remaining workout": "Mukauta loppuharjoitusta",
   "Current focus": "Nykyinen painopiste",

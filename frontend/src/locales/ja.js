@@ -1,5 +1,9 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "段階移行の根拠を再確認する必要があります。",
+  "Prescription validity is unknown.": "処方の有効期限は不明です。",
+  "Prescription expired. Ask your clinician to review or renew it.": "処方の有効期限が切れています。担当医療者に確認または更新を依頼してください。",
+  "Rehabilitation programme held. Recovery can still be recorded.": "リハビリプログラムは保留中です。回復状況は引き続き記録できます。",
   "Clinician confirms no expiry": "担当医療者が有効期限なしと確認済み",
   "Adapt remaining workout": "残りのトレーニングを調整",
   "Current focus": "現在の重点",

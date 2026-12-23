@@ -1,5 +1,9 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "Underlaget för fasövergången behöver granskas.",
+  "Prescription validity is unknown.": "Ordinationens giltighet är okänd.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Ordinationen har gått ut. Be din vårdgivare granska eller förnya den.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Rehabiliteringsprogrammet är pausat. Återhämtning kan fortfarande registreras.",
   "Clinician confirms no expiry": "Vårdgivaren bekräftar att det inte finns något slutdatum",
   "Adapt remaining workout": "Anpassa resten av passet",
   "Current focus": "Aktuellt fokus",

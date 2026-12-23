@@ -1,5 +1,9 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Stage transition evidence needs review.": "A szakaszváltás bizonyítékait felül kell vizsgálni.",
+  "Prescription validity is unknown.": "Az előírás érvényessége ismeretlen.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Az előírás lejárt. Kérje a kezelőorvos felülvizsgálatát vagy megújítását.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "A rehabilitációs program szünetel. A regeneráció továbbra is rögzíthető.",
   "Clinician confirms no expiry": "A kezelőorvos megerősíti, hogy nincs lejárati idő",
   "Adapt remaining workout": "Hátralévő edzés hozzáigazítása",
   "Current focus": "Jelenlegi fókusz",

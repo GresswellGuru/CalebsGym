@@ -4,6 +4,7 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Prescription expired. Ask your clinician to review or renew it.": "A prescrição expirou. Peça ao profissional de saúde para revisá-la ou renová-la.",
   "Adapt remaining workout": "Adapte o restante do treino",
   "Current focus": "Foco atual",
   "Start adaptive workout": "Iniciar treino adaptativo",

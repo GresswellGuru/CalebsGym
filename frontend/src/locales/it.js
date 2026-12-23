@@ -2,6 +2,10 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Stage transition evidence needs review.": "Le evidenze del passaggio di fase devono essere riesaminate.",
+  "Prescription validity is unknown.": "La validità della prescrizione è sconosciuta.",
+  "Prescription expired. Ask your clinician to review or renew it.": "Prescrizione scaduta. Chiedi al professionista sanitario di rivederla o rinnovarla.",
+  "Rehabilitation programme held. Recovery can still be recorded.": "Programma di riabilitazione sospeso. È ancora possibile registrare il recupero.",
   "Clinician confirms no expiry": "Il professionista sanitario conferma che non c’è una scadenza",
   "Adapt remaining workout": "Adatta il resto dell’allenamento",
   "Current focus": "Focus attuale",
