@@ -68,8 +68,8 @@ export function DailyTrainer() {
   const openRecovery = () => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)
   if (!trainerAvailable(state, user)) {
     const { recovery } = readCoachProfile(state, Date.now())
-    return <section className="row between" aria-label={t('Recovery')}>
-      {recovery.observation && <span className="grow small muted">{recoverySummary(recovery)}</span>}
+    return <section className="card" aria-label={t('Recovery')}>
+      {recovery.observation && <p className="small muted">{recoverySummary(recovery)}</p>}
       <Button size="sm" variant="ghost" onClick={openRecovery}>{t('Update recovery')}</Button>
     </section>
   }
