@@ -222,10 +222,30 @@ it('labels recovery as an independent update and confirms saved observations wit
   expect(host.querySelector('[data-adaptive-workout] select[aria-label="Swelling"]').value).toBe('same')
 })
 
-it('keeps the adaptive entry hidden on stock Home', () => {
+it('allows independent recovery on stock local-only Home without introducing a coached workout entry', () => {
   useStore.setState({ S: structuredClone(DEF), user: null, ready: false })
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   mount()
-  expect(button('Adaptive workout')).toBeUndefined()
+  expect(button('Start adaptive workout')).toBeUndefined()
+  click('Update recovery')
+  const sheet = host.querySelector('[data-adaptive-workout]')
+  expect(sheet.querySelectorAll('input,select')).toHaveLength(2)
+  expect([...sheet.querySelectorAll('button')].map(b => b.textContent.trim())).toEqual(['Save'])
+  choose('Pain (0–10)', '3')
+  choose('Swelling', 'same')
+  click('Save')
+  expect(sheet.textContent).toContain('Pain 3/10')
+  expect(sheet.textContent).toContain('No current prescription is available.')
+  act(() => useUI.getState().closeAll())
+  expect(host.querySelector('[aria-label="Recovery"]').textContent).toContain('Saved')
+  expect(host.querySelector('[aria-label="Recovery"]').textContent).toContain('Pain 3/10')
+  expect(button('Start adaptive workout')).toBeUndefined()
+  click('Update recovery')
+  expect(host.querySelector('select[aria-label="Pain (0–10)"]').value).toBe('3')
+  expect(host.querySelector('select[aria-label="Swelling"]').value).toBe('same')
+  expect(useStore.getState().S.fitnessCoachEvents.map(event => event.kind)).toEqual(['checkIn'])
+  expect(useStore.getState().S.active).toBeNull()
+  expect(fetch).not.toHaveBeenCalled()
 })
 
 function choose(label, value) {

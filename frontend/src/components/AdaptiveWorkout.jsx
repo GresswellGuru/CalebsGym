@@ -35,7 +35,7 @@ export function rememberedMinutes() {
 }
 
 function trainerAvailable(state, user) {
-  return !!state.active || !!user || !!state.fitnessCoachEvents?.length || state.routines.some(r => /\blevel\s*[123]\b/i.test(r.name))
+  return !!state.active || !!user || !!state.fitnessCoachEvents?.some(event => event.kind !== 'checkIn') || state.routines.some(r => /\blevel\s*[123]\b/i.test(r.name))
 }
 
 function prescriptionBlock({ conflicts, prescription, programme }, now) {
@@ -65,7 +65,14 @@ export function DailyTrainer() {
   const state = useStore(s => s.S)
   const user = useStore(s => s.user)
   const [blocked, setBlocked] = useState(null)
-  if (!trainerAvailable(state, user)) return null
+  const openRecovery = () => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)
+  if (!trainerAvailable(state, user)) {
+    const { recovery } = readCoachProfile(state, Date.now())
+    return <section className="row between" aria-label={t('Recovery')}>
+      {recovery.observation && <span className="grow small muted">{recoverySummary(recovery)}</span>}
+      <Button size="sm" variant="ghost" onClick={openRecovery}>{t('Update recovery')}</Button>
+    </section>
+  }
   const now = Date.now(), minutes = rememberedMinutes(), day = todayISO()
   const { workout: proposal, recovery, goals: dailyGoals, programme } = todaySnapshot(state, { minutes, now, day })
   const profile = readCoachProfile(state, now)
@@ -98,7 +105,7 @@ export function DailyTrainer() {
         {t('Choose a different workout')}
       </Button>}
     </>}
-    <Button size="sm" variant="ghost" onClick={() => useUI.getState().openSheet(close => <AdaptiveWorkout close={close} editRecovery />)}>{t('Update recovery')}</Button>
+    <Button size="sm" variant="ghost" onClick={openRecovery}>{t('Update recovery')}</Button>
     {goals.length > 0 && <p className="small muted">{t('Current focus')}: {goals[0].label || goals[0].name || goals[0].muscles?.join(', ') || t('Training goal')}</p>}
   </section>
 }
