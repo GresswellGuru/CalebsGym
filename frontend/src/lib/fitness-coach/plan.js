@@ -1,4 +1,4 @@
-import { programmeDay } from '../../../../api/coach/core/rehab-programme.js'
+import { stageDecisionEvent, programmeDay } from '../../../../api/coach/core/rehab-programme.js'
 import { evidenceFingerprint, satisfactoryRecovery } from './transition-evidence.js'
 import { modeProgression } from './mode-progression.js'
 import { validQualitativeGoal } from '../../../../api/coach/core/qualitative-goals.js'
@@ -466,8 +466,14 @@ export function currentLimits(state, now, active = null) {
       ?? (ancestor?.value?.programme ? null : ancestor?.value?.maxCheckInAgeMs)
     if (recovery.status === 'fresh' && Number.isFinite(priorAge) && now - recovery.at >= priorAge) recovery = { ...recovery, status: 'stale' }
   }
-  const transition = profile.prescription?.transition
-  const baseline = profile.prescription?.transitionEvidence
+  // After a reversal, keep observing any evidence that authorised the restored stage.
+  const restored = profile.programme?.status === 'active'
+    && profile.prescription?.transition?.toStage !== profile.programme.stage?.id
+    && profile.prescription?.programme
+    ? stageDecisionEvent(state, profile.prescription.programme, now)?.value
+    : null
+  const transition = (restored || profile.prescription)?.transition
+  const baseline = (restored || profile.prescription)?.transitionEvidence
   if (transition && baseline && profile.programme?.stage && profile.programme.stage.id === transition.toStage) {
     const changes = (before, after) => (before || []).some(record => {
       const current = after[record.id]

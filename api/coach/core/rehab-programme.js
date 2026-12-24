@@ -1,3 +1,5 @@
+import { canonical, mergeFitnessEvents } from './fitness-events.js'
+import { calendarValidityEnd } from './fitness-profile.js'
 import { validDate, offset } from './rehab-stage-review.js'
 
 const identifier = value => typeof value === 'string' && /^[\w-]{1,80}$/.test(value)
@@ -78,24 +80,70 @@ export function isLaterStage(state, programme) {
     state.routines?.some(routine => routine.id === block.routineId && /\blevel\s*[23]\b/i.test(routine.name)))
 }
 
-export function hasStageDecision(state, programme) {
-  const epoch = Number(state.resetAt) || 0
-  const stage = programme.stages.find(item => item.id === programme.activeStage)
-  return state.fitnessCoachEvents?.some(event => event.kind === 'prescription' && event.epoch === epoch
-    && event.id === programme.activationId && event.value?.programme?.activationId === programme.activationId
-    && event.value.programme.activeStage === programme.activeStage
-    && event.value.programme.effectiveOn === programme.effectiveOn
-    && event.value.programme.stages?.some(item => item.id === stage?.id && item.label === stage.label && item.level === stage.level)
-    && (event.provenance?.via === 'owner-confirmed-programme' && typeof event.provenance.stageEvidence === 'string' && event.provenance.stageEvidence.trim()
-      || ['approved-transition', 'authorised-transition'].includes(event.provenance?.via)
-        && event.value.transition?.applied === true && event.value.transition.toStage === programme.activeStage))
+const transitionDecision = event => ['approved-transition', 'authorised-transition'].includes(event?.provenance?.via)
+  && event.value?.transition?.applied === true
+  && event.value.transition.toStage === event.value.programme?.activeStage
+
+export function stageDecisionEvent(state, programme, now) {
+  const events = mergeFitnessEvents(Number(state.resetAt) || 0, state.fitnessCoachEvents)
+    .filter(event => event.kind === 'prescription')
+  const byId = new Map(events.map(event => [event.id, event]))
+  if (byId.size !== events.length) return null
+
+  const stillValid = revision => now < (calendarValidityEnd(revision.value, true) ?? -Infinity)
+  const seen = new Set()
+  let inherited = false
+  while (programme && !seen.has(programme.activationId)) {
+    seen.add(programme.activationId)
+    const event = byId.get(programme.activationId)
+    const recorded = event?.value?.programme
+    const stage = programme.stages.find(item => item.id === programme.activeStage)
+    if (!recorded || !stage || recorded.activationId !== programme.activationId
+      || recorded.activeStage !== programme.activeStage || recorded.effectiveOn !== programme.effectiveOn
+      || !recorded.stages?.some(item => item.id === stage.id && item.label === stage.label && item.level === stage.level)) return null
+    if (inherited && !stillValid(event)) return null
+    if (transitionDecision(event) || (event.provenance?.via === 'owner-confirmed-programme'
+      && typeof event.provenance.stageEvidence === 'string' && event.provenance.stageEvidence.trim())) return event
+
+    // A reversal refers back to the revision that supplied the transition's
+    // original stage. Owner stage control alone never grants stage authority.
+    if (event.provenance?.via !== 'owner-stage-control' || event.provenance.action !== 'reverse'
+      || !recorded.hold || recorded.transitionRule != null || event.parents?.length !== 1) return null
+    const parent = byId.get(event.parents[0])
+    const activationId = parent?.value?.programme?.activationId
+    let origin = parent
+    while (origin && origin.id !== activationId && origin.parents?.length === 1) {
+      const previous = byId.get(origin.parents[0])
+      if (!previous || previous.at > origin.at || previous.value?.programme?.activationId !== activationId
+        || seen.has(previous.id)) return null
+      seen.add(origin.id)
+      origin = previous
+    }
+    if (origin?.id !== activationId) return null
+    const transition = origin?.value?.transition
+    if (!transitionDecision(origin) || parent.value.programme.activeStage !== transition.toStage
+      || transition.fromStage !== recorded.activeStage || origin.parents?.length !== 1
+      || origin.parents[0] !== transition.fromRevision) return null
+    const source = byId.get(transition.fromRevision)
+    programme = source?.value?.programme
+    const previousStage = programme?.stages?.find(item => item.id === programme.activeStage)
+    const revertedStage = recorded.stages.find(item => item.id === recorded.activeStage)
+    if (!programme || programme.activeStage !== recorded.activeStage || programme.timeZone !== recorded.timeZone
+      || !stillValid(source) || JSON.stringify(canonical(previousStage)) !== JSON.stringify(canonical(revertedStage))) return null
+    inherited = true
+  }
+  return null
+}
+
+export function hasStageDecision(state, programme, now) {
+  return !!stageDecisionEvent(state, programme, now)
 }
 
 export function calendarProgramme(value, revisionId, now, validUntil, state, { stageDecision = false } = {}) {
   if (!validProgramme(value)) return { status: 'invalid', occurrences: [] }
   const day = programmeDay(value.timeZone, now)
   const stage = value.stages.find(stage => stage.id === value.activeStage)
-  const authorityUnknown = state && !stageDecision && isLaterStage(state, value) && !hasStageDecision(state, value)
+  const authorityUnknown = state && !stageDecision && isLaterStage(state, value) && !hasStageDecision(state, value, now)
   const reason = authorityUnknown ? 'stage-authority-unconfirmed' : validUntil == null ? 'validity-unknown'
     : !stage ? 'stage-unconfirmed' : !value.effectiveOn ? 'effective-date-unconfirmed' : null
   const status = value.hold || reason ? 'held' : day < value.effectiveOn ? 'pending' : now >= validUntil ? 'expired' : 'active'

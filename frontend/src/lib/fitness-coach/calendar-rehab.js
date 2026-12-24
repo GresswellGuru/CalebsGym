@@ -182,13 +182,19 @@ export function calendarProgress(state, profile, now, active = null, { historica
         if (workout !== active && entries.some(entry => entry.sets?.some(measuredWork))) latest = Math.max(latest, workout.end)
         if (!relevant.length) continue
         const rows = relevant.flatMap(entry => (entry.sets || []).filter(row => !isWarmupRow(row) && hasCalendarActual(row)).map(row => ({ entry, row })))
+        const response = usesDirectProgrammeApproval(prescription) ? ex.response : null
+        const withinOccurrence = at => Number.isFinite(at)
+          && at >= (current?.at ?? Infinity) && at <= now && exerciseEnd !== null && at < exerciseEnd
+          && programmeDay(value.timeZone, at) === link.day && coachRevisionAt(state, 'prescription', at)?.id === link.revisionId
         const matching = limits ? rows.filter(({ entry, row }) => {
           const actuals = isSideSet(row) ? [row.sides.L, row.sides.R].filter(side => side.done) : [row]
-          return actuals.every(({ at }) => Number.isFinite(at)
+          // A finished legacy straight set can use a verified workout window.
+          // Limb and symptom-dependent work requires actual completion times.
+          const boundedLegacy = row.at == null && !ex.side && row.side == null && row.sides == null
+            && workout !== active && !limits.response && withinOccurrence(workout.start) && withinOccurrence(workout.end)
+          return (boundedLegacy || actuals.every(({ at }) => withinOccurrence(at)
             && (workout === active || at <= workout.end)
-            && at >= (current?.at ?? Infinity) && at <= now && exerciseEnd !== null && at < exerciseEnd
-            && programmeDay(value.timeZone, at) === link.day && coachRevisionAt(state, 'prescription', at)?.id === link.revisionId
-            && responseAllowsActual(state, usesDirectProgrammeApproval(prescription) ? ex.response : null, at, prescription.maxCheckInAgeMs))
+            && responseAllowsActual(state, response, at, prescription.maxCheckInAgeMs)))
             && matchingWork(row, entry, ex, limits, state.unit)
         }) : []
         const done = matching.filter(({ row }) => row.done === true).length

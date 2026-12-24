@@ -274,7 +274,7 @@ export function ProgrammeEditor({ close }) {
   const validUntil = openEnded || !until ? null : !dateEdited && originalExpiry !== null ? originalExpiry : Date.parse(until + 'T' + (untilTime || '00:00') + ':00Z')
   const stageChanged = !!base?.programme?.activeStage && draft.activeStage !== base.programme.activeStage
   const needsStageDecision = !draft.hold && !!draft.activeStage && (stageChanged
-    || (isLaterStage(state, draft) && !hasStageDecision(state, draft)))
+    || (isLaterStage(state, draft) && !hasStageDecision(state, draft, now)))
   const newActivation = stageChanged || needsStageDecision
   const linkedRoutines = (s) => JSON.stringify([s.unit, s.routines.filter(routine =>
     draft.stages.some(stage => stage.blocks.some(block => block.routineId === routine.id)))])

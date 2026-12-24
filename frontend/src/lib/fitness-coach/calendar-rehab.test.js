@@ -21,6 +21,22 @@ it('launchable calendar dose retains occurrence attribution and completed work s
   expect(currentLimits(state, now + 3000).programme.occurrences.map(o => [o.blockId, o.status])).toEqual([['daily', 'completed'], ['cycle', 'due']])
 })
 
+it('credits explicitly linked legacy straight sets only within a verified workout window', () => {
+  const state = fixture()
+  const entry = plan(state).entries[0]
+  const workout = { id: 'legacy', d: day, start: now, end: now + 1000,
+    entries: [{ ...entry, sets: [{ done: true, r: 5, w: 10 }, { done: true, r: 5, w: 10 }] }] }
+  state.workouts = [workout]
+  const after = now + 2000
+  const progress = () => currentLimits(state, after).programme.occurrences[0]
+  expect(progress()).toMatchObject({ status: 'completed', exercises: [{ completedRows: 2 }] })
+  workout.start = Date.parse(day) - 1
+  expect(progress().status).toBe('held')
+  workout.start = now
+  state.fitnessCoachEvents.find(event => event.id === 'program').value.priorValidUntil = now + 500
+  expect(progress().status).toBe('held')
+})
+
 it('plans unilateral repetitions with the prescribed hold and credits only matching work on both sides', () => {
   const state = fixture()
   const event = state.fitnessCoachEvents.find(item => item.id === 'program')
