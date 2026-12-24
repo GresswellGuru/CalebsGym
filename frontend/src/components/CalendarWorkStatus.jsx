@@ -5,11 +5,15 @@ export function CalendarWorkStatus({ programme }) {
   const unscheduled = programme.stage.blocks.filter(block => !block.cadence || !block.anchor)
   return <div className="sb-note small" role="status">
     <strong>{programme.stage.label} · {programme.day}</strong>
-    {programme.reviewOn && <p>Review on {programme.reviewOn}</p>}
+    {programme.reviewOn && <p>{t('Review on {0}', programme.reviewOn)}</p>}
     <ul>{programme.occurrences.map(occurrence => <li key={occurrence.id}>
       {occurrence.block.label} · {({ due: t('Due'), held: t('Held'), completed: t('Completed'), deferred: t('Deferred'), partial: t('Partial'), missed: t('Missed') })[occurrence.status] || occurrence.status}
-      {occurrence.block.asTolerated ? ' (as tolerated)' : occurrence.block.dose === null && t(' (dose unconfirmed)')}
-      {occurrence.reason === 'exercise-approval-unconfirmed' && ' (exercise approval unconfirmed)'}
+      {occurrence.block.asTolerated ? ' (' + t('As tolerated') + ')' : occurrence.block.dose === null && t(' (dose unconfirmed)')}
+      {occurrence.reason === 'exercise-approval-unconfirmed' && t(' (exercise approval unconfirmed)')}
+      {occurrence.reason === 'prior-approval-unknown' && t(' (inherited clinical approval unconfirmed)')}
+      {occurrence.reason === 'prior-approval-expired' && t(' (inherited clinical approval expired)')}
+      {occurrence.reason === 'stage-authority-unconfirmed' && ' (' + t('Stage review held') + ')'}
+      {occurrence.reason === 'unresolved-block-link' && ' (' + t('Unresolved routine link') + ')'}
       {occurrence.reason === 'invalid-block-link' && t(' (review linked routine)')}
       {occurrence.reason === 'prior-revision-actual' && t(' (earlier revision recorded today; review before repeating)')}
       {['dose-exceeded', 'dose-outside-prescription'].includes(occurrence.reason) && t(' (recorded work needs dose review)')}

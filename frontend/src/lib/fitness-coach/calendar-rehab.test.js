@@ -31,7 +31,7 @@ it('plans unilateral repetitions with the prescribed hold and credits only match
   expect(entry.sets.map(row => [row.sides.L.r, row.sides.R.r])).toEqual([[5, 5], [5, 5]])
   const workout = { id: 'synthetic-sides', d: day, start: now, end: now + 1000,
     entries: [{ ...entry, sets: entry.sets.map(row => ({ ...row, done: true, at: now + 500,
-      sides: { L: { ...row.sides.L, done: true }, R: { ...row.sides.R, done: true } } })) }] }
+      sides: { L: { ...row.sides.L, done: true, at: now + 250 }, R: { ...row.sides.R, done: true, at: now + 500 } } })) }] }
   state.workouts = [workout]
   const progress = () => currentLimits(state, now + 2000).programme.occurrences[0]
   expect(progress().status).toBe('completed')
@@ -43,6 +43,31 @@ it('plans unilateral repetitions with the prescribed hold and credits only match
   actual.repHold = 4
   actual.sides.L.r = 4
   actual.sides.R.r = 6
+  expect(progress()).toMatchObject({ status: 'held', exercises: [{ completedRows: 1 }] })
+})
+
+it('holds unilateral work completed during a symptom hold or with unknown limb timestamps', () => {
+  const state = fixture()
+  const event = state.fitnessCoachEvents.find(item => item.id === 'program')
+  event.value.programme.directApproval = true
+  event.value.priorLimits = {}
+  event.value.priorValidUntil = null
+  const block = event.value.programme.stages[0].blocks[0]
+  block.approvedExactDose = true
+  block.dose.exercises[0] = { id: '0025', rows: 2, reps: 10, kg: 10, side: true, response: { minPain: 4, action: 'exclude' } }
+  const entry = plan(state).entries[0]
+  recordCoachEvent(state, { id: 'hold', kind: 'checkIn', at: now + 100, value: { pain: 4, swelling: 'same' } })
+  recordCoachEvent(state, { id: 'clear', kind: 'checkIn', at: now + 300, value: { pain: 0, swelling: 'same' } })
+  const sets = entry.sets.map(row => ({ ...row, done: true, at: now + 400,
+    sides: { L: { ...row.sides.L, done: true, at: now + 200 }, R: { ...row.sides.R, done: true, at: now + 400 } } }))
+  state.workouts = [{ id: 'synthetic-sides', d: day, start: now, end: now + 500, entries: [{ ...entry, sets }] }]
+  const progress = () => currentLimits(state, now + 600).programme.occurrences[0]
+  expect(progress()).toMatchObject({ status: 'held', exercises: [{ completedRows: 0 }] })
+  for (const row of sets) delete row.sides.L.at
+  expect(progress()).toMatchObject({ status: 'held', exercises: [{ completedRows: 0 }] })
+  for (const row of sets) row.sides.L.at = now + 350
+  expect(progress().status).toBe('completed')
+  sets[0].sides.L = null
   expect(progress()).toMatchObject({ status: 'held', exercises: [{ completedRows: 1 }] })
 })
 
@@ -136,6 +161,18 @@ it('keeps active partial work, defers finished partial work, and never catches u
   expect(nextPlan.entries[0].sets).toHaveLength(2)
   expect(nextPlan.entries[0].target.calendarOccurrence.day).toBe('2026-11-07')
   expect(nextPlan.programme.occurrences.map(o => o.blockId)).toEqual(['daily'])
+})
+
+it('holds a same-day replacement block when its exercise already has clinical actuals', () => {
+  const state = fixture()
+  const entry = plan(state).entries[0]
+  state.workouts = [buildCompletedWorkout({ id: 'synthetic-complete', d: day, start: now,
+    entries: [{ ...entry, sets: entry.sets.map(row => ({ ...row, done: true, at: now + 100 })) }] }, { end: now + 200 })]
+  const revised = structuredClone(state.fitnessCoachEvents.find(event => event.id === 'program').value)
+  revised.programme.stages[0].blocks[0].id = 'replacement'
+  recordCoachEvent(state, { kind: 'prescription', id: 'replacement-revision', at: now + 300, value: revised })
+  expect(plan(state, now + 400).entries).toEqual([])
+  expect(currentLimits(state, now + 400).programme.occurrences[0]).toMatchObject({ status: 'held', reason: 'prior-revision-actual' })
 })
 
 it('holds unknown and expired prior approvals, invalidated actuals receive no credit, and revisions never reuse old evidence', () => {

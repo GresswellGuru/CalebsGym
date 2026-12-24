@@ -37,6 +37,8 @@ export interface SetRow {
   /** Metres, for carries and sleds. */
   m?: number | null
   done?: boolean
+  /** Actual completion time. Each limb of a unilateral rep set records its own timestamp. */
+  at?: Millis
   phase?: SetPhase | string
   /** Legacy warm-up flag, read only when `phase` is missing. */
   warmup?: boolean

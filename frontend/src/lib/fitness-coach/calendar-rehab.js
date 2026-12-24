@@ -35,6 +35,19 @@ export function approvedDoseLimits(ex, block, prescription) {
     ...(ex.response ? { response: ex.response } : {}) })
 }
 
+export function calendarBlockApproval(occurrence, prescription, now) {
+  if (occurrence.status !== 'due') return occurrence
+  const { block } = occurrence
+  const end = calendarValidityEnd(prescription, !!block.sport)
+  const reason = end === null ? 'prior-approval-unknown' : now >= end ? 'prior-approval-expired'
+    : block.dose?.exercises?.some(ex => !approvedDoseLimits(ex, block, prescription)) ? 'exercise-approval-unconfirmed' : null
+  return reason ? { ...occurrence, status: 'held', reason } : occurrence
+}
+
+// Legacy snapshots can have a checked aggregate or only one usable limb record.
+const hasCalendarActual = row => hasCompletedWork(row) || row?.done === true
+  || row?.sides?.L?.done === true || row?.sides?.R?.done === true
+
 const measuredKg = (row, unit) => Number.isFinite(row.w) ? row.w * (unit === 'lb' ? LB_TO_KG : 1) : null
 function matchingWork(row, entry, ex, limits, unit) {
   if (!withinRowBounds(row, limits, unit, entry.target, true)) return false
@@ -42,7 +55,8 @@ function matchingWork(row, entry, ex, limits, unit) {
     && Math.abs(measuredKg(actual, unit) - ex.kg) < 1e-5
     && (ex.reps == null || (actual.repHold ?? row.repHold ?? entry.target?.repHold ?? 0) === (ex.repHold ?? 0))
   if (ex.side && ex.reps != null) {
-    return isSideSet(row) && [row.sides.L, row.sides.R].every(side =>
+    return isSideSet(row) && (row.done === true) === (row.sides.L.done === true && row.sides.R.done === true)
+      && [row.sides.L, row.sides.R].every(side =>
       !side.done || (measured(side) && side.r === ex.reps / 2
         && withinRowBounds(side, { ...limits, side: false }, unit)))
   }
@@ -71,7 +85,9 @@ export function calendarProgress(state, profile, now, active = null, { historica
     for (const [id, limits] of Object.entries(prior)) if (limits?.rehab) linked.add(id)
   }
   const current = coachRevisionAt(state, 'prescription', now)
-  const precedingRevisions = new Set((state.fitnessCoachEvents || []).filter(event => event.kind === 'prescription' && event.at < current?.at).map(event => event.id))
+  const precedingRevisions = new Map((state.fitnessCoachEvents || [])
+    .filter(event => current && event.kind === 'prescription' && event.epoch === current.epoch && event.at <= current.at && event.id !== current.id)
+    .map(event => [event.id, event.value?.programme]))
   const priorEnd = validityEnd(prescription.priorValidUntil, prescription.priorOpenEnded)
   const exerciseEnd = calendarValidityEnd(prescription)
   const valid = exerciseEnd !== null && now < exerciseEnd && current?.id === programme.revisionId
@@ -98,15 +114,28 @@ export function calendarProgress(state, profile, now, active = null, { historica
   const identity = report => report.record === 'activity' ? activityGroupsById.get(report.recordId)?.[0]?.id ?? report.recordId : report.recordId
   const disputedLink = report => links.some(other => other.record === report.record && identity(other) === identity(report)
     && other.exerciseId === report.exerciseId && !sameOccurrence(other.occurrence, report.occurrence))
-  for (const occurrence of programme.occurrences) {
+  for (const scheduled of programme.occurrences) {
+    const occurrence = calendarBlockApproval(scheduled, prescription, now)
     const block = occurrence.block
     const link = occurrenceLink(occurrence)
     const reported = [...new Set(reports.filter(report => sameOccurrence(report.occurrence, link)).map(report => report.status))]
     const reportedStatus = reported.length > 1 ? 'conflict' : reported[0]
     const linkConflict = links.some(report => sameOccurrence(report.occurrence, link) && (disputedLink(report) || report.record === 'activity' && !qualifiedIds.has(report.recordId)))
-    const earlier = old => old?.activationId === link.activationId && old.blockId === link.blockId && old.day === link.day && precedingRevisions.has(old.revisionId)
-    const priorReportedActual = reports.some(report => earlier(report.occurrence) && report.status === 'complete')
-      || links.some(report => earlier(report.occurrence) && eligibleEvidence(report.record === 'activity'
+    const exerciseIds = new Set(block.dose?.exercises?.map(ex => ex.id))
+    const earlier = (old, exerciseId) => {
+      if (old?.day !== link.day || old.revisionId === link.revisionId) return false
+      if (old.activationId === link.activationId && old.blockId === link.blockId) return true
+      if (exerciseIds.has(exerciseId)) return true
+      const previous = precedingRevisions.get(old.revisionId)
+      const oldBlock = previous?.stages.find(stage => stage.id === previous.activeStage)?.blocks.find(item => item.id === old.blockId)
+      if (!oldBlock) return old.activationId === link.activationId
+      return (!!block.routineId && block.routineId === oldBlock.routineId)
+        || (!!block.sport && block.sport === oldBlock.sport)
+        || oldBlock.dose?.exercises?.some(ex => exerciseIds.has(ex.id))
+        || state.routines?.some(routine => routine.id === oldBlock.routineId && routine.ex?.some(ex => exerciseIds.has(ex.id)))
+    }
+    const priorReportedActual = reports.some(report => earlier(report.occurrence) && ['complete', 'partial'].includes(report.status))
+      || links.some(report => earlier(report.occurrence, report.exerciseId) && eligibleEvidence(report.record === 'activity'
         ? state.activities?.[report.recordId] : (state.workouts || []).find(workout => workout.id === report.recordId)))
     if (!block.dose || block.sport) {
       const cycleExpiry = calendarValidityEnd(prescription, true)
@@ -135,10 +164,7 @@ export function calendarProgress(state, profile, now, active = null, { historica
       && (workout.calendarAttributions || []).some(item => sameOccurrence(item.occurrence, link)))
     const priorRevisionActual = priorReportedActual || (state.workouts || []).some(workout => eligibleEvidence(workout) && (workout.entries || []).some(entry => {
       const old = entry.target?.calendarOccurrence
-      return old?.day === link.day && precedingRevisions.has(old.revisionId)
-        && (old.activationId === link.activationId && old.blockId === link.blockId
-          || old.activationId !== link.activationId && block.dose.exercises.some(ex => ex.id === entry.id))
-        && entry.sets?.some(hasCompletedWork)
+      return earlier(old, entry.id) && entry.sets?.some(hasCalendarActual)
     }))
     for (const ex of block.dose.exercises) {
       const limits = approvedDoseLimits(ex, block, prescription)
@@ -155,11 +181,14 @@ export function calendarProgress(state, profile, now, active = null, { historica
             && report.exerciseId === entry.id && sameOccurrence(report.occurrence, link))))
         if (workout !== active && entries.some(entry => entry.sets?.some(measuredWork))) latest = Math.max(latest, workout.end)
         if (!relevant.length) continue
-        const rows = relevant.flatMap(entry => (entry.sets || []).filter(row => !isWarmupRow(row) && hasCompletedWork(row)).map(row => ({ entry, row })))
+        const rows = relevant.flatMap(entry => (entry.sets || []).filter(row => !isWarmupRow(row) && hasCalendarActual(row)).map(row => ({ entry, row })))
         const matching = limits ? rows.filter(({ entry, row }) => {
-          const at = Number.isFinite(row.at) ? row.at : workout.start
-          return at >= (current?.at ?? Infinity) && at <= now && exerciseEnd !== null && at < exerciseEnd && programmeDay(value.timeZone, at) === link.day
-            && coachRevisionAt(state, 'prescription', at)?.id === link.revisionId && responseAllowsActual(state, usesDirectProgrammeApproval(prescription) ? ex.response : null, at, prescription.maxCheckInAgeMs)
+          const actuals = isSideSet(row) ? [row.sides.L, row.sides.R].filter(side => side.done) : [row]
+          return actuals.every(({ at }) => Number.isFinite(at)
+            && (workout === active || at <= workout.end)
+            && at >= (current?.at ?? Infinity) && at <= now && exerciseEnd !== null && at < exerciseEnd
+            && programmeDay(value.timeZone, at) === link.day && coachRevisionAt(state, 'prescription', at)?.id === link.revisionId
+            && responseAllowsActual(state, usesDirectProgrammeApproval(prescription) ? ex.response : null, at, prescription.maxCheckInAgeMs))
             && matchingWork(row, entry, ex, limits, state.unit)
         }) : []
         const done = matching.filter(({ row }) => row.done === true).length

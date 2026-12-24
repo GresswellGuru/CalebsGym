@@ -317,6 +317,18 @@ describe('the sync cases on the phone', () => {
 })
 
 describe('patching a saved workout', () => {
+  it('stores a late watch tick on its saved limb without changing the other limb time', async () => {
+    const { patchSetIn } = await import('./watch-sync.ts')
+    const row = { w: 20, r: 10, done: true, at: 2000,
+      sides: { L: { w: 20, r: 5, done: true, at: 1000 }, R: { w: 20, r: 5, done: true, at: 2000 } } }
+    const S = { active: null, workouts: [{ id: 'w', entries: [{ id: '0025', sets: [row] }] }] }
+    bindWatchAppActions({ patchSet: (where, fields, opts) => patchSetIn(S, where, fields, null, opts) })
+    applyEvents([{ id: 'late-left', type: 'setDone', wid: 'w', exId: '0025', entryIdx: 0, setIdx: 0,
+      side: 'L', w: 20, r: 6, at: 1500 }], () => ({ S }))
+    expect(row.sides).toMatchObject({ L: { r: 6, at: 1500 }, R: { r: 5, at: 2000 } })
+    expect(row.at).toBe(2000)
+  })
+
   it('the later change wins; the watch\'s heart rate lands either way; the volume is counted again', async () => {
     const { patchSetIn } = await import('./watch-sync.ts')
     const s = { active: null, workouts: [{ id: 'w', vol: 0, entries: [{ id: '0025', sets: [{ w: 60, r: 8, done: true, at: 2000 }] }] }] }

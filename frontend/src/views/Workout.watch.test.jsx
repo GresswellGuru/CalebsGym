@@ -141,12 +141,13 @@ describe('sets of every kind from the watch', () => {
     load([{ id: 'split', target: { sets: 1, reps: 16, weight: 20, side: true }, sets: [sideRow()] }])
     act(() => { applyEvents([{ id: 'l', type: 'setDone', wid: 'w-watch', exId: 'split', entryIdx: 0, setIdx: 0, side: 'L', w: 22.5, r: 8, at: 10 }], () => useStore.getState()) })
     let row = useStore.getState().S.active.entries[0].sets[0]
-    expect(row.sides.L).toMatchObject({ w: 22.5, r: 8, done: true })
+    expect(row.sides.L).toMatchObject({ w: 22.5, r: 8, done: true, at: 10 })
     expect(row.sides.R.done).toBe(false)
     expect(row.done).toBe(false)
     act(() => { applyEvents([{ id: 'r', type: 'setDone', wid: 'w-watch', exId: 'split', entryIdx: 0, setIdx: 0, side: 'R', w: 20, r: 7, at: 20 }], () => useStore.getState()) })
     row = useStore.getState().S.active.entries[0].sets[0]
-    expect(row.sides.R).toMatchObject({ w: 20, r: 7, done: true })
+    expect(row.sides.R).toMatchObject({ w: 20, r: 7, done: true, at: 20 })
+    expect(row.sides.L.at).toBe(10)
     expect(row).toMatchObject({ done: true, r: 15, w: 22.5 })
     // the same side again changes nothing
     act(() => { applyEvents([{ id: 'r2', type: 'setDone', wid: 'w-watch', exId: 'split', entryIdx: 0, setIdx: 0, side: 'R', w: 20, r: 7, at: 20 }], () => useStore.getState()) })

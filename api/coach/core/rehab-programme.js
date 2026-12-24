@@ -29,7 +29,10 @@ function validExerciseResponse(response) {
 
 function validBlock(block) {
   if (!block || (block.allowReportedCompletion != null && typeof block.allowReportedCompletion !== 'boolean') || !identifier(block.id) || !text(block.label) || !(block.cadence === '' || ['daily', 'alternate'].includes(block.cadence))
-    || !(block.anchor === '' || validDate(block.anchor)) || !(identifier(block.routineId) && block.sport == null
+    || !(block.anchor === '' || validDate(block.anchor))) return false
+  if (block.unresolved === true) return !block.routineId && block.sport == null && block.dose === null
+    && block.asTolerated == null && block.approvedExactDose == null && block.allowReportedCompletion !== true
+  if (block.unresolved != null || !(identifier(block.routineId) && block.sport == null
       || block.sport === 'cycling' && block.routineId == null)) return false
   if (block.asTolerated != null && (typeof block.asTolerated !== 'boolean' || !block.sport || block.dose !== null)) return false
   if (block.approvedExactDose != null && (typeof block.approvedExactDose !== 'boolean' || block.sport || !block.dose)) return false
@@ -49,7 +52,8 @@ export function validProgramme(value) {
     && text(value.source) && (value.reviewOn == null || value.reviewOn === '' || validDate(value.reviewOn))
     && (value.instructions == null || (typeof value.instructions === 'string' && value.instructions.length <= 500))
     && (value.directApproval == null || typeof value.directApproval === 'boolean') && typeof value.hold === 'boolean' && Array.isArray(value.stages) && value.stages.length
-    && value.stages.every(stage => stage && identifier(stage.id) && text(stage.label) && Array.isArray(stage.blocks)
+    && value.stages.every(stage => stage && identifier(stage.id) && text(stage.label) && (stage.level == null || [1, 2, 3].includes(stage.level))
+      && Array.isArray(stage.blocks)
       && stage.blocks.length && stage.blocks.every(validBlock) && uniqueIds(stage.blocks)) && uniqueIds(value.stages)
     && (value.activeStage === '' || value.stages.some(stage => stage.id === value.activeStage)) && validTransition(value.transitionRule, value.stages))
 }
@@ -67,11 +71,33 @@ export function programmeLinksValid(state, value) {
   return validProgramme(value) && value.stages.every(stage => stage.blocks.every(block => blockLinksValid(state, block)))
 }
 
-export function calendarProgramme(value, revisionId, now, validUntil, state) {
+export function isLaterStage(state, programme) {
+  const index = programme.stages.findIndex(stage => stage.id === programme.activeStage)
+  const stage = programme.stages[index]
+  return index > 0 || stage?.level > 1 || /\blevel\s*[23]\b/i.test(stage?.label || '') || !!stage?.blocks.some(block =>
+    state.routines?.some(routine => routine.id === block.routineId && /\blevel\s*[23]\b/i.test(routine.name)))
+}
+
+export function hasStageDecision(state, programme) {
+  const epoch = Number(state.resetAt) || 0
+  const stage = programme.stages.find(item => item.id === programme.activeStage)
+  return state.fitnessCoachEvents?.some(event => event.kind === 'prescription' && event.epoch === epoch
+    && event.id === programme.activationId && event.value?.programme?.activationId === programme.activationId
+    && event.value.programme.activeStage === programme.activeStage
+    && event.value.programme.effectiveOn === programme.effectiveOn
+    && event.value.programme.stages?.some(item => item.id === stage?.id && item.label === stage.label && item.level === stage.level)
+    && (event.provenance?.via === 'owner-confirmed-programme' && typeof event.provenance.stageEvidence === 'string' && event.provenance.stageEvidence.trim()
+      || ['approved-transition', 'authorised-transition'].includes(event.provenance?.via)
+        && event.value.transition?.applied === true && event.value.transition.toStage === programme.activeStage))
+}
+
+export function calendarProgramme(value, revisionId, now, validUntil, state, { stageDecision = false } = {}) {
   if (!validProgramme(value)) return { status: 'invalid', occurrences: [] }
   const day = programmeDay(value.timeZone, now)
   const stage = value.stages.find(stage => stage.id === value.activeStage)
-  const reason = validUntil == null ? 'validity-unknown' : !stage ? 'stage-unconfirmed' : !value.effectiveOn ? 'effective-date-unconfirmed' : null
+  const authorityUnknown = state && !stageDecision && isLaterStage(state, value) && !hasStageDecision(state, value)
+  const reason = authorityUnknown ? 'stage-authority-unconfirmed' : validUntil == null ? 'validity-unknown'
+    : !stage ? 'stage-unconfirmed' : !value.effectiveOn ? 'effective-date-unconfirmed' : null
   const status = value.hold || reason ? 'held' : day < value.effectiveOn ? 'pending' : now >= validUntil ? 'expired' : 'active'
   const occurrences = day < value.effectiveOn ? [] : (stage?.blocks || []).filter(block => {
     if (!block.cadence || !block.anchor) return false
@@ -83,7 +109,7 @@ export function calendarProgramme(value, revisionId, now, validUntil, state) {
     const held = status !== 'active' || block.dose === null || invalidLink || unapproved
     return { id: `${revisionId}:${value.activationId}:${block.id}:${day}`, blockId: block.id, block,
       day, revisionId, activationId: value.activationId, status: held ? 'held' : 'due',
-      reason: status !== 'active' ? reason || status : block.asTolerated ? 'as-tolerated' : block.dose === null ? 'unknown-dose' : invalidLink ? 'invalid-block-link' : unapproved ? 'exercise-approval-unconfirmed' : null }
+      reason: status !== 'active' ? reason || status : block.unresolved ? 'unresolved-block-link' : block.asTolerated ? 'as-tolerated' : block.dose === null ? 'unknown-dose' : invalidLink ? 'invalid-block-link' : unapproved ? 'exercise-approval-unconfirmed' : null }
   })
   return { status, ...(reason ? { reason } : {}), ...(value.reviewOn ? { reviewOn: value.reviewOn } : {}), day, stage, revisionId, activationId: value.activationId, occurrences }
 }

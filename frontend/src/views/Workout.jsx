@@ -2442,7 +2442,7 @@ function ActiveWorkout() {
     // Spoken cues (Settings → Timer alerts → Voice): the style's line for a record, or a clip.
     cues.record()
   }
-  const toggle = (idx, i, side, { quiet = false, onFocusProgress, elapsed } = {}) => {
+  const toggle = (idx, i, side, { quiet = false, onFocusProgress, elapsed, sideAt = Date.now() } = {}) => {
     // Ticking a set ends the typing in that row: drop the keyboard before the rest timer, the
     // effort sheet or the next exercise moves in. WebKit keeps the input focused across the
     // button tap, and a focused input with its keyboard gone is what leaves the tab bar
@@ -2460,7 +2460,13 @@ function ActiveWorkout() {
       checked = e.sets[i].done
       if (checked && elapsed != null) e.sets[i].sec = elapsed
       // When the work happened, for the session's end (lib/finish-workout.js sessionEnd).
-      if (!editing && (side ? e.sets[i].sides[side].done : checked)) e.sets[i].at = Date.now()
+      if (!editing && (side ? e.sets[i].sides[side].done : checked)) {
+        const row = e.sets[i]
+        if (side) {
+          if (Number.isFinite(sideAt)) row.sides[side].at = sideAt
+          row.at = Math.max(row.at ?? 0, sideAt ?? Date.now())
+        } else row.at = Date.now()
+      }
       // A finished row has no use for a plan set aside by a hold that did not finish.
       if (checked && e.sets[i].planSec != null) delete e.sets[i].planSec
       if (e.sets[i].done && !editing) {
@@ -2652,7 +2658,7 @@ function ActiveWorkout() {
       const wid = useStore.getState().S.active?.id
       const restFor = (before, timer) => applyRestStep(useUI, watchTickRest({ before, timer, at, restEnd, restAt: restAtFor(wid) }), { wid, at: at || Date.now() })
       const watchRest = () => { if (restEnd !== undefined) { const tm = useUI.getState().timer; restFor(tm, tm) } }
-      if (wasDone && at && setStamp(now) > at) {
+      if (wasDone && at && setStamp(now, oneSide ? now.sides[oneSide] : null) > at) {
         if (hr) mutEntry(idx, en => { if (en.sets[i]) en.sets[i].hr = hr })
         // the phone's rating wins, the watch's only fills a set that has none
         if (eff && !oneSide && now.rpe == null && now.rir == null) mutEntry(idx, en => { if (en.sets[i]) en.sets[i][eff[0]] = eff[1] })
@@ -2675,7 +2681,7 @@ function ActiveWorkout() {
       })
       if (!wasDone) {
         const before = useUI.getState().timer
-        toggleRef.current(idx, i, oneSide || undefined)
+        toggleRef.current(idx, i, oneSide || undefined, { sideAt: at || null })
         // The rest is the watch's: it ends when the one the watch started for this set ends (or
         // there is none when the watch started none), counted from the tick at the wrist for a
         // watch that does not say (restLagSec), so a set done long ago starts no rest here now.
@@ -2683,7 +2689,16 @@ function ActiveWorkout() {
         // would count a hold in that nobody is about to do).
         restFor(before, useUI.getState().timer)
       } else watchRest()
-      if (at || hr) mutEntry(idx, en => { const set = en.sets[i]; if (!(oneSide ? set?.sides?.[oneSide]?.done : set?.done)) return; if (at) set.at = at; if (hr) set.hr = hr })
+      if (at || hr) mutEntry(idx, en => {
+        const set = en.sets[i]
+        const limb = oneSide ? set?.sides?.[oneSide] : null
+        if (!(limb ?? set)?.done) return
+        if (at) {
+          if (limb) limb.at = at
+          set.at = limb ? Math.max(set.at ?? 0, at) : at
+        }
+        if (hr) set.hr = hr
+      })
     },
     finish: opts => { if (!useStore.getState().S.active?.editingWorkoutId) finishWorkoutNow(opts) },
     discard: () => { if (!useStore.getState().S.active?.editingWorkoutId) discardNow() },

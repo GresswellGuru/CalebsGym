@@ -246,7 +246,8 @@ export function ensureSetIds (A: LiveWorkout | null | undefined): boolean {
  * the phone (`eat`). Of two changes of the same set, here or on a watch, the later wins by this: a
  * weight corrected on the phone after the tick is not undone by an older correction from the wrist.
  */
-export const setStamp = (s: { at?: unknown; eat?: unknown } | null | undefined): number => Math.max(num(s?.at) || 0, num(s?.eat) || 0)
+export const setStamp = (s: { at?: unknown; eat?: unknown } | null | undefined, limb?: { at?: unknown } | null): number =>
+  Math.max(num(limb?.at) ?? num(s?.at) ?? 0, num(s?.eat) || 0)
 /**
  * The rows of the running workout whose numbers were changed on the phone while they were done
  * (`prev` → `next`, the same row by its id, else its place): [entry, set] each.
@@ -1536,11 +1537,15 @@ export function patchSetIn (s: WatchProfile, { wid, exId, entryIdx, setIdx, side
     const cur: SideHalf = side && isSideSet(set) ? set.sides![side] || {} : set
     if (isWarmupRow(set) && ((f.w != null && f.w !== cur.w) || (f.r != null && f.r !== cur.r))) set.edited = true
     if (side && isSideSet(set)) {
-      const { w, r, done, rpe, rir, ...rest } = f
+      const { w, r, done, rpe, rir, at, ...rest } = f
       const one = { ...set.sides![side] }
       if (w != null) one.w = w
       if (r != null) one.r = r
-      if (done) one.done = true
+      if (done) {
+        one.done = true
+        if (at != null) one.at = at
+      }
+      if (at != null) set.at = Math.max(num(set.at) ?? 0, at)
       // a side's effort is that side's (the row's follows from both, as on the phone)
       if (rpe != null) one.rpe = rpe
       if (rir != null) one.rir = rir
@@ -1570,7 +1575,8 @@ export function patchSetIn (s: WatchProfile, { wid, exId, entryIdx, setIdx, side
   // Two changes of the same set: the later one wins (a tick from the watch older than an edit
   // made on the phone since keeps the phone's numbers; its heart rate still lands).
   let f: TickFields = fields
-  if (ifNewer != null && set.done && setStamp(set) > ifNewer) {
+  const limb = side && isSideSet(set) ? set.sides[side] : null
+  if (ifNewer != null && (limb?.done ?? set.done) && setStamp(set, limb) > ifNewer) {
     f = {}
     if (fields.hr) f.hr = fields.hr
     if (fields.restHr) f.restHr = fields.restHr

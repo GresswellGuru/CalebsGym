@@ -251,6 +251,7 @@ export function completedVolumeOf(set: MaybeRow): number {
 const sideOf = (value: unknown): SideRow => {
   const v = objectOf(value)
   const out: SideRow = { w: Number(v.w) || 0, r: Number(v.r) || 0, done: v.done === true }
+  if (out.done && Number.isFinite(v.at)) out.at = v.at
   if (v.rir != null) out.rir = v.rir
   if (v.rpe != null) out.rpe = v.rpe
   if (validMeasurement('jumpHeightCm', v.jumpHeightCm)) out.jumpHeightCm = v.jumpHeightCm

@@ -3,7 +3,7 @@ import { reviewProgramme, recordTolerance } from '../lib/fitness-coach/programme
 import { useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { exerciseNameFor, t } from '../lib/i18n.js'
+import { exerciseNameFor, t, tn } from '../lib/i18n.js'
 import { exOr, isAssisted, isOneLimb } from '../lib/exercises.ts'
 import { exLine, modeOf } from '../lib/history.ts'
 import { exUnitOf, viewTarget } from '../lib/ex-unit.js'
@@ -14,9 +14,9 @@ import { REP_HOLD_MAX } from '../lib/rep-hold.ts'
 import { currentLimits } from '../lib/fitness-coach/plan.js'
 import { todaySnapshot } from '../lib/fitness-coach/today.js'
 import { validityEnd, readCoachProfile, recordCoachEvent, hasInheritedApproval } from '../../../api/coach/core/fitness-profile.js'
-import { programmeLinksValid, calendarProgramme, programmeDay } from '../../../api/coach/core/rehab-programme.js'
+import { programmeLinksValid, calendarProgramme, programmeDay, isLaterStage, hasStageDecision } from '../../../api/coach/core/rehab-programme.js'
 import { attributeCalendarActivity, calendarActivityCandidates } from '../lib/fitness-coach/calendar-activity.js'
-import { occurrenceLink, approvedDoseLimits } from '../lib/fitness-coach/calendar-rehab.js'
+import { occurrenceLink, calendarBlockApproval } from '../lib/fitness-coach/calendar-rehab.js'
 import { activitySheet } from './ActivitySheet.jsx'
 import { CalendarWorkStatus } from './CalendarWorkStatus.jsx'
 import { Button } from './ui.jsx'
@@ -50,7 +50,7 @@ function scheduledLevelRoutine(routine) {
 }
 
 function routineMatchesStage(routine, stage) {
-  const stageLevel = levelOf({ name: stage.label })
+  const stageLevel = stage.level ?? levelOf({ name: stage.label })
   const routineLevel = levelOf(routine)
   return !referenceRoutine(routine) && (!stageLevel || !routineLevel || stageLevel === routineLevel)
 }
@@ -74,9 +74,9 @@ function levelStages(routines) {
     ]
     const blocks = groups.filter(group => group.length).map(group => {
       const routine = group.length === 1 && groups.filter(other => other.includes(group[0])).length === 1 ? group[0] : null
-      return { ...newBlock(), label: routine?.name || '', routineId: routine?.id || '', cadence: '' }
+      return { ...newBlock(), label: routine?.name || t('Unresolved routine link'), routineId: routine?.id || '', cadence: '', ...(routine ? {} : { unresolved: true }) }
     })
-    return blocks.length ? [{ id: uid(), label: t('Level {0}', level), blocks }] : []
+    return blocks.length ? [{ id: uid(), label: t('Level {0}', level), level, blocks }] : []
   })
 }
 
@@ -102,13 +102,16 @@ function routineDoseDraft(state, routine) {
 }
 
 function describeDose(block) {
-  if (block.asTolerated) return 'As tolerated'
-  if (!block.dose) return 'Dose unconfirmed'
-  if (block.sport) return block.dose.minutes + ' minutes'
+  if (block.asTolerated) return t('As tolerated')
+  if (!block.dose) return t('Dose unconfirmed')
+  if (block.sport) return t('{0} min', block.dose.minutes)
   return block.dose.exercises.map(ex => {
     const rows = ex.side && ex.seconds != null ? ex.rows / 2 : ex.rows
-    const amount = ex.reps != null ? (ex.side ? ex.reps / 2 : ex.reps) + ' reps' : ex.seconds + ' seconds'
-    return `${exerciseNameFor(exOr(ex.id))}: ${rows} sets × ${amount}${ex.side ? ' per side' : ''}${ex.repHold ? ', hold each rep ' + ex.repHold + ' s' : ''}, ${ex.kg} kg`
+    const reps = ex.side ? ex.reps / 2 : ex.reps
+    const amount = ex.reps == null ? t('{0} s', ex.seconds) : tn('{0} rep', '{0} reps', reps)
+    const work = [tn('{0} set', '{0} sets', rows), ' × ', amount].join('')
+    return [exerciseNameFor(exOr(ex.id)), ex.side ? t('{0} per side', work) : work,
+      ...(ex.repHold ? [t('Hold {0} s each rep', ex.repHold)] : []), `${ex.kg} kg`].join(' · ')
   }).join(' · ')
 }
 
@@ -205,6 +208,7 @@ export function ProgrammeEditor({ close }) {
   const [owner] = useState(() => useStore.getState().user?.id)
   const [epoch] = useState(() => Number(state.resetAt) || 0)
   const [stageEvidence, setStageEvidence] = useState('')
+  const [stageAuthorised, setStageAuthorised] = useState(false)
   const [baseRevision, setBaseRevision] = useState(() => profile.conflicts.includes('prescription') ? '' : revisions[0] ?? '')
   const [draft, setDraft] = useState(() => {
     const programme = initialProgramme(profile.prescription)
@@ -224,7 +228,6 @@ export function ProgrammeEditor({ close }) {
   const priorLimits = base?.priorLimits || base?.exercises || {}
   const priorValidUntil = base?.programme ? base.priorValidUntil : base?.validUntil
   const priorOpenEnded = base?.programme ? base.priorOpenEnded : base?.openEnded
-  const priorExpiry = validityEnd(priorValidUntil, priorOpenEnded)
   const retainRevision = id => {
     setBaseRevision(id)
     const selected = state.fitnessCoachEvents?.find(event => event.id === id)?.value
@@ -243,9 +246,17 @@ export function ProgrammeEditor({ close }) {
     setDateEdited(false)
     setRecoveryHours(selected?.maxCheckInAgeMs ? selected.maxCheckInAgeMs / 3600000 : '')
     setStageEvidence('')
+    setStageAuthorised(false)
     setPreview(null)
   }
-  const patch = fields => { setDraft(value => ({ ...value, ...fields })); setPreview(null) }
+  const patch = fields => {
+    if (Object.hasOwn(fields, 'activeStage') || Object.hasOwn(fields, 'effectiveOn') || Object.hasOwn(fields, 'source') || Object.hasOwn(fields, 'stages')) {
+      setStageEvidence('')
+      setStageAuthorised(false)
+    }
+    setDraft(value => ({ ...value, ...fields }))
+    setPreview(null)
+  }
   const editStage = (index, fields) => patch({ stages: draft.stages.map((stage, i) => i === index ? { ...stage, ...fields } : stage) })
   const editBlock = (si, bi, fields) => editStage(si, {
     blocks: draft.stages[si].blocks.map((block, i) => i === bi
@@ -262,26 +273,33 @@ export function ProgrammeEditor({ close }) {
   const now = Date.now()
   const validUntil = openEnded || !until ? null : !dateEdited && originalExpiry !== null ? originalExpiry : Date.parse(until + 'T' + (untilTime || '00:00') + ':00Z')
   const stageChanged = !!base?.programme?.activeStage && draft.activeStage !== base.programme.activeStage
+  const needsStageDecision = !draft.hold && !!draft.activeStage && (stageChanged
+    || (isLaterStage(state, draft) && !hasStageDecision(state, draft)))
+  const newActivation = stageChanged || needsStageDecision
   const linkedRoutines = (s) => JSON.stringify([s.unit, s.routines.filter(routine =>
     draft.stages.some(stage => stage.blocks.some(block => block.routineId === routine.id)))])
 
   const expiry = validityEnd(validUntil, openEnded)
   const review = () => {
-    if (stageChanged && (!draft.effectiveOn || !stageEvidence.trim())) {
-      setError('Record the effective date, completed criteria and clinician authorisation for this stage change.')
+    if (needsStageDecision && (!draft.effectiveOn || !stageEvidence.trim() || !stageAuthorised)) {
+      setError(t('Stage review held') + ' · ' + t('Completed criteria and clinician authority for stage change'))
       return
     }
     if (!reviewLinks(state, draft) || (profile.conflicts.includes('prescription') && !baseRevision)
       || (validUntil !== null && !Number.isFinite(validUntil)) || (recoveryHours !== '' && !(Number.isFinite(recoveryHours) && recoveryHours > 0))) {
-      setError('Review the instruction source, dates, doses and routine links. Linked routines must have progression off.')
+      setError(t('Review the instruction source, dates, doses and routine links. Linked routines must have progression off.'))
       return
     }
-    if (stageChanged && draft.effectiveOn > programmeDay(draft.timeZone, now)) {
-      setError('Keep the current stage until the clinician-approved stage change takes effect.')
+    if (needsStageDecision && draft.effectiveOn > programmeDay(draft.timeZone, now)) {
+      setError(t('Stage review held') + ' · ' + draft.effectiveOn)
       return
     }
     setError('')
-    setPreview({ ...calendarProgramme(draft, 'preview', now, expiry, state), routines: linkedRoutines(state) })
+    const programme = calendarProgramme(draft, 'preview', now, expiry, state, { stageDecision: needsStageDecision })
+    const prescription = { programme: draft, validUntil, openEnded, priorLimits, priorValidUntil, priorOpenEnded,
+      priorBlocks: base?.priorBlocks || base?.blocks || {} }
+    const occurrences = programme.occurrences.map(item => calendarBlockApproval(item, prescription, now))
+    setPreview({ ...programme, occurrences, routines: linkedRoutines(state) })
   }
   const confirm = () => {
     const current = useStore.getState()
@@ -296,8 +314,8 @@ export function ProgrammeEditor({ close }) {
         const base = fresh.prescription || s.fitnessCoachEvents?.find(event => event.id === baseRevision)?.value
         if (fresh.conflicts.includes('prescription') && !base) throw new Error('Review and select the clinical revision to retain.')
         const { transition, transitionEvidence, ...retained } = base || {}
-        const value = { ...retained, ...(stageChanged ? {} : { transition, transitionEvidence }),
-            exercises: {}, validUntil, openEnded: openEnded || undefined, programme: stageChanged ? { ...draft, activationId: id } : draft,
+        const value = { ...retained, ...(newActivation ? {} : { transition, transitionEvidence }),
+            exercises: {}, validUntil, openEnded: openEnded || undefined, programme: newActivation ? { ...draft, activationId: id } : draft,
             maxCheckInAgeMs: recoveryHours === '' ? 0 : recoveryHours * 3600000,
             priorLimits: base?.priorLimits || base?.exercises || {},
             priorBlocks: base?.priorBlocks || base?.blocks || {},
@@ -307,7 +325,7 @@ export function ProgrammeEditor({ close }) {
             legacySchedule: base?.legacySchedule || { week: s.week, dayPlan: s.dayPlan, dayPlanIds: s.dayPlanIds, queue: s.queue, rotation: s.rotation, programme: s.programme } }
         if (!fresh.conflicts.includes('prescription') && JSON.stringify(value) === JSON.stringify(fresh.prescription)) return
         recordCoachEvent(s, { kind: 'prescription', id, at: Date.now(), resolves: revisions,
-          provenance: { via: 'owner-confirmed-programme', actor: owner, ...(stageChanged ? { stageEvidence: stageEvidence.trim() } : {}) }, value })
+          provenance: { via: 'owner-confirmed-programme', actor: owner, ...(needsStageDecision ? { stageEvidence: stageEvidence.trim() } : {}) }, value })
         savedId = id
       })
       if (!readCoachProfile(useStore.getState().S, Date.now()).prescriptionRevisions.includes(savedId)) throw new Error('Programme was not saved.')
@@ -326,16 +344,19 @@ export function ProgrammeEditor({ close }) {
     <label>Clinician instruction source <input value={draft.source} onChange={e => patch({ source: e.target.value })} /></label>
     <label>Programme time zone <input value={draft.timeZone} onChange={e => patch({ timeZone: e.target.value })} /></label>
     <label>Effective date <input type="date" value={draft.effectiveOn} onChange={e => patch({ effectiveOn: e.target.value })} /></label>
-    <label>Review date (if supplied) <input type="date" value={draft.reviewOn || ''} onChange={e => patch({ reviewOn: e.target.value })} /></label>
-    <label>Clinician instructions and conditions <textarea maxLength={500} value={draft.instructions || ''} onChange={e => patch({ instructions: e.target.value })} /></label>
+    <label>{t('Review date (if supplied)')} <input type="date" value={draft.reviewOn || ''} onChange={e => patch({ reviewOn: e.target.value })} /></label>
+    <label>{t('Clinician instructions and conditions')} <textarea maxLength={500} value={draft.instructions || ''} onChange={e => patch({ instructions: e.target.value })} /></label>
     <label>Valid until (UTC date) <input type="date" value={until} disabled={openEnded} onChange={e => { setUntil(e.target.value); setUntilTime(''); setDateEdited(true); setPreview(null) }} /></label>
-    {until && !openEnded && <label>Expiry time (UTC, defaults to midnight) <input type="time" value={untilTime}
+    {until && !openEnded && <label>{t('Expiry time (UTC, defaults to midnight)')} <input type="time" value={untilTime}
       onChange={e => { setUntilTime(e.target.value); setDateEdited(true); setPreview(null) }} /></label>}
     <label><input type="checkbox" checked={openEnded} onChange={e => { setOpenEnded(e.target.checked); setUntil(''); setUntilTime(''); setDateEdited(true); setPreview(null) }} /> {t('Clinician confirms no expiry')}</label>
     <label>Confirmed recovery freshness (hours, blank if unknown) <input type="number" min="0" value={recoveryHours} onChange={e => { setRecoveryHours(e.target.value === '' ? '' : e.target.valueAsNumber); setPreview(null) }} /></label>
     </details>
-    {stageChanged && <label>Completed criteria and clinician authority for stage change
-      <textarea maxLength={500} value={stageEvidence} onChange={e => { setStageEvidence(e.target.value); setPreview(null) }} /></label>}
+    {needsStageDecision && <>
+      <label>{t('Completed criteria and clinician authority for stage change')} <textarea maxLength={500} value={stageEvidence}
+        onChange={e => { setStageEvidence(e.target.value); setStageAuthorised(false); setPreview(null) }} /></label>
+      <label><input type="checkbox" checked={stageAuthorised} onChange={e => { setStageAuthorised(e.target.checked); setPreview(null) }} /> {t('Clinician authorised this stage')}</label>
+    </>}
     <label><input type="checkbox" checked={draft.hold} onChange={e => patch({ hold: e.target.checked })} /> Hold programme</label>
     {draft.stages.map((stage, si) => <details key={stage.id} open={draft.activeStage === stage.id || draft.stages.length === 1}>
       <summary>{stage.label || 'Stage ' + (si + 1)} · {stage.blocks.length} blocks</summary>
@@ -348,11 +369,12 @@ export function ProgrammeEditor({ close }) {
         <summary>{block.label || 'Block ' + (bi + 1)} · {block.dose ? 'Dose confirmed' : 'Dose unconfirmed'}</summary>
         <label>Block name <input value={block.label} onChange={e => editBlock(si, bi, { label: e.target.value })} /></label>
         <label>Routine or activity <select value={block.sport || block.routineId} onChange={e => {
-          const { sport, routineId, approvedExactDose, asTolerated, ...rest } = block
+          const { sport, routineId, approvedExactDose, asTolerated, unresolved, ...rest } = block
           const link = e.target.value === 'cycling' ? { sport: 'cycling' } : { routineId: e.target.value }
-          const label = block.label || routines.find(r => r.id === e.target.value)?.name || ''
-          editStage(si, { blocks: stage.blocks.map((b, i) => i === bi ? { ...rest, ...link, label, dose: null } : b) })
-        }}><option value="">Choose</option><option value="cycling">Cycling</option>{block.routineId && !routines.some(r => r.id === block.routineId) && <option value={block.routineId}>Linked routine unavailable</option>}{routines.filter(r => r.id === block.routineId || (routineMatchesStage(r, stage) && !stage.blocks.some(b => b.id !== block.id && b.routineId === r.id))).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+          const label = (!unresolved && block.label) || routines.find(r => r.id === e.target.value)?.name || t('Unresolved routine link')
+          editStage(si, { blocks: stage.blocks.map((b, i) => i === bi ? { ...rest, ...link, label, dose: null, ...(!e.target.value ? { unresolved: true, allowReportedCompletion: undefined } : {}) } : b) })
+        }}><option value="">{block.unresolved ? t('Unresolved routine link') : 'Choose'}</option><option value="cycling">Cycling</option>{block.routineId && !routines.some(r => r.id === block.routineId) && <option value={block.routineId}>Linked routine unavailable</option>}{routines.filter(r => r.id === block.routineId || (routineMatchesStage(r, stage) && !stage.blocks.some(b => b.id !== block.id && b.routineId === r.id))).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+        {block.unresolved && <p role="status">{t('Unresolved routine link')}</p>}
         {linkedRoutine && !routineMatchesStage(linkedRoutine, stage) && <p role="alert">Review this routine link before confirming.</p>}
         {linkedRoutine && <details className="small muted"><summary>{linkedRoutine.ex.length} exercises · routine details</summary>
           <strong>{t('Routine')}: {linkedRoutine.name}</strong>
@@ -362,34 +384,34 @@ export function ProgrammeEditor({ close }) {
         </details>}
         {linkedRoutine && !canConfirmDose && <p role="status">{t('This routine has targets the calendar dose cannot represent.')}</p>}
         <label>Cadence <select value={block.cadence} onChange={e => editBlock(si, bi, { cadence: e.target.value })}><option value="">Choose</option><option value="daily">Daily</option><option value="alternate">Alternate days</option></select></label>
-        <label><input type="checkbox" checked={block.allowReportedCompletion === true} onChange={e => editBlock(si, bi, { allowReportedCompletion: e.target.checked })} /> Clinician authorises attested completion without measured rows</label>
+        <label><input type="checkbox" checked={block.allowReportedCompletion === true} disabled={block.unresolved} onChange={e => editBlock(si, bi, { allowReportedCompletion: e.target.checked })} /> Clinician authorises attested completion without measured rows</label>
         <label>Independent anchor <input type="date" value={block.anchor} onChange={e => editBlock(si, bi, { anchor: e.target.value })} /></label>
         {block.sport && <label><input type="checkbox" checked={block.asTolerated === true}
-          onChange={e => editBlock(si, bi, { asTolerated: e.target.checked || undefined, dose: null })} /> Cycling as tolerated</label>}
+          onChange={e => editBlock(si, bi, { asTolerated: e.target.checked || undefined, dose: null })} /> {t('Cycling as tolerated')}</label>}
         <label><input type="checkbox" checked={block.dose !== null} disabled={!canConfirmDose && block.dose === null}
           onChange={e => editBlock(si, bi, { dose: e.target.checked ? block.sport ? { minutes: '' } : routineDoseDraft(state, linkedRoutine) : null, asTolerated: undefined })} /> Dose confirmed</label>
         {draft.directApproval && block.routineId && block.dose && <label><input type="checkbox" checked={block.approvedExactDose === true}
-          onChange={e => editBlock(si, bi, { approvedExactDose: e.target.checked })} /> Clinician approves this exact dose and all limits are represented</label>}
+          onChange={e => editBlock(si, bi, { approvedExactDose: e.target.checked })} /> {t('Clinician approves this exact dose and all limits are represented')}</label>}
         {block.dose && (block.sport ? <label>Minutes <input type="number" min="1" value={block.dose.minutes} onChange={e => editBlock(si, bi, { dose: { minutes: e.target.valueAsNumber } })} /></label> : <details><summary>Confirmed dose details</summary>{block.dose.exercises?.map((ex, ei) => <div key={ei}>
           <span>{exerciseNameFor(exOr(ex.id))}</span>
           {[
-            ['rows', ex.side && ex.seconds != null ? 'Sets per side' : 'Work rows', ex.side && ex.seconds != null ? 2 : 1],
-            ex.seconds != null ? ['seconds', ex.side ? 'Hold seconds per side' : 'Hold seconds', 1]
-              : ['reps', ex.side ? 'Reps per side' : 'Reps', ex.side ? 2 : 1],
-            ...(ex.seconds == null ? [['repHold', 'Hold each rep (seconds)', 1]] : []),
+            ['rows', ex.side && ex.seconds != null ? t('{0} per side', t('Sets')) : 'Work rows', ex.side && ex.seconds != null ? 2 : 1],
+            ex.seconds != null ? ['seconds', ex.side ? t('{0} per side', t('Hold seconds')) : t('Hold seconds'), 1]
+              : ['reps', ex.side ? t('{0} per side', t('Reps')) : t('Reps'), ex.side ? 2 : 1],
+            ...(ex.seconds == null ? [['repHold', t('Hold each rep (s)'), 1]] : []),
             ['kg', 'Load (kg)', 1],
           ].map(([key, label, scale]) => <label key={key}>{label} <input type="number" min="0" step={key === 'kg' || key === 'seconds' ? 'any' : '1'}
             value={ex[key] == null ? '' : ex[key] / scale} onChange={e => {
               const value = e.target.value === '' ? undefined : e.target.valueAsNumber * scale
               editBlock(si, bi, { dose: { exercises: block.dose.exercises.map((row, i) => i === ei ? { ...row, [key]: value } : row) } })
             }} /></label>)}
-          {draft.directApproval && <details><summary>Clinician symptom limits</summary>
-            <p>Hold this exercise when all specified symptoms match.</p>
-            <label>Hold at pain score or higher <input type="number" min="0" max="10" step="1" value={ex.response?.minPain ?? ''}
+          {draft.directApproval && <details><summary>{t('Clinician symptom limits')}</summary>
+            <p>{t('Hold this exercise when all specified symptoms match.')}</p>
+            <label>{t('Hold at pain score or higher')} <input type="number" min="0" max="10" step="1" value={ex.response?.minPain ?? ''}
               onChange={e => editResponse(si, bi, ei, block, { minPain: e.target.value === '' ? undefined : e.target.valueAsNumber })} /></label>
-            <label>Hold when swelling is <select value={ex.response?.swelling ?? ''}
+            <label>{t('Hold when swelling is')} <select value={ex.response?.swelling ?? ''}
               onChange={e => editResponse(si, bi, ei, block, { swelling: e.target.value || undefined })}>
-              <option value="">No criterion supplied</option><option value="more">More</option><option value="same">Same</option><option value="less">Less</option>
+              <option value="">{t('No criterion supplied')}</option><option value="more">{t('More')}</option><option value="same">{t('Unchanged')}</option><option value="less">{t('Less')}</option>
             </select></label>
           </details>}
         </div>)}</details>)}
@@ -410,23 +432,25 @@ export function ProgrammeEditor({ close }) {
     </fieldset>}
     {error && <p role="alert">{error}</p>}
     <Button onClick={review}>Preview programme</Button>
-    {preview && <div role="status"><p>{preview.stage?.label || 'Current stage unconfirmed'} · {preview.day} · {preview.status}</p><ul>{preview.occurrences.map(o => <li key={o.id}>{o.block.label} · {o.status}</li>)}</ul>
+    {preview && <div role="status">
+      {preview.stage ? <CalendarWorkStatus programme={preview} /> : <p>{t('Current stage unconfirmed')}</p>}
       <p>{draft.source}</p>
-      <p>{draft.timeZone} · Effective {draft.effectiveOn || 'unconfirmed'} · {openEnded ? t('Clinician confirms no expiry') : validUntil === null ? 'Validity unknown' : `Valid until ${new Date(validUntil).toISOString().slice(0, 16).replace('T', ' ')} UTC`}</p>
-      {draft.reviewOn && <p>Review on {draft.reviewOn}</p>}
+      <p>{draft.timeZone} · {draft.effectiveOn ? draft.effectiveOn : t('Effective date unconfirmed')} · {openEnded
+        ? t('Clinician confirms no expiry') : validUntil === null ? t('Validity unknown')
+          : t('Valid until {0}', new Date(validUntil).toISOString().slice(0, 16).replace('T', ' ') + ' UTC')}</p>
       {draft.instructions && <p>{draft.instructions}</p>}
-      {expiry !== null && now >= expiry && <p>Programme validity has expired.</p>}
-      {recoveryHours === '' && <p>Recovery freshness unconfirmed.</p>}
+      {expiry !== null && now >= expiry && <p>{t('Prescription expired. Ask your clinician to review or renew it.')}</p>}
+      {recoveryHours === '' && <p>{t('Check-in freshness needs clinician confirmation.')}</p>}
       {draft.stages.map(stage => <div key={stage.id}>
-        <strong>{stage.label}{stage.id === draft.activeStage ? ' (current)' : ' (future)'}</strong>
+        <strong>{stage.label} · {stage.id === draft.activeStage ? t('Current') : t('Future stage')}</strong>
         <ul>{stage.blocks.map(block => <li key={block.id}>
-          {block.label} · {block.cadence || 'Cadence unconfirmed'} · Anchor {block.anchor || 'unconfirmed'} · {describeDose(block)}
-          {block.dose?.exercises && (block.dose.exercises.some(ex => !approvedDoseLimits(ex, block, { programme: draft, priorLimits }))
-            || (!draft.directApproval && !(priorExpiry > now))) && ' · Exercise approval unconfirmed or expired'}
+          {block.label} · {block.cadence === 'daily' ? t('Every day') : block.cadence === 'alternate' ? t('Every other day') : t('Cadence unconfirmed')}
+          {block.anchor && <> · {t('Anchor {0}', block.anchor)}</>} · {describeDose(block)}
         </li>)}</ul>
       </div>)}
-      {draft.transitionRule && <p>Transition {draft.transitionRule.authorised ? 'authorised' : 'requires approval'} · {draft.transitionRule.periodDays} days · {draft.transitionRule.minimumRecoveryObservations} recovery observations · {draft.transitionRule.requiredToleranceSports.join(', ') || 'No separate tolerance sport recorded'} · {draft.transitionRule.source}</p>}
-      <p>Confirm this matches the clinician instructions. Linked routines lose their old weekly and rotation scheduling assignments. Any running fixed-week programme using them also ends. Their routines and actual records are retained. Coached launch rechecks the prescribed dose and clinical restrictions. Ordinary workout logging remains available.</p>
+      {draft.transitionRule && <p>{draft.transitionRule.authorised ? t('Transition authorised') : t('Transition requires approval')} · {t('{0} days', draft.transitionRule.periodDays)} · {t('{0} recovery observations', draft.transitionRule.minimumRecoveryObservations)}
+        {draft.transitionRule.requiredToleranceSports.map(sport => ' · ' + (sport === 'walking' ? t('Walking') : t('Ride')))} · {draft.transitionRule.source}</p>}
+      <p>{t('Confirm this matches the clinician’s instructions. Linking replaces the existing schedules for these routines and ends any fixed-week programme using them. Routines and workout history are kept, and you can still log workouts.')}</p>
       <Button onClick={confirm}>Confirm programme</Button></div>}
   </div>
 }
