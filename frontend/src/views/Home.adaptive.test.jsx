@@ -9,7 +9,7 @@ import { activitiesOf } from '../lib/activities.js'
 import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { recordCoachEvent } from '../lib/fitness-coach/profile.js'
+import { readCoachProfile, recordCoachEvent } from '../lib/fitness-coach/profile.js'
 import { setNav } from '../lib/nav.js'
 import { finishWorkoutNow } from '../sheets.jsx'
 
@@ -754,6 +754,115 @@ it('imports the Android acceptance backup and launches its protected workout off
   expect(fetch).not.toHaveBeenCalled()
 })
 
+const programmeField = (label, index = 0) => [...host.querySelectorAll('.programme-editor label')]
+  .filter(el => el.firstChild?.textContent.trim() === label || el.textContent.trim() === label)[index]?.querySelector('input,select,textarea')
+
+function enterProgrammeField(label, value, index = 0) {
+  const node = programmeField(label, index)
+  expect(node, label).toBeTruthy()
+  act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set.call(node, value)
+    node.dispatchEvent(new Event(node.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  })
+}
+
+it('records first clinician-confirmed exercise bounds through programme review and starts the due dose', () => {
+  const now = Date.parse('2027-02-01T12:00:00Z')
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  const profile = structuredClone(DEF)
+  profile.weighIn = false
+  profile.routines = [{ id: 'synthetic-level-1', name: 'Level 1 Daily', prog: 'off',
+    ex: [{ id: '0025', sets: 2, reps: 5, weight: 10, mode: 'reps' }] }]
+  useStore.setState({ S: profile, user: { id: 'synthetic-owner' }, ready: false })
+  mount()
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
+  click('Link existing level routines')
+  enterProgrammeField('Clinician instruction source', 'Synthetic written directions')
+  enterProgrammeField('Programme time zone', 'UTC')
+  enterProgrammeField('Effective date', '2027-02-01')
+  enterProgrammeField('Cadence', 'daily')
+  enterProgrammeField('Independent anchor', '2027-02-01')
+  act(() => programmeField('Active stage').click())
+  act(() => programmeField('Dose confirmed').click())
+  act(() => programmeField('Clinician approves this exact dose and all limits are represented').click())
+  act(() => programmeField('Hold programme').click())
+  click('Preview programme')
+  click('Confirm programme')
+  expect(readCoachProfile(useStore.getState().S, now).programme.status).toBe('held')
+  clock.mockReturnValue(now + 500)
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
+  enterProgrammeField('Valid until (UTC date)', '2027-03-01')
+  enterProgrammeField('Expiry time (UTC, defaults to midnight)', '15:30')
+  enterProgrammeField('Confirmed recovery freshness (hours, blank if unknown)', '12')
+  click('Preview programme')
+  expect(button('Confirm programme'), host.querySelector('.programme-editor [role="alert"]')?.textContent).toBeTruthy()
+  click('Confirm programme')
+  expect(host.querySelector('.programme-editor [role="alert"]')?.textContent).toBeUndefined()
+  const saved = readCoachProfile(useStore.getState().S, now)
+  expect(saved.programme.stage.label).toBe('Level 1')
+  expect(saved.prescription.programme.source).toBe('Synthetic written directions')
+  expect(saved.prescription.validUntil).toBe(Date.parse('2027-03-01T15:30:00Z'))
+  expect(readCoachProfile(useStore.getState().S, saved.prescription.validUntil).programme.status).toBe('expired')
+  expect(saved.programme.occurrences[0].block.routineId).toBe('synthetic-level-1')
+  click('Start adaptive workout')
+  click('Generate workout')
+  expect(button('Start workout')).toBeUndefined()
+  clock.mockReturnValue(now + 1000)
+  click('Update check-in')
+  choose('Pain (0–10)', '0')
+  choose('Swelling', 'same')
+  click('30 min')
+  click('Generate workout')
+  expect(button('Start workout'), host.querySelector('[data-adaptive-workout]').textContent).toBeTruthy()
+  click('Start workout')
+  expect(useStore.getState().S.active.entries[0]).toMatchObject({
+    id: '0025', sets: expect.arrayContaining([expect.objectContaining({ r: 5, w: 10 })]),
+  })
+})
+
+it('saves five linked stage routines with unresolved dates and as-tolerated cycling, then reopens the same links', () => {
+  const now = Date.parse('2027-02-01T12:00:00Z')
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  const profile = structuredClone(DEF)
+  const names = ['Level 1 Daily', 'Level 2 Daily', 'Level 2 Alternate', 'Level 3 Daily', 'Level 3 Alternate', 'Level 3 reference']
+  profile.routines = names.map((name, i) => ({ id: 'synthetic-' + i, name, prog: 'off',
+    ex: [{ id: '0025', sets: 2, reps: 10, weight: 10, side: true, repHold: 4 }] }))
+  useStore.setState({ S: profile, user: { id: 'synthetic-owner' }, ready: false })
+  mount()
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
+  click('Link existing level routines')
+  enterProgrammeField('Clinician instruction source', 'Synthetic written directions')
+  enterProgrammeField('Review date (if supplied)', '2027-02-08')
+  act(() => programmeField('Active stage').click())
+  const level3 = [...host.querySelectorAll('.programme-editor details')].find(el => el.firstChild.textContent.startsWith('Level 3 ·'))
+  act(() => [...level3.querySelectorAll('button')].find(el => el.textContent === 'Add block').click())
+  enterProgrammeField('Block name', 'Cycle as tolerated', 5)
+  enterProgrammeField('Routine or activity', 'cycling', 5)
+  enterProgrammeField('Cadence', 'alternate', 5)
+  enterProgrammeField('Independent anchor', '2027-02-02', 5)
+  act(() => programmeField('Cycling as tolerated').click())
+  click('Preview programme')
+  expect(button('Confirm programme')).toBeTruthy()
+  click('Confirm programme')
+  const saved = readCoachProfile(useStore.getState().S, now)
+  expect(saved.prescription.validUntil).toBeNull()
+  expect(saved.programme).toMatchObject({ status: 'held', stage: { label: 'Level 1' }, reviewOn: '2027-02-08' })
+  const blocks = saved.prescription.programme.stages.flatMap(stage => stage.blocks)
+  expect(blocks.filter(block => block.routineId).map(block => block.routineId)).toEqual(names.slice(0, 5).map((_, i) => 'synthetic-' + i))
+  expect(blocks[5]).toMatchObject({ sport: 'cycling', asTolerated: true, dose: null, anchor: '2027-02-02' })
+  act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
+  expect(button('Link existing level routines')).toBeUndefined()
+  expect(programmeField('Routine or activity', 5)?.value).toBe('cycling')
+  click('Preview programme')
+  click('Confirm programme')
+  expect(readCoachProfile(useStore.getState().S, now).programme.activationId).toBe(saved.programme.activationId)
+  expect(readCoachProfile(useStore.getState().S, now).prescriptionRevisions).toEqual(saved.prescriptionRevisions)
+  expect(readCoachProfile(useStore.getState().S, now + 8 * 86400000).programme.stage.label).toBe('Level 1')
+  expect(useStore.getState().S.routines).toHaveLength(6)
+})
+
 it('prepares held level links from existing routines and preserves their original targets until clinician confirmation', () => {
   seed({ check: false })
   const routines = [
@@ -778,12 +887,14 @@ it('prepares held level links from existing routines and preserves their origina
   expect(fields('Independent anchor').map(el => el.value)).toEqual(['', '', ''])
   expect(fields('Active stage').every(el => !el.checked)).toBe(true)
   expect(fields('Dose confirmed').every(el => !el.checked)).toBe(true)
-  expect(fields('Dose confirmed')[1].disabled).toBe(true)
+  expect(fields('Dose confirmed')[1].disabled).toBe(false)
+  act(() => fields('Dose confirmed')[1].click())
+  expect(fields('Reps per side')[0].value).toBe('3')
+  expect(fields('Hold each rep (seconds)')[0].value).toBe('4')
   act(() => fields('Dose confirmed')[0].click())
   expect(fields('Work rows')[0].value).toBe('2')
   expect(fields('Reps')[0].value).toBe('7')
   expect(fields('Load (kg)')[0].value).toBe('12')
-  expect(host.textContent).toContain('Current clinical exercise approvals are required before activating linked routines.')
   expect(host.textContent).toContain('Synthetic routine note')
   expect(host.textContent).toContain('hold 4 s')
   click('Preview programme')
@@ -830,11 +941,13 @@ it.each([false, true])('signed-in owner can preview and confirm a held programme
     field('Valid until (UTC date)', '')
   } else field('Valid until (UTC date)', '2099-01-01')
   field('Stage name', 'Synthetic Stage')
+  act(() => programmeField('Active stage').click())
   field('Block name', 'Synthetic Cycle')
   field('Routine or activity', 'cycling')
   if (openEnded) {
     click('Preview programme')
-    expect(button('Confirm programme')).toBeUndefined()
+    expect(host.textContent).toContain('Validity unknown')
+    expect(button('Confirm programme')).toBeTruthy()
     const confirmation = [...host.querySelectorAll('label')].find(el => el.textContent.trim() === 'Clinician confirms no expiry')?.querySelector('input')
     expect(confirmation).toBeTruthy()
     act(() => confirmation.click())
@@ -850,6 +963,9 @@ it.each([false, true])('signed-in owner can preview and confirm a held programme
   expect(programme.value.validUntil).toBe(openEnded ? null : Date.parse('2099-01-01T00:00:00Z'))
   expect(programme.value.openEnded === true).toBe(openEnded)
   expect(programme.value.priorOpenEnded === true).toBe(false)
+  const prior = events.find(e => e.id === 'p').value
+  expect(programme.value.priorLimits).toEqual(prior.exercises)
+  expect(programme.value.priorValidUntil).toBe(prior.validUntil)
   act(() => useUI.getState().openSheet(close => <ProgrammeEditor close={close} />))
   field('Stage name', 'Synthetic Stage revised')
   click('Preview programme')

@@ -21,6 +21,62 @@ it('launchable calendar dose retains occurrence attribution and completed work s
   expect(currentLimits(state, now + 3000).programme.occurrences.map(o => [o.blockId, o.status])).toEqual([['daily', 'completed'], ['cycle', 'due']])
 })
 
+it('plans unilateral repetitions with the prescribed hold and credits only matching work on both sides', () => {
+  const state = fixture()
+  const event = state.fitnessCoachEvents.find(item => item.id === 'program')
+  event.value.priorLimits['0025'] = { maxKg: 10, maxRows: 2, maxReps: 10, side: true, repHold: 4 }
+  event.value.programme.stages[0].blocks[0].dose.exercises[0] = { id: '0025', rows: 2, reps: 10, kg: 10, side: true, repHold: 4 }
+  const entry = plan(state).entries[0]
+  expect(entry?.target).toMatchObject({ side: true, repHold: 4 })
+  expect(entry.sets.map(row => [row.sides.L.r, row.sides.R.r])).toEqual([[5, 5], [5, 5]])
+  const workout = { id: 'synthetic-sides', d: day, start: now, end: now + 1000,
+    entries: [{ ...entry, sets: entry.sets.map(row => ({ ...row, done: true, at: now + 500,
+      sides: { L: { ...row.sides.L, done: true }, R: { ...row.sides.R, done: true } } })) }] }
+  state.workouts = [workout]
+  const progress = () => currentLimits(state, now + 2000).programme.occurrences[0]
+  expect(progress().status).toBe('completed')
+  const actual = workout.entries[0].sets[0]
+  actual.repHold = 3
+  expect(progress()).toMatchObject({ status: 'held', exercises: [{ completedRows: 1 }] })
+  actual.repHold = 0
+  expect(progress()).toMatchObject({ status: 'held', exercises: [{ completedRows: 1 }] })
+  actual.repHold = 4
+  actual.sides.L.r = 4
+  actual.sides.R.r = 6
+  expect(progress()).toMatchObject({ status: 'held', exercises: [{ completedRows: 1 }] })
+})
+
+it('counts timed holds independently for each side and rejects same-side repeats', () => {
+  const state = fixture()
+  const event = state.fitnessCoachEvents.find(item => item.id === 'program')
+  event.value.priorLimits['0025'] = { maxKg: 10, maxRows: 4, maxSeconds: 15, side: true, mode: 'time' }
+  event.value.programme.stages[0].blocks[0].dose.exercises[0] = { id: '0025', rows: 4, seconds: 15, kg: 10, side: true }
+  const entry = plan(state).entries[0]
+  expect(entry?.sets.map(row => [row.side, row.sec])).toEqual([['L', 15], ['R', 15], ['L', 15], ['R', 15]])
+  state.workouts = [{ id: 'synthetic-timed', d: day, start: now, end: now + 1000, entries: [{ ...entry,
+    sets: entry.sets.map(row => ({ ...row, done: true, at: now + 500 })) }] }]
+  const progress = () => currentLimits(state, now + 2000).programme.occurrences[0]
+  expect(progress().status).toBe('completed')
+  state.workouts[0].entries[0].sets[1].side = 'L'
+  expect(progress().status).toBe('held')
+})
+
+it('holds a directly approved exercise when its recorded symptom rule matches', () => {
+  const state = fixture()
+  const event = state.fitnessCoachEvents.find(item => item.id === 'program')
+  event.value.programme.directApproval = true
+  event.value.priorLimits = {}
+  event.value.priorValidUntil = null
+  const block = event.value.programme.stages[0].blocks[0]
+  block.approvedExactDose = true
+  block.dose.exercises[0].response = { minPain: 4, action: 'exclude' }
+  expect(plan(state).entries).toHaveLength(1)
+  recordCoachEvent(state, { id: 'synthetic-flare', kind: 'checkIn', at: now,
+    value: { pain: 4, swelling: 'same' } })
+  expect(plan(state).entries).toHaveLength(0)
+  expect(currentLimits(state, now).programme.occurrences[0].reason).toBe('clinical-restriction')
+})
+
 it('plans and attributes explicitly open-ended calendar doses while retaining both independent expiry boundaries', async () => {
   const { personalHqHistory } = await import('../../../../api/coach/core/personal-hq-history.js')
   const { personalHq } = await import('../../../../api/coach/core/personal-hq.js')

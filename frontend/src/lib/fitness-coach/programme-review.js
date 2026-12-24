@@ -4,7 +4,7 @@ import { activityContext } from './activity.ts'
 import { mergeFitnessEvents } from '../../../../api/coach/core/fitness-events.js'
 import { calendarValidityEnd, validityEnd, readCoachProfile, coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
 import { calendarProgramme, programmeDayBoundary } from '../../../../api/coach/core/rehab-programme.js'
-import { calendarProgress, doseLimits } from './calendar-rehab.js'
+import { calendarProgress, approvedDoseLimits } from './calendar-rehab.js'
 
 export function reviewProgramme(state, now) {
   const profile = readCoachProfile(state, now)
@@ -27,7 +27,7 @@ export function reviewProgramme(state, now) {
     const revision = coachRevisionAt(state, 'prescription', now)
     const expiry = validityEnd(profile.prescription.validUntil, profile.prescription.openEnded)
     const nextExpiry = calendarValidityEnd(profile.prescription)
-    if (start < value.effectiveOn || revision?.at > from) blockers.push('period-not-elapsed')
+    if (!value.effectiveOn || start < value.effectiveOn || revision?.at > from) blockers.push('period-not-elapsed')
     if (rule.periodDays > 366) blockers.push('unsupported-review-period')
     else for (let i = 0; i < rule.periodDays; i++) {
       const date = new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10)
@@ -48,7 +48,7 @@ export function reviewProgramme(state, now) {
     const reports = historicalReports(state).filter(report => report.kind === 'tolerance' && report.revisionId === revision?.id && report.from === start && report.to === new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10))
     tolerance.push(...reports)
     if (rule.requiredToleranceSports.some(sport => !reports.some(report => report.sport === sport && report.tolerated === true) || reports.some(report => report.sport === sport && report.tolerated !== true))) blockers.push('tolerance-not-confirmed')
-    if (!next || nextExpiry === null || now >= nextExpiry || next.blocks.some(block => !block.dose || block.dose.exercises?.some(ex => !doseLimits(ex, profile.prescription.priorLimits?.[ex.id])))) blockers.push('next-prescription-unconfirmed')
+    if (!next || nextExpiry === null || now >= nextExpiry || next.blocks.some(block => !block.anchor || !block.cadence || !block.dose || block.dose.exercises?.some(ex => !approvedDoseLimits(ex, block, profile.prescription)))) blockers.push('next-prescription-unconfirmed')
     if (profile.programme.status !== 'active') blockers.push('programme-held')
     if (activityContext(state, now).holdProgression) blockers.push('recent-activity-hold')
   }

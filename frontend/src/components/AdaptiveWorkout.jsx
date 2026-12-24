@@ -38,6 +38,14 @@ function trainerAvailable(state, user) {
   return !!state.active || !!user || !!state.fitnessCoachEvents?.some(event => event.kind !== 'checkIn') || state.routines.some(r => /\blevel\s*[123]\b/i.test(r.name))
 }
 
+function needsProgrammeReview(state, programme, reason) {
+  if (['prior-approval-expired', 'prior-approval-unknown'].includes(reason)) return true
+  if (programme) return ['approval-unavailable', 'prescription-expired', 'programme-held', 'programme-review-required',
+    'prescription-conflict', 'validity-unknown'].includes(reason)
+    || programme.occurrences.some(item => item.reason === 'exercise-approval-unconfirmed')
+  return reason === 'approval-unavailable' && state.routines.some(r => r.prog === 'off' && /\blevel\s*[123]\b/i.test(r.name))
+}
+
 function prescriptionBlock({ conflicts, prescription, sourcePrescription = prescription, programme }, now) {
   if (conflicts.includes('prescription')) return 'prescription-conflict'
   if (!prescription) return 'approval-unavailable'
@@ -106,7 +114,7 @@ export function DailyTrainer() {
     </> : <>
       {proposal.entries.length > 0 && <p>{t('About {0} min, {1}.', Math.ceil(proposal.minutes), tn('{0} exercise', '{0} exercises', proposal.entries.length))}</p>}
       {reason && <p role="status">{t(blockedMessage(reason))}</p>}
-      {user && ['prior-approval-expired', 'prior-approval-unknown'].includes(reason) &&
+      {user && needsProgrammeReview(state, programme, reason) &&
         <Button size="sm" variant="ghost" icon="calendar" onClick={() => navigate('/settings')}>
           {t('Review rehabilitation programme')}
         </Button>}
@@ -252,7 +260,7 @@ function AdaptiveWorkout({ close, editRecovery = false }) {
       </label>}
     </div>
     {blocked && <div className="sb-note small" role="status">{t(blockedMessage(blocked))}</div>}
-    {user && ['prior-approval-expired', 'prior-approval-unknown'].includes(blocked) &&
+    {user && needsProgrammeReview(state, currentProgramme, blocked) &&
       <Button size="sm" variant="ghost" icon="calendar" onClick={() => navigate('/settings')}>
         {t('Review rehabilitation programme')}
       </Button>}

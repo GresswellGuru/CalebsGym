@@ -33,13 +33,13 @@ function localTime(at) {
 }
 export const distText = (S, km) => (S?.unit === 'lb' ? t('{0} mi', fmtNum(Math.round(km / MI * 10) / 10)) : t('{0} km', fmtNum(Math.round(km * 10) / 10)))
 
-function ActivityLog({ id = null, day = null, close }) {
+function ActivityLog({ id = null, day = null, initialSport = '', close }) {
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const toast = useUI(s => s.toast)
   const had = id ? activitiesOf(S).find(a => a.id === id) : null
   const original = id ? readActivity(S.activities?.[id]) : null
-  const [sport, setSport] = useState(had?.sport || '')
+  const [sport, setSport] = useState(had?.sport || initialSport)
   const [min, setMin] = useState(original?.min == null ? '' : String(original.min))
   const [d, setD] = useState(had?.d || day || todayISO())
   const [time, setTime] = useState(localTime(original?.at))
@@ -176,8 +176,8 @@ function ActivityLog({ id = null, day = null, close }) {
 }
 
 /** Log a new activity (on `day`, else today), or open the one with `id`. */
-export const activitySheet = ({ id = null, day = null } = {}) =>
-  useUI.getState().openSheet(close => <ActivityLog id={id} day={day} close={close} />)
+export const activitySheet = ({ id = null, day = null, initialSport = '' } = {}) =>
+  useUI.getState().openSheet(close => <ActivityLog id={id} day={day} initialSport={initialSport} close={close} />)
 
 /** One activity as a list row, the way History lists a workout. */
 export function ActivityRow({ a, showDate = true }) {

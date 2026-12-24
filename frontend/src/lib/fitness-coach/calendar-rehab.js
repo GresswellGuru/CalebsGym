@@ -1,9 +1,9 @@
 import { eligibleEvidence, measuredWork } from '../../../../api/coach/core/evidence.js'
 import { programmeDay, programmeDayBoundary, programmeExerciseIds } from '../../../../api/coach/core/rehab-programme.js'
 import { activityGroups, qualifiedActivityGroups, readActivity } from '../../../../api/coach/core/manual-activity.js'
-import { calendarValidityEnd, validityEnd, coachRevisionAt, historicalReports } from '../../../../api/coach/core/fitness-profile.js'
+import { calendarValidityEnd, validityEnd, coachRevisionAt, historicalReports, usesDirectProgrammeApproval } from '../../../../api/coach/core/fitness-profile.js'
 import { LB_TO_KG } from '../recovery.ts'
-import { hasCompletedWork, isWarmupRow } from '../workout-model.ts'
+import { hasCompletedWork, isSideSet, isWarmupRow } from '../workout-model.ts'
 import { isOneLimb, isAssisted } from '../exercises.ts'
 import { meetsDose, withinRowBounds } from './rehab.js'
 
@@ -16,19 +16,45 @@ const nextDayAt = (zone, day) => programmeDayBoundary(zone, new Date(Date.parse(
 
 export function doseLimits(ex, prior) {
   const mode = ex.reps == null ? 'time' : 'reps'
-  if (!prior || isOneLimb(ex.id) || isAssisted(ex.id) || prior.side === true || prior.minAssistanceKg != null || prior.repHold != null
-    || (prior.mode && prior.mode !== mode) || !(prior.maxKg >= ex.kg)
+  const side = ex.side === true
+  if (!prior || (isOneLimb(ex.id) && !side) || isAssisted(ex.id) || prior.minAssistanceKg != null
+    || ((prior.side === true) !== side)
+    || (prior.repHold ?? null) !== (ex.repHold ?? null)
+    || (prior.mode && prior.mode !== mode) || !Number.isFinite(prior.maxKg) || prior.maxKg < ex.kg
     || !Number.isInteger(prior.maxRows) || prior.maxRows < ex.rows || (prior.minWorkRows != null && !(ex.rows >= prior.minWorkRows))
     || (mode === 'reps' ? prior.maxReps < ex.reps || !Number.isFinite(prior.maxReps) : prior.maxSeconds < ex.seconds || !Number.isFinite(prior.maxSeconds))) return null
   const { rehab, ...limits } = prior
-  return { ...limits, mode, side: false, allowProgression: false, maxKg: ex.kg,
+  return { ...limits, mode, side, allowProgression: false, maxKg: ex.kg,
     minWorkRows: ex.rows, ...(mode === 'reps' ? { maxReps: ex.reps, reps: ex.reps } : { maxSeconds: ex.seconds, sec: ex.seconds }) }
 }
 
+export function approvedDoseLimits(ex, block, prescription) {
+  if (!usesDirectProgrammeApproval(prescription)) return doseLimits(ex, prescription.priorLimits?.[ex.id])
+  if (block.approvedExactDose !== true) return null
+  return doseLimits(ex, { maxKg: ex.kg, maxRows: ex.rows, maxReps: ex.reps, maxSeconds: ex.seconds, side: ex.side === true, repHold: ex.repHold,
+    ...(ex.response ? { response: ex.response } : {}) })
+}
+
 const measuredKg = (row, unit) => Number.isFinite(row.w) ? row.w * (unit === 'lb' ? LB_TO_KG : 1) : null
-function creditedRow(row, entry, ex, limits, unit) {
-  return measuredWork(row) && meetsDose(row, ex) && withinRowBounds(row, limits, unit, entry.target)
-    && measuredKg(row, unit) != null && Math.abs(measuredKg(row, unit) - ex.kg) < 1e-5
+function matchingWork(row, entry, ex, limits, unit) {
+  if (!withinRowBounds(row, limits, unit, entry.target, true)) return false
+  const measured = actual => measuredWork(actual) && measuredKg(actual, unit) != null
+    && Math.abs(measuredKg(actual, unit) - ex.kg) < 1e-5
+    && (ex.reps == null || (actual.repHold ?? row.repHold ?? entry.target?.repHold ?? 0) === (ex.repHold ?? 0))
+  if (ex.side && ex.reps != null) {
+    return isSideSet(row) && [row.sides.L, row.sides.R].every(side =>
+      !side.done || (measured(side) && side.r === ex.reps / 2
+        && withinRowBounds(side, { ...limits, side: false }, unit)))
+  }
+  return measured(row) && meetsDose(row, ex)
+}
+
+function responseAllowsActual(state, response, at, maxAge) {
+  if (!response) return true
+  const check = coachRevisionAt(state, 'checkIn', at)
+  if (!check || !(maxAge > 0) || at - check.at >= maxAge) return false
+  return (response.minPain != null && Number.isInteger(check.value?.pain) && check.value.pain < response.minPain)
+    || (response.swelling != null && ['less', 'same', 'more'].includes(check.value?.swelling) && check.value.swelling !== response.swelling)
 }
 
 // Use immutable occurrence links and actual timestamps, never routine names or weekday inference.
@@ -48,8 +74,8 @@ export function calendarProgress(state, profile, now, active = null, { historica
   const precedingRevisions = new Set((state.fitnessCoachEvents || []).filter(event => event.kind === 'prescription' && event.at < current?.at).map(event => event.id))
   const priorEnd = validityEnd(prescription.priorValidUntil, prescription.priorOpenEnded)
   const exerciseEnd = calendarValidityEnd(prescription)
-  const valid = priorEnd !== null && now < priorEnd && current?.id === programme.revisionId
-  if (valid && programme.status === 'active') for (const [id, limits] of Object.entries(prior)) {
+  const valid = exerciseEnd !== null && now < exerciseEnd && current?.id === programme.revisionId
+  if (valid && priorEnd !== null && now < priorEnd && programme.status === 'active') for (const [id, limits] of Object.entries(prior)) {
     if (!linked.has(id)) configured[id] = limits
     else {
       const { rehab, ...rest } = limits
@@ -109,13 +135,15 @@ export function calendarProgress(state, profile, now, active = null, { historica
       && (workout.calendarAttributions || []).some(item => sameOccurrence(item.occurrence, link)))
     const priorRevisionActual = priorReportedActual || (state.workouts || []).some(workout => eligibleEvidence(workout) && (workout.entries || []).some(entry => {
       const old = entry.target?.calendarOccurrence
-      return old?.activationId === link.activationId && old.blockId === link.blockId && old.day === link.day
-        && precedingRevisions.has(old.revisionId) && entry.sets?.some(measuredWork)
+      return old?.day === link.day && precedingRevisions.has(old.revisionId)
+        && (old.activationId === link.activationId && old.blockId === link.blockId
+          || old.activationId !== link.activationId && block.dose.exercises.some(ex => ex.id === entry.id))
+        && entry.sets?.some(hasCompletedWork)
     }))
     for (const ex of block.dose.exercises) {
-      const limits = doseLimits(ex, prior[ex.id])
+      const limits = approvedDoseLimits(ex, block, prescription)
       if (limits && valid) configured[ex.id] = limits
-      const target = { ...(ex.reps != null ? { reps: ex.reps } : { sec: ex.seconds }), weight: ex.kg / (state.unit === 'lb' ? LB_TO_KG : 1) }
+      const target = { side: ex.side === true, ...(usesDirectProgrammeApproval(prescription) ? { warmup: 'none' } : {}), ...(ex.repHold == null ? {} : { repHold: ex.repHold }), ...(ex.reps != null ? { reps: ex.reps } : { sec: ex.seconds }), weight: ex.kg / (state.unit === 'lb' ? LB_TO_KG : 1) }
       let latest = -Infinity
       const attempts = []
       for (const workout of [active, ...(state.workouts || [])]) {
@@ -128,13 +156,18 @@ export function calendarProgress(state, profile, now, active = null, { historica
         if (workout !== active && entries.some(entry => entry.sets?.some(measuredWork))) latest = Math.max(latest, workout.end)
         if (!relevant.length) continue
         const rows = relevant.flatMap(entry => (entry.sets || []).filter(row => !isWarmupRow(row) && hasCompletedWork(row)).map(row => ({ entry, row })))
-        const done = limits ? rows.filter(({ entry, row }) => {
+        const matching = limits ? rows.filter(({ entry, row }) => {
           const at = Number.isFinite(row.at) ? row.at : workout.start
           return at >= (current?.at ?? Infinity) && at <= now && exerciseEnd !== null && at < exerciseEnd && programmeDay(value.timeZone, at) === link.day
-            && coachRevisionAt(state, 'prescription', at)?.id === link.revisionId && creditedRow(row, entry, ex, limits, state.unit)
-        }).length : 0
+            && coachRevisionAt(state, 'prescription', at)?.id === link.revisionId && responseAllowsActual(state, usesDirectProgrammeApproval(prescription) ? ex.response : null, at, prescription.maxCheckInAgeMs)
+            && matchingWork(row, entry, ex, limits, state.unit)
+        }) : []
+        const done = matching.filter(({ row }) => row.done === true).length
         if (rows.length) {
-          const invalid = !limits || rows.length > ex.rows || done !== rows.length
+          const exceedsSide = ex.side && ex.seconds != null && ['L', 'R'].some(side =>
+            rows.filter(item => item.row.side === side).length > ex.rows / 2)
+          const invalid = !limits || rows.length > ex.rows || exceedsSide || matching.length !== rows.length
+            || (workout !== active && done !== rows.length)
           attempts.push({ done, work: rows.length, active: workout === active, invalid })
           if (invalid) invalidDose = true
         }
@@ -151,14 +184,14 @@ export function calendarProgress(state, profile, now, active = null, { historica
       if (!limits || priorRevisionActual || attributionConflict || invalidDose || !valid || recovery.status !== 'fresh' || occurrence.status !== 'due' || reportedStatus
         || occurrencesByExercise.get(ex.id) !== 1 || count >= ex.rows || oldRevisionOrDay
         || !Number.isFinite(recoveryHours) || recoveryHours < 0 || now - latest < recoveryHours * 3600000
-        || attempts.some(item => !item.active) || (activeAttempt && activeAttempt.done !== activeAttempt.work)) continue
+        || attempts.some(item => !item.active)) continue
       configured[ex.id] = limits
-      candidates.push([ex.id, { ...ex, minimum: ex.rows, count, end, target, occurrence: link, limits }])
+      candidates.push([ex.id, { ...ex, minimum: ex.rows, count, end: Math.min(end, exerciseEnd), target, occurrence: link, limits }])
     }
     const completed = !value.hold && !invalidDose && !attributionConflict && reportedStatus !== 'conflict' && progress.every(ex => ex.completedRows >= ex.minimum)
     const partial = progress.some(ex => ex.completedRows > 0)
     const held = occurrence.status === 'held' || !valid || (!historical && recovery.status !== 'fresh') || priorRevisionActual || attributionConflict || invalidDose
-      || block.dose.exercises.some(ex => occurrencesByExercise.get(ex.id) !== 1 || !doseLimits(ex, prior[ex.id]))
+      || block.dose.exercises.some(ex => occurrencesByExercise.get(ex.id) !== 1 || !approvedDoseLimits(ex, block, prescription))
     const status = completed ? 'completed' : reportedStatus === 'complete' && block.allowReportedCompletion && !held ? 'completed'
       : held ? 'held' : reportedStatus === 'missed' ? (closed ? 'missed' : 'deferred') : partial || reportedStatus === 'partial' ? 'partial' : reportedStatus ? 'held' : closed ? 'missed' : candidates.length || historical ? 'due' : 'deferred'
     statuses.push({ ...occurrence, status, ...(priorRevisionActual ? { reason: 'prior-revision-actual' } : attributionConflict ? { reason: 'attribution-conflict' } : invalidDose ? { reason: 'dose-outside-prescription' } : {}), exercises: progress, ...(reportedStatus ? { reportedStatus } : {}) })

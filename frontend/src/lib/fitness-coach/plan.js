@@ -460,7 +460,10 @@ export function currentLimits(state, now, active = null) {
       seen.add(ancestor.id)
       ancestor = events.find(event => event.id === ancestor.parents[0])
     }
-    const priorAge = profile.prescription.priorMaxCheckInAgeMs ?? ancestor?.value?.maxCheckInAgeMs
+    // A held calendar draft can have no freshness window of its own. Only a
+    // legacy prescription supplies an inherited recovery limit.
+    const priorAge = profile.prescription.priorMaxCheckInAgeMs
+      ?? (ancestor?.value?.programme ? null : ancestor?.value?.maxCheckInAgeMs)
     if (recovery.status === 'fresh' && Number.isFinite(priorAge) && now - recovery.at >= priorAge) recovery = { ...recovery, status: 'stale' }
   }
   const transition = profile.prescription?.transition

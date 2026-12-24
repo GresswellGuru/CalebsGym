@@ -21,24 +21,37 @@ function validTransition(rule, stages) {
     && Array.isArray(rule.requiredToleranceSports) && rule.requiredToleranceSports.every(sport => ['walking', 'cycling'].includes(sport))
 }
 
+function validExerciseResponse(response) {
+  return response == null || (response.action === 'exclude' && (response.minPain != null || response.swelling != null)
+    && (response.minPain == null || (Number.isInteger(response.minPain) && response.minPain >= 0 && response.minPain <= 10))
+    && (response.swelling == null || ['less', 'same', 'more'].includes(response.swelling)))
+}
+
 function validBlock(block) {
-  if (!block || (block.allowReportedCompletion != null && typeof block.allowReportedCompletion !== 'boolean') || !identifier(block.id) || !text(block.label) || !['daily', 'alternate'].includes(block.cadence)
-    || !validDate(block.anchor) || !(identifier(block.routineId) && block.sport == null
+  if (!block || (block.allowReportedCompletion != null && typeof block.allowReportedCompletion !== 'boolean') || !identifier(block.id) || !text(block.label) || !(block.cadence === '' || ['daily', 'alternate'].includes(block.cadence))
+    || !(block.anchor === '' || validDate(block.anchor)) || !(identifier(block.routineId) && block.sport == null
       || block.sport === 'cycling' && block.routineId == null)) return false
+  if (block.asTolerated != null && (typeof block.asTolerated !== 'boolean' || !block.sport || block.dose !== null)) return false
+  if (block.approvedExactDose != null && (typeof block.approvedExactDose !== 'boolean' || block.sport || !block.dose)) return false
   if (block.dose === null) return true
   if (block.sport) return positive(block.dose?.minutes)
   return Array.isArray(block.dose?.exercises) && block.dose.exercises.length > 0 && uniqueIds(block.dose.exercises)
-    && block.dose.exercises.every(ex => ex && identifier(ex.id) && Number.isSafeInteger(ex.rows) && ex.rows > 0
+    && block.dose.exercises.every(ex => ex && identifier(ex.id) && validExerciseResponse(ex.response) && Number.isSafeInteger(ex.rows) && ex.rows > 0
+      && (ex.side == null || typeof ex.side === 'boolean')
+      && (ex.side !== true || (ex.reps == null ? ex.rows % 2 === 0 : ex.reps % 2 === 0))
+      && (ex.repHold == null || (ex.reps != null && Number.isInteger(ex.repHold) && ex.repHold >= 1 && ex.repHold <= 120))
       && ((Number.isSafeInteger(ex.reps) && ex.reps > 0 && ex.seconds == null) || (positive(ex.seconds) && ex.reps == null)) && Number.isFinite(ex.kg) && ex.kg >= 0)
 }
 
 export function validProgramme(value) {
   try { programmeDay(value?.timeZone, 0) } catch { return false }
-  return Boolean(typeof value?.timeZone === 'string' && validDate(value.effectiveOn) && identifier(value.activationId)
-    && text(value.source) && typeof value.hold === 'boolean' && Array.isArray(value.stages) && value.stages.length
+  return Boolean(typeof value?.timeZone === 'string' && (value.effectiveOn === '' || validDate(value.effectiveOn)) && identifier(value.activationId)
+    && text(value.source) && (value.reviewOn == null || value.reviewOn === '' || validDate(value.reviewOn))
+    && (value.instructions == null || (typeof value.instructions === 'string' && value.instructions.length <= 500))
+    && (value.directApproval == null || typeof value.directApproval === 'boolean') && typeof value.hold === 'boolean' && Array.isArray(value.stages) && value.stages.length
     && value.stages.every(stage => stage && identifier(stage.id) && text(stage.label) && Array.isArray(stage.blocks)
       && stage.blocks.length && stage.blocks.every(validBlock) && uniqueIds(stage.blocks)) && uniqueIds(value.stages)
-    && value.stages.some(stage => stage.id === value.activeStage) && validTransition(value.transitionRule, value.stages))
+    && (value.activeStage === '' || value.stages.some(stage => stage.id === value.activeStage)) && validTransition(value.transitionRule, value.stages))
 }
 
 function blockLinksValid(state, block) {
@@ -58,19 +71,21 @@ export function calendarProgramme(value, revisionId, now, validUntil, state) {
   if (!validProgramme(value)) return { status: 'invalid', occurrences: [] }
   const day = programmeDay(value.timeZone, now)
   const stage = value.stages.find(stage => stage.id === value.activeStage)
-  const status = value.hold || validUntil == null ? 'held' : day < value.effectiveOn ? 'pending' : now >= validUntil ? 'expired' : 'active'
-  const reason = validUntil == null ? 'validity-unknown' : status
-  const occurrences = day < value.effectiveOn ? [] : stage.blocks.filter(block => {
+  const reason = validUntil == null ? 'validity-unknown' : !stage ? 'stage-unconfirmed' : !value.effectiveOn ? 'effective-date-unconfirmed' : null
+  const status = value.hold || reason ? 'held' : day < value.effectiveOn ? 'pending' : now >= validUntil ? 'expired' : 'active'
+  const occurrences = day < value.effectiveOn ? [] : (stage?.blocks || []).filter(block => {
+    if (!block.cadence || !block.anchor) return false
     const days = offset(day, block.anchor)
     return days >= 0 && (block.cadence === 'daily' || days % 2 === 0)
   }).map(block => {
     const invalidLink = state && !blockLinksValid(state, block)
-    const held = status !== 'active' || block.dose === null || invalidLink
+    const unapproved = value.directApproval === true && block.routineId && block.approvedExactDose !== true
+    const held = status !== 'active' || block.dose === null || invalidLink || unapproved
     return { id: `${revisionId}:${value.activationId}:${block.id}:${day}`, blockId: block.id, block,
       day, revisionId, activationId: value.activationId, status: held ? 'held' : 'due',
-      reason: status !== 'active' ? reason : block.dose === null ? 'unknown-dose' : invalidLink ? 'invalid-block-link' : null }
+      reason: status !== 'active' ? reason || status : block.asTolerated ? 'as-tolerated' : block.dose === null ? 'unknown-dose' : invalidLink ? 'invalid-block-link' : unapproved ? 'exercise-approval-unconfirmed' : null }
   })
-  return { status, ...(validUntil == null ? { reason: 'validity-unknown' } : {}), day, stage, revisionId, activationId: value.activationId, occurrences }
+  return { status, ...(reason ? { reason } : {}), ...(value.reviewOn ? { reviewOn: value.reviewOn } : {}), day, stage, revisionId, activationId: value.activationId, occurrences }
 }
 
 // The calendar programme owns its linked routines. Remove only their old scheduling pointers;
@@ -105,7 +120,7 @@ export function suppressProgrammeSchedule(state) {
     else delete state.week[day]
   }
   const from = current.filter(event => validProgramme(event.value?.programme) && Number.isFinite(event.at))
-    .map(event => [event.value.programme.effectiveOn, programmeDay(event.value.programme.timeZone, event.at)].sort()[0]).sort()[0]
+    .map(event => [event.value.programme.effectiveOn || programmeDay(event.value.programme.timeZone, event.at), programmeDay(event.value.programme.timeZone, event.at)].sort()[0]).sort()[0]
   for (const [day, old] of Object.entries(state.dayPlan || {})) {
     if (from && day < from) continue
     const existing = state.dayPlanIds?.[day]

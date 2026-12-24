@@ -191,11 +191,21 @@ function openRowsWithinLimits(state: SessionProfile, active: Active, entry: Entr
       && (row.planSec == null || withinRowBounds({ ...row, sec: row.planSec }, allowed, state.unit, entry.target, true)))
 }
 
-function openDoseAllowed(entry: Entry, dose: { minimum: number; count: number; reps?: number; seconds?: number; metres?: number } | undefined) {
+function openDoseAllowed(entry: Entry, dose: {
+  minimum: number; count: number; reps?: number; seconds?: number; metres?: number
+  occurrence?: unknown; target?: { weight?: number }
+} | undefined) {
   const open = entry.sets.filter(row => row.done !== true)
   if (!open.length) return true
   const work = open.filter(row => !isWarmupRow(row))
-  return !!dose && work.length === dose.minimum - dose.count && work.every(row => meetsDose(row.planSec == null ? row : { ...row, sec: row.planSec }, dose))
+  if (!dose || work.length !== dose.minimum - dose.count) return false
+  const weight = dose.target?.weight
+  return work.every(row => {
+    if (!meetsDose(row.planSec == null ? row : { ...row, sec: row.planSec }, dose)) return false
+    if (!dose.occurrence) return true
+    const rows = isSideSet(row) ? [row.sides.L, row.sides.R] : [row]
+    return weight != null && rows.every(actual => actual.done || (actual.w != null && Math.abs(actual.w - weight) <= 1e-5))
+  })
 }
 
 export function coachedWorkNeedsReview(state: SessionProfile, now: number) {

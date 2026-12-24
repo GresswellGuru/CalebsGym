@@ -8,12 +8,23 @@ export function validityEnd(validUntil, openEnded) {
   return validUntil === null && openEnded === true ? Infinity : null
 }
 
-// Exercise blocks inherit prior approval caps; an independently prescribed sport
-// has its own confirmed dose and expiry when no previous approval was recorded.
+const hasApprovalBounds = value => [value?.priorLimits, value?.exercises, value?.priorBlocks, value?.blocks]
+  .some(bounds => Object.keys(bounds || {}).length > 0)
+
+export function usesDirectProgrammeApproval(value) {
+  return value?.programme?.directApproval === true && !hasApprovalBounds(value)
+}
+
+export function hasInheritedApproval(state) {
+  return eventsOf(state).some(event => event.kind === 'prescription' && hasApprovalBounds(event.value))
+}
+
+// Legacy exercise blocks inherit their prior approval window. Direct calendar
+// approvals and independently prescribed sports can use the programme window.
 export function calendarValidityEnd(value, independentSport = false) {
   const end = validityEnd(value?.validUntil, value?.openEnded)
   const prior = validityEnd(value?.priorValidUntil, value?.priorOpenEnded)
-  if (end === null) return null
+  if (end === null || usesDirectProgrammeApproval(value)) return end
   if (prior === null) return independentSport && value.priorValidUntil == null && value.priorOpenEnded !== true ? end : null
   return Math.min(end, prior)
 }
@@ -67,7 +78,7 @@ export function recordCoachEvent(state, { kind, value, id, at, resolves = [], pr
   if (!kinds.includes(kind) || typeof id !== 'string' || !id || !Number.isFinite(at)
     || (kind === 'checkIn' && !checkInValid(value))
     || (['goals', 'personalGoals'].includes(kind) && !Array.isArray(value))
-    || (kind === 'prescription' && (!value?.exercises || (validityEnd(value.validUntil, value.openEnded) === null
+    || (kind === 'prescription' && (!value?.exercises || ((validityEnd(value.validUntil, value.openEnded) === null && !(value.programme && value.validUntil === null))
       || (value.openEnded === true && value.validUntil !== null)
       || (value.priorOpenEnded === true && value.priorValidUntil !== null))
       || (value.programme !== undefined && (!programmeLinksValid(state, value.programme) || Object.keys(value.exercises).length)))))
@@ -76,6 +87,10 @@ export function recordCoachEvent(state, { kind, value, id, at, resolves = [], pr
   if (events.some(event => event.id === id)) throw new Error('Fitness coach event ID already exists')
   const current = heads(events, kind)
   const parents = current.map(event => event.id).sort()
+  if (kind === 'prescription' && value.programme?.directApproval === true
+    && (!usesDirectProgrammeApproval(value) || events.some(event => event.kind === 'prescription' && hasApprovalBounds(event.value))))
+    throw new Error('Existing clinical approvals must be retained')
+
   if (kind !== 'checkIn' && hasConflict(events, kind, current)
     && !(parents.length > 1 && JSON.stringify([...resolves].sort()) === JSON.stringify(parents)))
     throw new Error('Review competing fitness coach records before replacing them')
